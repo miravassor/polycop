@@ -110,7 +110,12 @@ one decision it makes for a recording.
   (`TranscriptView`). Word times come from `WordLayout`, which places the
   engine's timed words on the corrected text with a word diff (`Edits`). The
   page has one selection, in the paragraph with the focus: a paragraph the
-  reader leaves drops its own (`WordTextView`).
+  reader leaves drops its own (`WordTextView`). A selection across paragraphs
+  is the page's (`PageSelection`), by place in the transcript, since rows
+  scrolled far away have no text view: a drag is followed through
+  `WordTextView`'s `setSelectedRanges`, which AppKit's tracking calls even
+  outside the view, each row draws its part as a temporary attribute, and a
+  responder of the page (`SelectionResponder`) holds the focus for it, to copy.
 * Undo has two histories. Each paragraph's text view keeps its own
   `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
   model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo

@@ -59,16 +59,21 @@ struct TranscriptView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var playing: Int?
     @State private var frames = RowFrames()
+    @State private var selection = PageSelection()
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
-        VStack(spacing: 8) {
+        // Read here rather than in the lazy rows, so that a change redraws
+        // the rows whose part it changes.
+        let selected = selection.range
+        return VStack(spacing: 8) {
             if isComparing { headers }
             GeometryReader { viewport in
                 ScrollViewReader { view in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: rowSpacing) {
                             ForEach(paragraphs.indices, id: \.self) { index in
-                                row(index)
+                                row(index, selected: selected)
                                     .equatable()
                                     .id(index)
                                     .onGeometryChange(for: CGRect.self) {
@@ -88,6 +93,7 @@ struct TranscriptView: View {
                             }
                         }
                         .background(ManualScroll(action: suspendFollowing))
+                        .background(SelectionHolder(selection: selection, paragraphs: paragraphs))
                     }
                     .coordinateSpace(name: "transcript")
                     // Keep timer updates away from the paragraph layout.
@@ -124,6 +130,15 @@ struct TranscriptView: View {
                         showAtTop = nil
                     }
                 }
+            }
+        }
+        // Playback moving the page would move the text under a drag.
+        .onChange(of: selected == nil) { _, isNone in
+            if !isNone { suspendFollowing() }
+        }
+        .onChange(of: paragraphs) { old, new in
+            if let range = selection.range, !range.stands(from: old, to: new) {
+                selection.end()
             }
         }
     }
@@ -166,17 +181,22 @@ struct TranscriptView: View {
         }
     }
 
-    private func row(_ index: Int) -> TranscriptRow {
-        TranscriptRow(
+    private func row(_ index: Int, selected: TranscriptSelection?) -> TranscriptRow {
+        let part = selected?.part(
+            ofParagraph: index, length: (paragraphs[index].text as NSString).length)
+        // While text is selected across paragraphs, none is being edited.
+        return TranscriptRow(
             index: index, paragraph: paragraphs[index], written: written(at: index),
             player: player, isEditable: isEditable, isComparing: isComparing, size: size,
-            isPlaying: playing == index, isFocused: focused == index, isActive: active == index,
+            isPlaying: playing == index, isFocused: focused == index,
+            isActive: active == index && selected == nil,
             isFlagged: review.contains(index), isResumed: resumed.contains(index),
             matches: matches.filter { $0.paragraph == index }.map(\.range),
             currentMatch: currentMatch?.paragraph == index ? currentMatch?.range : nil,
             words: index < words.count ? words[index] : [],
             showsUncertainWords: showsUncertainWords, cursorFollows: cursorFollows,
-            timeColumnWidth: timeColumnWidth,
+            timeColumnWidth: timeColumnWidth, pageSelection: selection, selectedPart: part,
+            isSelectionEmphasized: part != nil && appearsActive,
             play: play, edit: edit, typing: typing, hover: hover, activate: activate,
             suspendForEditing: suspendForEditing, toggleReview: toggleReview)
     }

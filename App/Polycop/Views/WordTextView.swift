@@ -85,11 +85,146 @@ final class WordTextView: NSTextView {
         Self.holdsCursor = true
         // No drag from this view is under way once it is clicked again.
         isDraggingSelection = false
+        if event.modifierFlags.contains(.shift), extendSelection(to: event.locationInWindow) {
+            return
+        }
+        isTracking = true
+        dragOrigin = nil
+        dragLocation = nil
         super.mouseDown(with: event)
+        isTracking = false
         // A drag that scrolls this paragraph far out of sight hides it, which
         // takes the focus from it, and AppKit's tracking goes on selecting in
         // it: the paragraph would show that selection when it comes back.
         if window?.firstResponder !== self, !isDraggingSelection { dropSelection() }
+        // A drag that ended in another paragraph leaves the page holding the
+        // selection, whichever paragraphs scrolling hides.
+        pageSelection?.hold()
+    }
+
+    /// The paragraph this view shows, for a selection that runs into it: nil
+    /// in the column of the original text, which none reaches.
+    var paragraph: Int?
+
+    /// The page's selection across paragraphs, which a drag begun here extends.
+    weak var pageSelection: PageSelection?
+
+    /// Within AppKit's tracking of a press in this view.
+    private var isTracking = false
+
+    /// The range AppKit selected at the press: its place, or the word or
+    /// paragraph a double or triple click took, which a drag keeps whole.
+    private var dragOrigin: NSRange?
+
+    /// Where the pointer was at the last move, for the steps of autoscrolling,
+    /// whose events carry no place.
+    private var dragLocation: NSPoint?
+
+    /// Called by AppKit's tracking of a drag at each move, inside this view or
+    /// out of it, and at each step of autoscrolling, which is where a drag
+    /// leaving this paragraph is followed: its own loop takes the events
+    /// before anything else sees them.
+    override func setSelectedRanges(
+        _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard isTracking, stillSelecting, !isDraggingSelection else { return }
+        guard let dragOrigin else {
+            dragOrigin = ranges.first?.rangeValue
+            return
+        }
+        if let event = NSApp.currentEvent, event.type == .leftMouseDragged {
+            dragLocation = event.locationInWindow
+        }
+        if let dragLocation { selectAcross(from: dragOrigin, to: dragLocation) }
+    }
+
+    /// Extends a selection begun here at `origin` to the place in the
+    /// transcript nearest `point`, in the window's coordinates: from `origin`
+    /// to the end of this paragraph, or its start going up, the whole of the
+    /// paragraphs between, and the last one up to the point. AppKit selects
+    /// this paragraph's own part the same way. Back in this paragraph, the
+    /// selection is this view's own again.
+    func selectAcross(from origin: NSRange, to point: NSPoint) {
+        guard let pageSelection, let paragraph, let head = place(nearest: point) else { return }
+        guard head.paragraph != paragraph else { return pageSelection.select(nil) }
+        let anchor = TranscriptSelection.Position(
+            paragraph: paragraph,
+            offset: head.paragraph > paragraph ? origin.location : NSMaxRange(origin))
+        pageSelection.select(TranscriptSelection(anchor: anchor, head: head))
+    }
+
+    /// Shift-click in another paragraph than the one being edited selects
+    /// from there, or from where the page's selection began, to the click.
+    private func extendSelection(to point: NSPoint) -> Bool {
+        guard let pageSelection, let paragraph, let window else { return false }
+        let head = TranscriptSelection.Position(
+            paragraph: paragraph, offset: characterIndexForInsertion(at: convert(point, from: nil)))
+        let anchor: TranscriptSelection.Position
+        if let range = pageSelection.range {
+            anchor = range.anchor
+        } else if let editing = window.firstResponder as? WordTextView, editing !== self,
+            editing.pageSelection === pageSelection, let from = editing.paragraph
+        {
+            let selected = editing.selectedRange()
+            anchor = TranscriptSelection.Position(
+                paragraph: from,
+                offset: paragraph > from ? selected.location : NSMaxRange(selected))
+        } else {
+            return false
+        }
+        guard anchor.paragraph != paragraph else {
+            // Back in the paragraph it began in: the selection is its own.
+            window.makeFirstResponder(self)
+            let from = min(anchor.offset, head.offset)
+            setSelectedRange(NSRange(location: from, length: abs(anchor.offset - head.offset)))
+            return true
+        }
+        pageSelection.select(TranscriptSelection(anchor: anchor, head: head))
+        pageSelection.hold()
+        return true
+    }
+
+    /// The place in the transcript nearest `point`, in the window's
+    /// coordinates, among the paragraphs on the page. A point past the edge of
+    /// the page counts at that edge, where autoscrolling brings the next
+    /// paragraphs. A point above or below the paragraphs there is the start or
+    /// end of the nearest one: a drag past the transcript's last paragraph
+    /// reaches its end, and one across the gap between two rows the edge of one.
+    private func place(nearest point: NSPoint) -> TranscriptSelection.Position? {
+        guard let page = enclosingScrollView?.documentView ?? window?.contentView else {
+            return nil
+        }
+        var point = point
+        if let clip = enclosingScrollView?.contentView {
+            let visible = clip.convert(clip.bounds, to: nil)
+            point.y = min(max(point.y, visible.minY + 1), visible.maxY - 1)
+        }
+        func distance(_ view: WordTextView) -> CGFloat {
+            let frame = view.convert(view.bounds, to: nil)
+            return max(frame.minY - point.y, point.y - frame.maxY, 0)
+        }
+        guard let nearest = paragraphs(in: page).min(by: { distance($0) < distance($1) }),
+            let index = nearest.paragraph
+        else { return nil }
+        // Window coordinates grow upward.
+        let frame = nearest.convert(nearest.bounds, to: nil)
+        let offset =
+            point.y > frame.maxY
+            ? 0
+            : point.y < frame.minY
+                ? (nearest.string as NSString).length
+                : nearest.characterIndexForInsertion(at: nearest.convert(point, from: nil))
+        return TranscriptSelection.Position(paragraph: index, offset: offset)
+    }
+
+    /// The paragraphs of this page on screen: rows scrolled away are hidden.
+    private func paragraphs(in view: NSView) -> [WordTextView] {
+        if let text = view as? WordTextView {
+            let isParagraph = text.paragraph != nil && text.pageSelection === pageSelection
+            return isParagraph && !text.isHiddenOrHasHiddenAncestor ? [text] : []
+        }
+        return view.subviews.flatMap(paragraphs(in:))
     }
 
     /// Whether the paragraph being edited was hidden with the cursor in it, as

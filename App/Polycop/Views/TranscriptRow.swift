@@ -27,6 +27,10 @@ struct TranscriptRow: View, Equatable {
     /// Whether the text cursor goes along with the word heard.
     let cursorFollows: Bool
     let timeColumnWidth: CGFloat
+    let pageSelection: PageSelection
+    /// This paragraph's part of a selection across paragraphs.
+    let selectedPart: NSRange?
+    let isSelectionEmphasized: Bool
     let play: (TimeInterval) -> Void
     let edit: (Int, String) -> Void
     let typing: () -> Void
@@ -47,6 +51,8 @@ struct TranscriptRow: View, Equatable {
             && lhs.showsUncertainWords == rhs.showsUncertainWords
             && lhs.cursorFollows == rhs.cursorFollows
             && lhs.timeColumnWidth == rhs.timeColumnWidth
+            && lhs.pageSelection === rhs.pageSelection && lhs.selectedPart == rhs.selectedPart
+            && lhs.isSelectionEmphasized == rhs.isSelectionEmphasized
     }
 
     /// The flag and any other mark of a paragraph, under the digits of its
@@ -102,7 +108,11 @@ struct TranscriptRow: View, Equatable {
                     activate(index)
                     play(time)
                 },
-                typing: typing
+                typing: typing,
+                paragraph: index,
+                pageSelection: pageSelection,
+                selectedPart: selectedPart,
+                isSelectionEmphasized: isSelectionEmphasized
             )
         )
         .padding(.horizontal, isComparing ? 8 : 0)
