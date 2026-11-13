@@ -82,8 +82,12 @@ nonisolated enum Transcript {
     }
 
     static func text(_ paragraphs: [Paragraph]) -> String {
-        paragraphs.map { "[\($0.time)] \($0.text)\n\n" }.joined()
+        paragraphs.map { "[\($0.time)] \($0.text)" + paragraphEnd }.joined()
     }
+
+    /// What closes a paragraph in plain text, so that a blank line sets
+    /// paragraphs apart: in the text export, and in text copied from the page.
+    static let paragraphEnd = "\n\n"
 
     /// How the text export lays out paragraphs. Stored with each transcript,
     /// except `word`: older versions refuse a record holding a value they do
@@ -119,7 +123,7 @@ nonisolated enum Transcript {
     ) -> String {
         switch layout {
         case .timestamped, .word: text(paragraphs)
-        case .plain: paragraphs.map { "\($0.text)\n\n" }.joined()
+        case .plain: paragraphs.map { $0.text + paragraphEnd }.joined()
         case .markdown:
             "# \(markdownEscaped(title))\n\n"
                 + paragraphs.map {
