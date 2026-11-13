@@ -62,18 +62,14 @@ struct TranscriptView: View {
     @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
-        // Read here rather than in the lazy rows, so that a change redraws
-        // the rows whose part it changes, and asked of these paragraphs, so
-        // that no row draws a part of a selection they have ended.
-        let selected = selection.range(standingIn: paragraphs)
-        return VStack(spacing: 8) {
+        VStack(spacing: 8) {
             if isComparing { headers }
             GeometryReader { viewport in
                 ScrollViewReader { view in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: rowSpacing) {
                             ForEach(paragraphs.indices, id: \.self) { index in
-                                row(index, selected: selected)
+                                row(index)
                                     .equatable()
                                     .id(index)
                                     .onGeometryChange(for: CGRect.self) {
@@ -133,10 +129,11 @@ struct TranscriptView: View {
             }
         }
         // Playback moving the page would move the text under a drag.
-        .onChange(of: selected == nil) { _, isNone in
-            if !isNone { suspendFollowing() }
+        .onChange(of: selection.isEmpty) { _, isEmpty in
+            if !isEmpty { suspendFollowing() }
         }
         .onChange(of: paragraphs) { selection.paragraphsChanged() }
+        .onChange(of: appearsActive, initial: true) { selection.isEmphasized = appearsActive }
     }
 
     /// The height the text shows in, above the player floating over its foot.
@@ -177,22 +174,19 @@ struct TranscriptView: View {
         }
     }
 
-    private func row(_ index: Int, selected: TranscriptSelection?) -> TranscriptRow {
-        let part = selected?.part(
-            ofParagraph: index, length: (paragraphs[index].text as NSString).length)
+    private func row(_ index: Int) -> TranscriptRow {
         // While text is selected across paragraphs, none is being edited.
-        return TranscriptRow(
+        TranscriptRow(
             index: index, paragraph: paragraphs[index], written: written(at: index),
             player: player, isEditable: isEditable, isComparing: isComparing, size: size,
             isPlaying: playing == index, pointer: pointer,
-            isActive: active == index && selected == nil,
+            isActive: active == index && selection.isEmpty,
             isFlagged: review.contains(index), isResumed: resumed.contains(index),
             matches: matches.filter { $0.paragraph == index }.map(\.range),
             currentMatch: currentMatch?.paragraph == index ? currentMatch?.range : nil,
             words: index < words.count ? words[index] : [],
             showsUncertainWords: showsUncertainWords, cursorFollows: cursorFollows,
-            timeColumnWidth: timeColumnWidth, pageSelection: selection, selectedPart: part,
-            isSelectionEmphasized: part != nil && appearsActive,
+            timeColumnWidth: timeColumnWidth, pageSelection: selection,
             play: play, edit: edit, typing: typing, activate: activate,
             suspendForEditing: suspendForEditing, toggleReview: toggleReview)
     }

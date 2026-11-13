@@ -66,9 +66,30 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(page.selection.range == selected)
     // The page's update with the text handed over, as SwiftUI makes it.
     page.selection.paragraphsChanged()
-    #expect(page.selection.range(standingIn: page.model.paragraphs) == selected)
     #expect(page.selection.range == selected)
     #expect(page.selection.text?.hasPrefix("à tous.") == true)
+}
+
+/// A change to a paragraph the selection covers ends it, with the focus held
+/// for it and the parts drawn; text added at the end of one, as an engine
+/// still writing adds, leaves it.
+@MainActor
+@Test func aChangeToACoveredParagraphEndsTheSelection() {
+    let page = SelectionPage()
+    defer { page.window.close() }
+    let selected = page.selectAcross()
+    page.model.paragraphs[2].text += " Et des villes."
+    page.selection.paragraphsChanged()
+    #expect(page.selection.range == selected)
+
+    page.model.paragraphs[1].text = "Le cours commençait."
+    page.selection.paragraphsChanged()
+    #expect(page.selection.range == nil)
+    #expect(page.window.firstResponder !== page.responder)
+    var drawn = NSRange()
+    let colour = page.paragraphs[1].layoutManager?.temporaryAttribute(
+        .backgroundColor, atCharacterIndex: 0, effectiveRange: &drawn)
+    #expect(colour == nil)
 }
 
 /// A press on the page outside its text, as between two rows, ends the

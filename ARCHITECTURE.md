@@ -112,14 +112,18 @@ one decision it makes for a recording.
   page has one selection, in the paragraph with the focus: a paragraph the
   reader leaves drops its own (`WordTextView`). A selection across paragraphs
   is the page's (`PageSelection`), by place in the transcript, since rows
-  scrolled far away have no text view. A drag is followed in `WordTextView`'s
+  scrolled far away have no text view. It reads the paragraphs from the model,
+  once typing is handed over, and keeps those it was made on to tell, when
+  they change, whether it still stands. A drag is followed in `WordTextView`'s
   `setSelectedRanges`, which AppKit documents as called in response to user
-  action and which, tried on macOS 26, its tracking calls at each move even
-  outside the view; the paragraph under the pointer is found among the text
-  views the editors register with the page. Each row draws its part as a
-  temporary attribute, and a responder of the page (`SelectionResponder`)
-  holds the focus for the selection: Copy, Escape and the arrows, and a local
-  monitor that sees a press before the window moves the focus, for Shift-click.
+  action and which, tried on macOS 26 alone, its tracking calls at each move
+  even outside the view; the paragraph under the pointer is found among the
+  text views the editors register with the page. Each of those text views
+  draws its part as a temporary attribute, told by the selection as it moves,
+  so a drag redraws no view of SwiftUI. A responder of the page
+  (`SelectionResponder`) holds the focus for the selection: Copy, Escape and
+  the arrows, and a local monitor that sees a press before the window moves
+  the focus, for Shift-click and the menu of a secondary click on the selection.
 * Undo has two histories. Each paragraph's text view keeps its own
   `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
   model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo

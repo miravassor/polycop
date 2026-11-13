@@ -9,7 +9,23 @@ import SwiftUI
 /// stays that paragraph's own.
 @Observable
 final class PageSelection {
-    private(set) var range: TranscriptSelection?
+    /// Not observed: it changes at each move of a drag, and each paragraph's
+    /// text view draws its own part (`WordTextView.showHighlights`), so that
+    /// a move redraws only the paragraphs whose part it changes, and no view
+    /// of SwiftUI.
+    @ObservationIgnored private(set) var range: TranscriptSelection?
+
+    /// Whether nothing is selected across paragraphs, which the page reads:
+    /// it changes only as a selection begins or ends.
+    private(set) var isEmpty = true
+
+    /// Whether the parts are drawn as in the window with the keyboard's
+    /// focus, which the page tells from SwiftUI's `appearsActive`.
+    @ObservationIgnored var isEmphasized = true {
+        didSet {
+            if isEmphasized != oldValue { showParts() }
+        }
+    }
 
     /// The open transcript's paragraphs, read from the model that holds them
     /// when a selection begins and when it is copied: the page's own copy is
@@ -37,10 +53,9 @@ final class PageSelection {
         self.transcript = transcript
     }
 
-    /// Set only when it changes, since the page reads it to draw its rows and
-    /// a drag reports the pointer at each move. A selection begins on the
-    /// transcript as the model has it once typing is handed over: the text
-    /// views it is computed in are ahead of the model until then.
+    /// Sets the selection, which a drag does at each move. A selection begins
+    /// on the transcript as the model has it once typing is handed over: the
+    /// text views it is computed in are ahead of the model until then.
     func select(_ range: TranscriptSelection?) {
         guard self.range != range else { return }
         if self.range == nil, range != nil {
@@ -50,19 +65,26 @@ final class PageSelection {
             standing = []
         }
         self.range = range
+        if isEmpty != (range == nil) { isEmpty = range == nil }
+        showParts()
     }
 
-    /// The selection, while the paragraphs it covers stand as they were in
-    /// `paragraphs`: the page asks before drawing, so that no row draws a part
-    /// of a selection a change has ended.
-    func range(standingIn paragraphs: [Transcript.Paragraph]) -> TranscriptSelection? {
-        guard let range, range.stands(from: standing, to: paragraphs) else { return nil }
-        return range
+    /// The part of `view`'s paragraph that the selection covers.
+    func part(of view: WordTextView) -> NSRange? {
+        guard let range, let index = view.paragraph else { return nil }
+        return range.part(ofParagraph: index, length: (view.string as NSString).length)
     }
 
-    /// Told when the transcript changes: the selection ends if a paragraph it
-    /// covers changed, and otherwise stands on the new paragraphs, which a
-    /// Shift-click may then reach.
+    /// Each text view redraws its part if it changed: as many as the page
+    /// keeps, whatever the length of the transcript or of the selection.
+    private func showParts() {
+        for view in views.allObjects { view.showHighlights() }
+    }
+
+    /// Told when the transcript changes, and only then, rather than at each
+    /// draw: the selection ends if a paragraph it covers changed, and
+    /// otherwise stands on the new paragraphs, which a Shift-click may then
+    /// reach. The page tells it from the update that shows the change.
     func paragraphsChanged() {
         guard let range else { return }
         let paragraphs = transcript()

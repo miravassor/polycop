@@ -217,6 +217,53 @@ final class WordTextView: NSTextView {
         return TranscriptSelection.Position(paragraph: index, offset: offset)
     }
 
+    /// The word being heard, which the editor gives.
+    var heardWord: NSRange?
+
+    /// What `showHighlights` last drew.
+    private var shownHighlights: Highlights?
+
+    private struct Highlights: Equatable {
+        let word: NSRange?
+        let selected: NSRange?
+        let isEmphasized: Bool
+    }
+
+    /// Draws the word heard and this paragraph's part of a selection across
+    /// paragraphs when either changes, or with `redrawing` after the text was
+    /// replaced, which takes them away. Both are temporary attributes of the
+    /// layout: the word moves several times a second, and the part at each
+    /// move of a drag, and restyling the text each time would compare it with
+    /// the original again. They are one attribute, so they are drawn together.
+    func showHighlights(redrawing: Bool = false) {
+        let selected = pageSelection?.part(of: self)
+        let highlights = Highlights(
+            word: heardWord, selected: selected,
+            isEmphasized: selected != nil && pageSelection?.isEmphasized == true)
+        guard redrawing || highlights != shownHighlights, let manager = layoutManager else {
+            return
+        }
+        shownHighlights = highlights
+        let whole = NSRange(location: 0, length: (string as NSString).length)
+        manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: whole)
+        if let word = highlights.word, NSMaxRange(word) <= whole.length {
+            manager.addTemporaryAttribute(
+                .backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.18),
+                forCharacterRange: word)
+        }
+        // Over the word, in the colours a text view draws its own selection
+        // with, which match it in shape and colour: the page reads as one text
+        // with one selection.
+        if let part = highlights.selected, part.length > 0, NSMaxRange(part) <= whole.length {
+            manager.addTemporaryAttribute(
+                .backgroundColor,
+                value: highlights.isEmphasized
+                    ? NSColor.selectedTextBackgroundColor
+                    : NSColor.unemphasizedSelectedTextBackgroundColor,
+                forCharacterRange: part)
+        }
+    }
+
     /// Whether the paragraph being edited was hidden with the cursor in it, as
     /// rows far from playback are after a jump. The reader is still editing.
     static var lostCursor = false

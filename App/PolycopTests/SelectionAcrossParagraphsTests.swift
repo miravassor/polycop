@@ -58,19 +58,6 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(!selection.stands(from: transcript, to: Array(transcript.prefix(1))))
 }
 
-/// The page draws no part of a selection the paragraphs no longer bear, even
-/// before it ends it.
-@MainActor
-@Test func thePageAsksWhetherTheSelectionStandsBeforeDrawing() {
-    let selection = PageSelection { transcript }
-    let selected = TranscriptSelection(anchor: place(0, 8), head: place(1, 3))
-    selection.select(selected)
-    #expect(selection.range(standingIn: transcript) == selected)
-    var corrected = transcript
-    corrected[0].text = "Bonsoir à tous."
-    #expect(selection.range(standingIn: corrected) == nil)
-}
-
 /// A window that reads as the key one, the only one where AppKit shows a
 /// text's cursor: the window of a test never is.
 private final class KeyWindow: NSWindow {
@@ -201,34 +188,40 @@ private func showsCursor(_ view: NSView) -> Bool {
 
 /// A paragraph draws its part of a selection across paragraphs as a text
 /// view draws its own selection: in the selection colour while the window has
-/// the keyboard's focus, in the unemphasized one otherwise.
+/// the keyboard's focus, in the unemphasized one otherwise. Its text view
+/// redraws the part as the selection moves, without the page.
 @MainActor
-@Test func aSelectedPartIsDrawnInTheSelectionColour() {
+@Test func aSelectedPartIsDrawnInTheSelectionColour() throws {
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     defer { window.close() }
-    let part = NSRange(location: 3, length: 9)
-    for (isEmphasized, colour) in [
-        (true, NSColor.selectedTextBackgroundColor),
-        (false, NSColor.unemphasizedSelectedTextBackgroundColor),
-    ] {
-        let editor = NSHostingView(
-            rootView: ParagraphEditor(
-                text: transcript[1].text, original: transcript[1].text, size: 13,
-                isEditable: true, edit: { _ in }, selectedPart: part,
-                isSelectionEmphasized: isEmphasized))
-        editor.frame = NSRect(x: 20, y: 100, width: 300, height: 40)
-        window.contentView = editor
-        editor.layoutSubtreeIfNeeded()
-        let manager = editor.subviews(of: WordTextView.self).first?.layoutManager
-        var drawn = NSRange()
-        let attribute = manager?.temporaryAttribute(
-            .backgroundColor, atCharacterIndex: part.location, effectiveRange: &drawn)
-        #expect(attribute as? NSColor == colour)
-        #expect(drawn == part)
+    let selection = PageSelection { transcript }
+    let editor = NSHostingView(
+        rootView: ParagraphEditor(
+            text: transcript[1].text, original: transcript[1].text, size: 13,
+            isEditable: true, edit: { _ in }, paragraph: 1, pageSelection: selection))
+    editor.frame = NSRect(x: 20, y: 100, width: 300, height: 40)
+    window.contentView = editor
+    editor.layoutSubtreeIfNeeded()
+    let manager = try #require(editor.subviews(of: WordTextView.self).first?.layoutManager)
+    func drawn() -> (NSColor?, NSRange) {
+        var range = NSRange()
+        let colour = manager.temporaryAttribute(
+            .backgroundColor, atCharacterIndex: 0, effectiveRange: &range)
+        return (colour as? NSColor, range)
     }
+
+    selection.select(TranscriptSelection(anchor: place(0, 8), head: place(1, 12)))
+    #expect(drawn() == (NSColor.selectedTextBackgroundColor, NSRange(location: 0, length: 12)))
+    selection.isEmphasized = false
+    let unemphasized = NSColor.unemphasizedSelectedTextBackgroundColor
+    #expect(drawn() == (unemphasized, NSRange(location: 0, length: 12)))
+    selection.select(TranscriptSelection(anchor: place(0, 8), head: place(1, 5)))
+    #expect(drawn().1 == NSRange(location: 0, length: 5))
+    selection.select(nil)
+    #expect(drawn().0 == nil)
 }
 
 extension NSView {
