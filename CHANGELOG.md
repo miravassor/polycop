@@ -11,7 +11,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Play or pause and 5 seconds back or on, in the middle of the picture while the pointer is over it, sized with the picture. They leave a playing video when the pointer rests, with the buttons on its corner.
 * Picture in Picture and full screen, from the buttons on the picture's corner or its menu. A double click fills the screen, and Esc leaves it.
 * Copy Frame, in the video's menu, copies the picture on screen, to paste a slide into notes.
-* Text can be selected across paragraphs, by dragging from one into the next ones or with a Shift-click, and copied with their paragraphs apart by a blank line. While it is selected, typing changes nothing; a click or Esc ends the selection.
+* Text can be selected across paragraphs, by dragging from one into the next ones or with a Shift-click, and copied with their paragraphs apart by a blank line. While it is selected, typing changes nothing; a click, an arrow key or Esc ends the selection.
 * The window opens as you left it: the same transcript, the library and the inspector shown or hidden, and the same folders open.
 * An inspector beside the transcript holds the video, the export settings and the transcription details. Each section folds by its title, and stays as you left it. Control-Command-I shows and hides it, and Control-Command-S the library.
 * A transcript that cannot be opened, because it needs a newer Polycop or its file is damaged, stays in the library with a warning beside its name, and nothing can change it. Its page says what to do. So opening your library with an earlier version no longer risks what a later one stored, from this version on.

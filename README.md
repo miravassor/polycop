@@ -61,7 +61,8 @@ unless they agree to more.
   and the word being heard is highlighted. Playback pauses when you
   start typing, resumes on its own once you stop, and steps back a little so the
   sentence is heard again. Fix the text in place, step back one correction at a
-  time, or return to the original.
+  time, or return to the original. Drag from one paragraph into the next ones,
+  or Shift-click, to select text across paragraphs and copy it.
 * **Words the model was unsure of** are underlined, for Whisper transcripts.
 * **Find and replace**, with Replace All as one correction to undo. A
   replacement can be remembered for a course and applied to its next

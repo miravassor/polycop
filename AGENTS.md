@@ -238,6 +238,11 @@ Every page speaks the same visual language. The shared pieces live in
 * Typed text stays in the paragraph's text view and reaches the model after a pause,
   or before any click, shortcut, menu or quit (`TypingBuffer`). Code that reads a
   transcript outside those, such as a timer, calls `TypingBuffer.flush()` first.
+* A drag across paragraphs is followed in `WordTextView.setSelectedRanges`, among
+  the text views registered with the page's `PageSelection` (`ParagraphEditor`
+  registers a paragraph's when given its index). A new text view on the transcript
+  page takes part by registering; one that is not given an index, as the original
+  text when comparing, stays out, and a press in it ends the selection.
 * Space plays and pauses through a key monitor (`SpaceToPlay`) unless text being
   edited or a control reached with the keyboard has it. A new view that needs Space
   must be one of those, or the player takes the key.

@@ -13,6 +13,8 @@ struct ShortcutHelpView: View {
                 shortcut("Show or hide the library", "⌃⌘S")
                 shortcut("Show or hide the inspector", "⌃⌘I")
                 shortcut("Leave the text", "Esc")
+                shortcut("Select from the cursor to there, across paragraphs", "⇧ Click")
+                shortcut("End a selection across paragraphs", "Esc")
                 shortcut("Replay active paragraph", "⌥⌘R")
                 shortcut("Play next paragraph", "⌥⌘↓")
                 shortcut("Play previous paragraph", "⌥⌘↑")
