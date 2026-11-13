@@ -84,6 +84,34 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(page.window.firstResponder !== page.responder)
 }
 
+/// While a sheet is attached to the window, as a confirmation is, a press
+/// behind it reaches neither the text nor the page: Shift-click selects
+/// nothing and a press outside the text leaves the selection.
+@MainActor
+@Test func aPressBehindASheetLeavesTheSelection() {
+    let page = SelectionPage()
+    defer { page.window.close() }
+    let sheet = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    sheet.isReleasedWhenClosed = false
+    page.window.beginSheet(sheet)
+    defer { page.window.endSheet(sheet) }
+    #expect(page.window.attachedSheet === sheet)
+
+    let first = page.paragraphs[0]
+    page.window.makeFirstResponder(first)
+    first.setSelectedRange(NSRange(location: 8, length: 0))
+    page.press(at: page.point(in: 2, x: 60), modifiers: .shift)
+    #expect(page.selection.range == nil)
+    #expect(page.window.firstResponder === first)
+
+    let selected = page.selectAcross()
+    page.press(at: page.point(in: 1, x: 100, y: -20))
+    #expect(page.selection.range == selected)
+    #expect(page.window.firstResponder === page.responder)
+}
+
 /// Typing or Delete change nothing while text is selected across paragraphs,
 /// which would join them. Escape ends the selection, and so do the focus
 /// going elsewhere and a change to the paragraphs it covers.

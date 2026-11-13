@@ -180,9 +180,13 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
     /// Whether a press in this window is Shift-click extending a selection,
     /// which it then makes. A press on the page anywhere but its text, such as
     /// the gap between two rows or a time, ends the page's selection, as in an
-    /// editor; one in the text ends it as the focus goes there.
+    /// editor; one in the text ends it as the focus goes there. The monitor
+    /// sees a press before the window refuses it, so a press while a sheet is
+    /// attached, such as a confirmation, or while another window is modal,
+    /// does nothing here.
     private func takes(_ event: NSEvent) -> Bool {
-        guard let window, let selection, event.windowNumber == window.windowNumber,
+        guard let window, let selection, event.window === window,
+            window.attachedSheet == nil, NSApp.modalWindow == nil,
             let frame = window.contentView?.superview
         else { return false }
         let hit = frame.hitTest(event.locationInWindow)
