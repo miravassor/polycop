@@ -35,31 +35,34 @@ nonisolated struct TranscriptSelection: Equatable, Sendable {
         return NSRange(location: from, length: max(0, to - from))
     }
 
-    /// The selected text, its paragraphs apart as the plain text export puts
-    /// them, without the blank line the export closes the last one with: a
-    /// copy ends where the selection does.
+    /// The selected text, its paragraphs apart as the plain text export sets
+    /// them, without the blank line after the last one: a copy ends where the
+    /// selection does. An empty part at either end, as when the selection
+    /// stops at the very start of a paragraph, adds nothing.
     func text(in transcript: [Transcript.Paragraph]) -> String {
         guard transcript.indices.contains(start.paragraph) else { return "" }
-        let selected = start.paragraph...min(end.paragraph, transcript.count - 1)
-        let parts = selected.map { index in
-            var paragraph = transcript[index]
-            let text = paragraph.text as NSString
-            if let part = part(ofParagraph: index, length: text.length) {
-                paragraph.text = text.substring(with: part)
-            }
-            return paragraph
+        var parts = (start.paragraph...min(end.paragraph, transcript.count - 1)).compactMap {
+            index -> String? in
+            let text = transcript[index].text as NSString
+            guard let part = part(ofParagraph: index, length: text.length) else { return nil }
+            return text.substring(with: part)
         }
-        return String(Transcript.text(parts, layout: .plain, title: "").dropLast(2))
+        while parts.first?.isEmpty == true { parts.removeFirst() }
+        while parts.last?.isEmpty == true { parts.removeLast() }
+        return parts.joined(separator: Transcript.paragraphEnd)
     }
 
     /// Whether the selection still stands once the paragraphs change from
-    /// `old` to `new`: those it covers are still there, unchanged. Paragraphs
-    /// an engine adds after them leave it; a correction, Replace All or a
-    /// repair that rebuilds them ends it.
+    /// `old` to `new`: each it covers is still there, unchanged or only grown
+    /// at its end, as an engine still writing grows the last one. A paragraph
+    /// added after them leaves it; a correction, Replace All or a repair that
+    /// rebuilds them ends it.
     func stands(from old: [Transcript.Paragraph], to new: [Transcript.Paragraph]) -> Bool {
         guard old.indices.contains(end.paragraph), new.indices.contains(end.paragraph) else {
             return false
         }
-        return old[paragraphs] == new[paragraphs]
+        return paragraphs.allSatisfy { index in
+            old[index].start == new[index].start && new[index].text.hasPrefix(old[index].text)
+        }
     }
 }

@@ -64,8 +64,9 @@ struct TranscriptView: View {
 
     var body: some View {
         // Read here rather than in the lazy rows, so that a change redraws
-        // the rows whose part it changes.
-        let selected = selection.range
+        // the rows whose part it changes, and asked of these paragraphs, so
+        // that no row draws a part of a selection they have ended.
+        let selected = selection.range(standingIn: paragraphs)
         return VStack(spacing: 8) {
             if isComparing { headers }
             GeometryReader { viewport in
@@ -136,8 +137,8 @@ struct TranscriptView: View {
         .onChange(of: selected == nil) { _, isNone in
             if !isNone { suspendFollowing() }
         }
-        .onChange(of: paragraphs) { old, new in
-            if let range = selection.range, !range.stands(from: old, to: new) {
+        .onChange(of: paragraphs) { _, new in
+            if selection.range != nil, selection.range(standingIn: new) == nil {
                 selection.end()
             }
         }

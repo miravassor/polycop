@@ -78,8 +78,7 @@ struct ParagraphEditor: NSViewRepresentable {
         defer { context.coordinator.updating = false }
         view.isEditable = isEditable
         view.isSelectable = true
-        view.paragraph = paragraph
-        view.pageSelection = pageSelection
+        if let paragraph, let pageSelection { pageSelection.register(view, as: paragraph) }
         let words = words
         let timedStart = timedStart
         let playFrom = playFrom
@@ -144,6 +143,7 @@ struct ParagraphEditor: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: WordTextView, coordinator: Coordinator) {
+        view.pageSelection?.unregister(view)
         coordinator.commit()
     }
 

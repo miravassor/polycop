@@ -10,14 +10,39 @@ import SwiftUI
 @Observable
 final class PageSelection {
     private(set) var range: TranscriptSelection?
+
+    /// The transcript as the page last showed it, for Copy and for telling
+    /// whether a change leaves the selection standing.
+    @ObservationIgnored var transcript: [Transcript.Paragraph] = []
+    /// The transcript when the selection was last set.
+    @ObservationIgnored private var selectedIn: [Transcript.Paragraph] = []
+
     /// Holds the focus for the selection once the drag ends: the paragraph it
     /// began in loses the focus when scrolling hides it.
     @ObservationIgnored weak var responder: SelectionResponder?
 
+    /// The text view of each paragraph that has one, kept by the editors, so
+    /// that a drag finds the paragraph under the pointer among few views.
+    @ObservationIgnored private var views: [Int: WeakParagraph] = [:]
+
+    private struct WeakParagraph {
+        weak var view: WordTextView?
+    }
+
     /// Set only when it changes, since the page reads it to draw its rows and
     /// a drag reports the pointer at each move.
     func select(_ range: TranscriptSelection?) {
-        if self.range != range { self.range = range }
+        guard self.range != range else { return }
+        selectedIn = transcript
+        self.range = range
+    }
+
+    /// The selection, while the paragraphs it covers stand as they were in
+    /// `paragraphs`: the page asks before drawing, so that no row draws a part
+    /// of a selection a change has ended.
+    func range(standingIn paragraphs: [Transcript.Paragraph]) -> TranscriptSelection? {
+        guard let range, range.stands(from: selectedIn, to: paragraphs) else { return nil }
+        return range
     }
 
     /// Gives the focus to the page while text is selected across paragraphs.
@@ -26,8 +51,6 @@ final class PageSelection {
     func hold() {
         guard range != nil, let responder, let window = responder.window else { return }
         window.makeFirstResponder(responder)
-        // The reader holds a selection, not a cursor to bring back.
-        WordTextView.lostCursor = false
     }
 
     /// Ends the selection, and the focus held for it.
@@ -38,10 +61,37 @@ final class PageSelection {
             select(nil)
         }
     }
+
+    /// Takes `view` as the text view of the paragraph at `index`, for as long
+    /// as it shows that paragraph.
+    func register(_ view: WordTextView, as index: Int) {
+        if let shown = view.paragraph, shown != index, views[shown]?.view === view {
+            views[shown] = nil
+        }
+        views[index] = WeakParagraph(view: view)
+        view.paragraph = index
+        view.pageSelection = self
+    }
+
+    func unregister(_ view: WordTextView) {
+        if let shown = view.paragraph, views[shown]?.view === view { views[shown] = nil }
+    }
+
+    /// The text view of the paragraph at `index`, if it is on screen.
+    func view(of index: Int) -> WordTextView? {
+        guard let view = views[index]?.view, view.window != nil, !view.isHiddenOrHasHiddenAncestor
+        else { return nil }
+        return view
+    }
+
+    /// The paragraphs' text views on screen; rows scrolled away are hidden.
+    var shownParagraphs: [WordTextView] {
+        views.keys.compactMap(view(of:))
+    }
 }
 
-/// Places the page's responder for a selection across paragraphs, and keeps
-/// it given the text Copy reads.
+/// Places the page's responder for a selection across paragraphs, and gives
+/// the selection the transcript the page shows.
 struct SelectionHolder: NSViewRepresentable {
     let selection: PageSelection
     let paragraphs: [Transcript.Paragraph]
@@ -52,19 +102,23 @@ struct SelectionHolder: NSViewRepresentable {
 
     func updateNSView(_ view: SelectionResponder, context: Context) {
         view.selection = selection
-        view.paragraphs = paragraphs
+        selection.transcript = paragraphs
         selection.responder = view
+    }
+
+    static func dismantleNSView(_ view: SelectionResponder, coordinator: ()) {
+        view.stopWatching()
     }
 }
 
 /// The focus while text is selected across paragraphs: Copy copies it, Escape
-/// ends it, and so does the focus going anywhere else, a click in the text
-/// among them. Typing, Delete, Cut and Paste find nothing here to act on, so
-/// they change nothing: joining paragraphs would change their times.
+/// or an arrow key ends it, and so does the focus going anywhere else, a click
+/// in the text or Tab among them. Typing, Delete, Cut and Paste find nothing
+/// here to act on, so they change nothing: joining paragraphs would change
+/// their times.
 final class SelectionResponder: NSView, NSUserInterfaceValidations {
     var selection: PageSelection?
-    /// The transcript as the page shows it, for the text Copy writes.
-    var paragraphs: [Transcript.Paragraph] = []
+    private var monitor: Any?
 
     override var acceptsFirstResponder: Bool { selection?.range != nil }
 
@@ -78,8 +132,85 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
         return super.resignFirstResponder()
     }
 
-    /// Escape comes as a cancel command; keys that would edit come as
-    /// commands nothing here performs, or as text, which is refused.
+    // MARK: Presses
+
+    /// A local monitor sees a press before the window gives the focus to the
+    /// view under it, which a Shift-click needs: the paragraph being edited
+    /// still has its selection, and the page its own.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopWatching()
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self, takes(event) else { return event }
+            return nil
+        }
+    }
+
+    func stopWatching() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    /// Whether a press in this window is Shift-click extending a selection,
+    /// which it then makes. A press on the page anywhere but its text, such as
+    /// the gap between two rows or a time, ends the page's selection, as in an
+    /// editor; one in the text ends it as the focus goes there.
+    private func takes(_ event: NSEvent) -> Bool {
+        guard let window, let selection, event.windowNumber == window.windowNumber,
+            let frame = window.contentView?.superview
+        else { return false }
+        let hit = frame.hitTest(event.locationInWindow)
+        if event.modifierFlags.contains(.shift), let paragraph = hit as? WordTextView,
+            paragraph.pageSelection === selection, extend(to: paragraph, at: event.locationInWindow)
+        {
+            return true
+        }
+        if selection.range != nil, let hit, !(hit is NSTextView), !(hit is NSScroller),
+            let page = enclosingScrollView, hit.isDescendant(of: page)
+        {
+            selection.end()
+        }
+        return false
+    }
+
+    /// Shift-click in `view`, at `point` in the window's coordinates: selects
+    /// from the cursor or selection of the paragraph being edited, or from
+    /// where the page's selection began, to the click.
+    private func extend(to view: WordTextView, at point: NSPoint) -> Bool {
+        guard let selection, let window, let index = view.paragraph else { return false }
+        let head = TranscriptSelection.Position(
+            paragraph: index,
+            offset: view.characterIndexForInsertion(at: view.convert(point, from: nil)))
+        let anchor: TranscriptSelection.Position
+        if let range = selection.range {
+            anchor = range.anchor
+        } else if let editing = window.firstResponder as? WordTextView, editing !== view,
+            editing.pageSelection === selection, let from = editing.paragraph
+        {
+            let selected = editing.selectedRange()
+            anchor = TranscriptSelection.Position(
+                paragraph: from, offset: index > from ? selected.location : NSMaxRange(selected))
+        } else {
+            return false
+        }
+        guard anchor.paragraph != index else {
+            // Back in the paragraph it began in: the selection is its own.
+            let from = min(anchor.offset, head.offset)
+            view.takeFocus(
+                selecting: NSRange(location: from, length: abs(anchor.offset - head.offset)))
+            return true
+        }
+        selection.select(TranscriptSelection(anchor: anchor, head: head))
+        selection.hold()
+        return true
+    }
+
+    // MARK: Keys
+
+    /// Escape comes as a cancel command, an arrow as a move, Tab as a tab;
+    /// keys that would edit come as commands nothing here performs, or as text,
+    /// which is refused.
     override func keyDown(with event: NSEvent) {
         interpretKeyEvents([event])
     }
@@ -92,18 +223,62 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
         window?.makeFirstResponder(nil)
     }
 
+    /// Tab leaves the selection, as it leaves any view, then goes on along
+    /// the window's key views: this responder is in none of them.
+    override func insertTab(_ sender: Any?) {
+        window?.makeFirstResponder(nil)
+        window?.selectNextKeyView(sender)
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        window?.makeFirstResponder(nil)
+        window?.selectPreviousKeyView(sender)
+    }
+
+    override func moveLeft(_ sender: Any?) { collapse(toStart: true) }
+    override func moveUp(_ sender: Any?) { collapse(toStart: true) }
+    override func moveRight(_ sender: Any?) { collapse(toStart: false) }
+    override func moveDown(_ sender: Any?) { collapse(toStart: false) }
+
+    /// Ends the selection with the cursor at its start or end, as an editor
+    /// does, when that paragraph is on screen; otherwise ends it only.
+    private func collapse(toStart: Bool) {
+        guard let selection, let range = selection.range else { return }
+        let place = toStart ? range.start : range.end
+        guard let view = selection.view(of: place.paragraph) else { return selection.end() }
+        let offset = min(place.offset, (view.string as NSString).length)
+        view.takeFocus(selecting: NSRange(location: offset, length: 0))
+    }
+
+    // MARK: Copy
+
     @objc func copy(_ sender: Any?) {
         copy(to: .general)
     }
 
     /// Writes the selected text to `pasteboard`; tests give one of their own.
     func copy(to pasteboard: NSPasteboard) {
-        guard let range = selection?.range else { return }
+        guard let selection, let range = selection.range else { return }
         pasteboard.clearContents()
-        pasteboard.setString(range.text(in: paragraphs), forType: .string)
+        pasteboard.setString(range.text(in: selection.transcript), forType: .string)
     }
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         item.action == #selector(copy(_:)) && selection?.range != nil
+    }
+
+    // MARK: Accessibility
+
+    override func isAccessibilityElement() -> Bool { selection?.range != nil }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+
+    override func accessibilityLabel() -> String? {
+        String(localized: "Text selected across paragraphs")
+    }
+
+    override func accessibilityValue() -> Any? {
+        guard let selection, let range = selection.range else { return nil }
+        return range.text(in: selection.transcript)
     }
 }

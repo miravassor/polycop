@@ -32,22 +32,28 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(down.part(ofParagraph: 0, length: 5) == NSRange(location: 5, length: 0))
 }
 
-/// Copied text has its paragraphs apart as the plain text export puts them,
-/// and ends where the selection does.
+/// Copied text has its paragraphs apart as the plain text export sets them,
+/// and ends where the selection does; an empty part at either end adds nothing.
 @Test func copiedParagraphsAreSeparatedByABlankLine() {
     let selection = TranscriptSelection(anchor: place(2, 3), head: place(0, 8))
     #expect(selection.text(in: transcript) == "à tous.\n\nLe cours commence.\n\nUne")
     // Paragraphs gone since read nothing.
     #expect(selection.text(in: Array(transcript.prefix(2))) == "à tous.\n\nLe cours commence.")
     #expect(selection.text(in: []) == "")
+    let fromEndToStart = TranscriptSelection(anchor: place(0, 15), head: place(2, 0))
+    #expect(fromEndToStart.text(in: transcript) == "Le cours commence.")
 }
 
-/// Paragraphs an engine adds after a selection leave it; a change to one it
-/// covers, as Replace All, Revert or a repair make, ends it.
+/// Paragraphs an engine adds after a selection, or text it adds at the end
+/// of one, leave the selection; a change to one it covers, as Replace All,
+/// Revert or a repair make, ends it.
 @Test func aSelectionStandsUntilAParagraphItCoversChanges() {
     let selection = TranscriptSelection(anchor: place(0, 8), head: place(1, 3))
     let longer = transcript + [Transcript.Paragraph(start: 12000, text: "Puis la pause.")]
     #expect(selection.stands(from: transcript, to: longer))
+    var grown = transcript
+    grown[1].text += " Ouvrez vos cahiers."
+    #expect(selection.stands(from: transcript, to: grown))
     var corrected = transcript
     corrected[2].text = "Une carte des régions."
     #expect(selection.stands(from: transcript, to: corrected))
@@ -56,14 +62,33 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(!selection.stands(from: transcript, to: Array(transcript.prefix(1))))
 }
 
+/// The page draws no part of a selection the paragraphs no longer bear, even
+/// before it ends it.
+@MainActor
+@Test func thePageAsksWhetherTheSelectionStandsBeforeDrawing() {
+    let selection = PageSelection()
+    selection.transcript = transcript
+    let selected = TranscriptSelection(anchor: place(0, 8), head: place(1, 3))
+    selection.select(selected)
+    #expect(selection.range(standingIn: transcript) == selected)
+    var corrected = transcript
+    corrected[0].text = "Bonsoir à tous."
+    #expect(selection.range(standingIn: corrected) == nil)
+}
+
 /// A window that reads as the key one, the only one where AppKit shows a
 /// text's cursor: the window of a test never is.
 private final class KeyWindow: NSWindow {
     override var isKeyWindow: Bool { true }
 }
 
-/// Three paragraphs of a page, top down, with the page's selection and the
-/// responder that holds the focus for it.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// Three paragraphs of a page, top down, in a scroll view as the list has
+/// them, with the page's selection and the responder that holds the focus
+/// for it.
 @MainActor
 private struct Page {
     let window: NSWindow
@@ -71,42 +96,73 @@ private struct Page {
     let selection = PageSelection()
     let responder = SelectionResponder()
 
-    init(in window: NSWindow) {
-        self.window = window
+    init(_ type: NSWindow.Type = NSWindow.self) {
+        window = type.init(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+            backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        // Window coordinates grow upward: the first paragraph is at the top.
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        scroll.documentView = document
+        window.contentView = scroll
         paragraphs = transcript.indices.map { index in
             let view = ParagraphEditor.makeTextView()
-            view.frame = NSRect(x: 20, y: 200 - CGFloat(index) * 80, width: 300, height: 40)
+            view.frame = NSRect(x: 60, y: 40 + CGFloat(index) * 80, width: 300, height: 40)
             view.string = transcript[index].text
-            view.paragraph = index
-            window.contentView?.addSubview(view)
+            document.addSubview(view)
             return view
         }
-        for view in paragraphs { view.pageSelection = selection }
+        for (index, view) in paragraphs.enumerated() { selection.register(view, as: index) }
+        selection.transcript = transcript
         responder.selection = selection
-        responder.paragraphs = transcript
         selection.responder = responder
-        window.contentView?.addSubview(responder)
+        document.addSubview(responder)
     }
 
-    /// A point of paragraph `index`, `x` points from its left edge on its
-    /// line, in the window's coordinates.
-    func point(in index: Int, x: CGFloat) -> NSPoint {
-        paragraphs[index].convert(NSPoint(x: x, y: 8), to: nil)
+    /// A point `y` points down from the top of paragraph `index`, `x` from
+    /// its left edge, in the window's coordinates.
+    func point(in index: Int, x: CGFloat, y: CGFloat = 8) -> NSPoint {
+        paragraphs[index].convert(NSPoint(x: x, y: y), to: nil)
     }
 
     /// The place AppKit gives a click at that point.
     func offset(in index: Int, x: CGFloat) -> Int {
         paragraphs[index].characterIndexForInsertion(at: NSPoint(x: x, y: 8))
     }
-}
 
-@MainActor
-private func testWindow(_ type: NSWindow.Type = NSWindow.self) -> NSWindow {
-    type.init(
-        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
-        backing: .buffered, defer: false)
+    /// Selects from the eighth character of the first paragraph to the
+    /// fourth of the last, and gives the page the focus for it.
+    func selectAcross() -> TranscriptSelection {
+        let selected = TranscriptSelection(anchor: place(0, 8), head: place(2, 3))
+        selection.select(selected)
+        selection.hold()
+        return selected
+    }
+
+    /// A press as the application sends it, so that its monitors see it
+    /// before the window does. A release waits in the queue, so that a press
+    /// reaching a paragraph ends AppKit's tracking at once; whatever is left
+    /// of it is thrown away.
+    func press(at point: NSPoint, modifiers: NSEvent.ModifierFlags = []) {
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .leftMouseDown ? 1 : 0)
+        }
+        if let release = event(.leftMouseUp) { NSApp.postEvent(release, atStart: false) }
+        if let press = event(.leftMouseDown) { NSApp.sendEvent(press) }
+        NSApp.discardEvents(matching: .leftMouseUp, before: nil)
+    }
+
+    /// A key as the keyboard sends it to the focus.
+    func type(_ characters: String, code: UInt16) {
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+        if let event { window.firstResponder?.keyDown(with: event) }
+    }
 }
 
 /// A drag that leaves its paragraph selects into the one under the pointer,
@@ -114,7 +170,7 @@ private func testWindow(_ type: NSWindow.Type = NSWindow.self) -> NSWindow {
 /// its own paragraph leaves the selection to it.
 @MainActor
 @Test func draggingIntoAnotherParagraphSelectsAcrossThem() {
-    let page = Page(in: testWindow())
+    let page = Page()
     defer { page.window.close() }
     let origin = NSRange(location: 4, length: 0)
     let first = page.paragraphs[0]
@@ -125,8 +181,7 @@ private func testWindow(_ type: NSWindow.Type = NSWindow.self) -> NSWindow {
             == TranscriptSelection(anchor: place(0, 4), head: place(2, page.offset(in: 2, x: 60))))
 
     // Just under the second paragraph, in the gap before the third.
-    let gap = page.paragraphs[1].convert(NSPoint(x: 60, y: 45), to: nil)
-    first.selectAcross(from: origin, to: gap)
+    first.selectAcross(from: origin, to: page.point(in: 1, x: 60, y: 45))
     #expect(page.selection.range?.head == place(1, 18))
 
     first.selectAcross(from: origin, to: page.point(in: 0, x: 60))
@@ -137,7 +192,7 @@ private func testWindow(_ type: NSWindow.Type = NSWindow.self) -> NSWindow {
 /// the whole word a double click took included.
 @MainActor
 @Test func draggingUpwardSelectsFromThePointerToWhereTheDragBegan() {
-    let page = Page(in: testWindow())
+    let page = Page()
     defer { page.window.close() }
     page.paragraphs[2].selectAcross(
         from: NSRange(location: 4, length: 5), to: page.point(in: 0, x: 30))
@@ -147,17 +202,20 @@ private func testWindow(_ type: NSWindow.Type = NSWindow.self) -> NSWindow {
 }
 
 /// Past the last paragraph a drag reaches the end of the transcript, and
-/// above the first one its start.
+/// above the first one its start; a paragraph scrolled away is not looked for.
 @MainActor
 @Test func draggingPastTheTextReachesItsEnd() {
-    let page = Page(in: testWindow())
+    let page = Page()
     defer { page.window.close() }
-    page.paragraphs[0].selectAcross(
-        from: NSRange(location: 4, length: 0), to: NSPoint(x: 60, y: 5))
+    let origin = NSRange(location: 4, length: 0)
+    page.paragraphs[0].selectAcross(from: origin, to: page.point(in: 2, x: 60, y: 55))
     #expect(page.selection.range?.head == place(2, 18))
-    page.paragraphs[2].selectAcross(
-        from: NSRange(location: 4, length: 0), to: NSPoint(x: 60, y: 295))
+    page.paragraphs[2].selectAcross(from: origin, to: page.point(in: 0, x: 60, y: -30))
     #expect(page.selection.range?.head == place(0, 0))
+
+    page.paragraphs[2].isHidden = true
+    page.paragraphs[0].selectAcross(from: origin, to: page.point(in: 2, x: 60, y: 55))
+    #expect(page.selection.range?.head == place(1, 18))
 }
 
 /// Whether a text view shows its cursor, which AppKit draws in a view of its own.
@@ -173,13 +231,13 @@ private func showsCursor(_ view: NSView) -> Bool {
 /// shows in any paragraph, Copy is offered, and copies the text selected.
 @MainActor
 @Test func aSelectionAcrossParagraphsCopiesTheirText() {
-    let page = Page(in: testWindow(KeyWindow.self))
+    let page = Page(KeyWindow.self)
     defer { page.window.close() }
     let first = page.paragraphs[0]
     page.window.makeFirstResponder(first)
     first.setSelectedRange(NSRange(location: 8, length: 7))
     page.selection.select(TranscriptSelection(anchor: place(0, 8), head: place(2, 3)))
-    page.selection.hold()
+    first.pressEnded()
 
     #expect(page.window.firstResponder === page.responder)
     #expect(first.selectedRange().length == 0)
@@ -187,6 +245,8 @@ private func showsCursor(_ view: NSView) -> Bool {
     let copy = NSMenuItem(
         title: "Copy", action: #selector(SelectionResponder.copy(_:)), keyEquivalent: "c")
     #expect(page.responder.validateUserInterfaceItem(copy))
+    #expect(
+        page.responder.accessibilityValue() as? String == "à tous.\n\nLe cours commence.\n\nUne")
 
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
@@ -195,84 +255,94 @@ private func showsCursor(_ view: NSView) -> Bool {
 }
 
 /// Shift-click in another paragraph selects from the cursor to the click,
-/// then moves that end, and back in the first paragraph the selection is its own.
+/// then moves that end, and back in the first paragraph the selection is its
+/// own. The presses go through the application, as the reader's do.
 @MainActor
 @Test func shiftClickInAnotherParagraphExtendsTheSelection() {
-    let page = Page(in: testWindow())
+    let page = Page()
     defer { page.window.close() }
     let first = page.paragraphs[0]
     page.window.makeFirstResponder(first)
     first.setSelectedRange(NSRange(location: 8, length: 0))
-    func shiftClick(_ index: Int, x: CGFloat) {
-        let event = NSEvent.mouseEvent(
-            with: .leftMouseDown, location: page.point(in: index, x: x), modifierFlags: .shift,
-            timestamp: 0, windowNumber: page.window.windowNumber, context: nil, eventNumber: 0,
-            clickCount: 1, pressure: 1)
-        if let event { page.paragraphs[index].mouseDown(with: event) }
-    }
 
-    shiftClick(2, x: 60)
+    page.press(at: page.point(in: 2, x: 60), modifiers: .shift)
     #expect(
         page.selection.range
             == TranscriptSelection(anchor: place(0, 8), head: place(2, page.offset(in: 2, x: 60))))
     #expect(page.window.firstResponder === page.responder)
 
-    shiftClick(1, x: 30)
+    page.press(at: page.point(in: 1, x: 30), modifiers: .shift)
     #expect(
         page.selection.range
             == TranscriptSelection(anchor: place(0, 8), head: place(1, page.offset(in: 1, x: 30))))
 
-    shiftClick(0, x: 30)
+    page.press(at: page.point(in: 0, x: 30), modifiers: .shift)
     let head = page.offset(in: 0, x: 30)
     #expect(page.selection.range == nil)
     #expect(page.window.firstResponder === first)
-    #expect(
-        first.selectedRange() == NSRange(location: min(8, head), length: abs(8 - head)))
+    #expect(first.selectedRange() == NSRange(location: min(8, head), length: abs(8 - head)))
 }
 
-/// A key for the window, as the keyboard sends it.
+/// A press on the page outside its text, as between two rows, ends the
+/// selection, as in an editor. One in the text ends it as the focus goes
+/// there, which `onlyEscapeOrTheFocusLeavingEndTheSelection` shows.
 @MainActor
-private func key(_ characters: String, code: UInt16, in window: NSWindow) -> NSEvent? {
-    NSEvent.keyEvent(
-        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-        windowNumber: window.windowNumber, context: nil, characters: characters,
-        charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+@Test func aPressOutsideTheTextEndsTheSelection() {
+    let page = Page()
+    defer { page.window.close() }
+    _ = page.selectAcross()
+    page.press(at: page.point(in: 1, x: 100, y: -20))
+    #expect(page.selection.range == nil)
+    #expect(page.window.firstResponder !== page.responder)
 }
 
 /// Typing or Delete change nothing while text is selected across paragraphs,
-/// which would join them; Escape ends the selection, and so does the focus
-/// going elsewhere, as a click in the text takes it.
+/// which would join them. Escape ends the selection, and so do the focus
+/// going elsewhere and a change to the paragraphs it covers.
 @MainActor
 @Test func onlyEscapeOrTheFocusLeavingEndTheSelection() {
-    let page = Page(in: testWindow())
+    let page = Page()
     defer { page.window.close() }
-    let selected = TranscriptSelection(anchor: place(0, 8), head: place(2, 3))
-    page.selection.select(selected)
-    page.selection.hold()
-
-    for (characters, code) in [("a", UInt16(0)), ("\u{7f}", 51)] {
-        if let event = key(characters, code: code, in: page.window) {
-            page.responder.keyDown(with: event)
-        }
-    }
+    let selected = page.selectAcross()
+    page.type("a", code: 0)
+    page.type("\u{7f}", code: 51)
     #expect(page.paragraphs.map(\.string) == transcript.map(\.text))
     #expect(page.selection.range == selected)
 
-    if let escape = key("\u{1b}", code: 53, in: page.window) {
-        page.responder.keyDown(with: escape)
-    }
+    page.type("\u{1b}", code: 53)
     #expect(page.selection.range == nil)
     #expect(page.window.firstResponder !== page.responder)
 
-    page.selection.select(selected)
-    page.selection.hold()
+    _ = page.selectAcross()
     page.window.makeFirstResponder(page.paragraphs[1])
     #expect(page.selection.range == nil)
 
-    // As when the paragraphs it covers change.
-    page.selection.select(selected)
-    page.selection.hold()
+    _ = page.selectAcross()
     page.selection.end()
+    #expect(page.selection.range == nil)
+    #expect(page.window.firstResponder !== page.responder)
+}
+
+/// An arrow key ends the selection with the cursor at its start, Left or Up,
+/// or at its end, Right or Down, as an editor does; Tab moves the focus on.
+@MainActor
+@Test func anArrowEndsTheSelectionAtItsStartOrEnd() {
+    let page = Page()
+    defer { page.window.close() }
+    defer { WordTextView.holdsCursor = false }
+    _ = page.selectAcross()
+    page.type("\u{F702}", code: 123)
+    #expect(page.selection.range == nil)
+    #expect(page.window.firstResponder === page.paragraphs[0])
+    #expect(page.paragraphs[0].selectedRange() == NSRange(location: 8, length: 0))
+
+    _ = page.selectAcross()
+    page.type("\u{F701}", code: 125)
+    #expect(page.window.firstResponder === page.paragraphs[2])
+    #expect(page.paragraphs[2].selectedRange() == NSRange(location: 3, length: 0))
+
+    _ = page.selectAcross()
+    page.type("\t", code: 48)
     #expect(page.selection.range == nil)
     #expect(page.window.firstResponder !== page.responder)
 }
@@ -281,68 +351,44 @@ private func key(_ characters: String, code: UInt16, in window: NSWindow) -> NSE
 /// where it is.
 @MainActor
 @Test func theCursorFollowingPlaybackLeavesTheSelectionAlone() {
-    let page = Page(in: testWindow())
+    let page = Page()
     defer { page.window.close() }
-    let selected = TranscriptSelection(anchor: place(0, 8), head: place(2, 3))
-    page.selection.select(selected)
-    page.selection.hold()
+    let selected = page.selectAcross()
     WordTextView.holdsCursor = false
     page.paragraphs[1].follow(NSRange(location: 3, length: 5))
     #expect(page.window.firstResponder === page.responder)
     #expect(page.selection.range == selected)
 }
 
-/// The colour at the middle of the first line's selected text.
+/// A paragraph draws its part of a selection across paragraphs as a text
+/// view draws its own selection: in the selection colour while the window has
+/// the keyboard's focus, in the unemphasized one otherwise.
 @MainActor
-private func selectionColour(in view: NSTextView, at range: NSRange) -> NSColor? {
-    guard let manager = view.layoutManager, let container = view.textContainer,
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-    else { return nil }
-    view.cacheDisplay(in: view.bounds, to: bitmap)
-    let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-    let rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
-    let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
-    // Between two letters' strokes is hard to find; the line's top edge is
-    // inside the selection and above the letters.
-    return bitmap.colorAt(x: Int(rect.midX * scale), y: Int((rect.minY + 1) * scale))?
-        .usingColorSpace(.sRGB)
-}
-
-/// A paragraph's part of a selection across paragraphs looks as the
-/// selection of the paragraph being edited does, in light and dark.
-@MainActor
-@Test func aSelectedPartLooksLikeTheParagraphsOwnSelection() {
-    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-        let window = testWindow(KeyWindow.self)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.appearance = NSAppearance(named: appearance)
-        let range = NSRange(location: 3, length: 9)
-        let own = ParagraphEditor.makeTextView()
-        own.frame = NSRect(x: 20, y: 200, width: 300, height: 40)
-        own.string = transcript[1].text
-        window.contentView?.addSubview(own)
-        window.makeFirstResponder(own)
-        own.setSelectedRange(range)
-        let part = NSHostingView(
+@Test func aSelectedPartIsDrawnInTheSelectionColour() {
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    let part = NSRange(location: 3, length: 9)
+    for (isEmphasized, colour) in [
+        (true, NSColor.selectedTextBackgroundColor),
+        (false, NSColor.unemphasizedSelectedTextBackgroundColor),
+    ] {
+        let editor = NSHostingView(
             rootView: ParagraphEditor(
                 text: transcript[1].text, original: transcript[1].text, size: 13,
-                isEditable: true, edit: { _ in }, selectedPart: range))
-        part.frame = NSRect(x: 20, y: 100, width: 300, height: 40)
-        window.contentView?.addSubview(part)
-        part.layoutSubtreeIfNeeded()
-        guard let drawn = part.subviews(of: WordTextView.self).first,
-            let expected = selectionColour(in: own, at: range),
-            let colour = selectionColour(in: drawn, at: range)
-        else {
-            Issue.record("Nothing drawn to compare")
-            return
-        }
-        #expect(abs(colour.redComponent - expected.redComponent) < 0.01)
-        #expect(abs(colour.greenComponent - expected.greenComponent) < 0.01)
-        #expect(abs(colour.blueComponent - expected.blueComponent) < 0.01)
-        // Not the page's background: a selection is drawn.
-        #expect(expected.alphaComponent > 0.5)
+                isEditable: true, edit: { _ in }, selectedPart: part,
+                isSelectionEmphasized: isEmphasized))
+        editor.frame = NSRect(x: 20, y: 100, width: 300, height: 40)
+        window.contentView = editor
+        editor.layoutSubtreeIfNeeded()
+        let manager = editor.subviews(of: WordTextView.self).first?.layoutManager
+        var drawn = NSRange()
+        let attribute = manager?.temporaryAttribute(
+            .backgroundColor, atCharacterIndex: part.location, effectiveRange: &drawn)
+        #expect(attribute as? NSColor == colour)
+        #expect(drawn == part)
     }
 }
 

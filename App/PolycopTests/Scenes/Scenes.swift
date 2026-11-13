@@ -97,7 +97,8 @@ extension AppScene {
                     with: .leftMouseDown, location: point, modifierFlags: .shift, timestamp: 0,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                     clickCount: 1, pressure: 1)
-                if let click { shown[3].mouseDown(with: click) }
+                // Through the application, whose monitors see it first, as the page's does.
+                if let click { NSApp.sendEvent(click) }
             }),
     ]
 
