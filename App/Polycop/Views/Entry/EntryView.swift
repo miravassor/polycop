@@ -235,6 +235,9 @@ struct EntryView: View {
 
     private func navigateMatch(forward: Bool) {
         guard !find.matches.isEmpty else { return }
+        // A step of Find leaves what was selected for its match, as in an
+        // editor: a selection across paragraphs would be drawn over it.
+        selection.end()
         find.step(forward: forward)
         if let current = find.current { page.show(current.paragraph) }
     }
