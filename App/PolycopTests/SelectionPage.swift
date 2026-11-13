@@ -77,6 +77,39 @@ struct SelectionPage {
         return selected
     }
 
+    /// Where character `index` of paragraph `paragraph` begins, from its
+    /// left edge.
+    func x(of index: Int, in paragraph: Int) -> CGFloat {
+        let view = paragraphs[paragraph]
+        guard let manager = view.layoutManager, let container = view.textContainer else {
+            return 0
+        }
+        let glyphs = manager.glyphRange(
+            forCharacterRange: NSRange(location: index, length: 1), actualCharacterRange: nil)
+        return manager.boundingRect(forGlyphRange: glyphs, in: container).minX
+    }
+
+    /// A press in `view` at `point`, the last of `clicks`, tracked by AppKit
+    /// through three moves and a release waiting in the queue. Where those
+    /// land does not matter: posted events come back moved, and the view
+    /// reads the pointer the test gives it.
+    func track(in view: WordTextView, at point: NSPoint, clicks: Int) {
+        func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: clicks, pressure: type == .leftMouseUp ? 0 : 1)
+        }
+        for step in 1...3 {
+            let moved = NSPoint(x: point.x + CGFloat(step) * 15, y: point.y - CGFloat(step) * 30)
+            if let drag = event(.leftMouseDragged, at: moved) {
+                NSApp.postEvent(drag, atStart: false)
+            }
+        }
+        if let release = event(.leftMouseUp, at: point) { NSApp.postEvent(release, atStart: false) }
+        if let press = event(.leftMouseDown, at: point) { view.mouseDown(with: press) }
+    }
+
     /// A press as the application sends it, so that its monitors see it
     /// before the window does. A release waits in the queue, so that a press
     /// reaching a paragraph ends AppKit's tracking at once; whatever is left

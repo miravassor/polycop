@@ -139,23 +139,34 @@ final class WordTextView: NSTextView {
     /// paragraph a double or triple click took, which a drag keeps whole.
     private var dragOrigin: NSRange?
 
+    /// Where the pointer is, on the screen. Tests give one of their own:
+    /// posted events do not land exactly where they are placed.
+    var pointerOnScreen: () -> NSPoint = { NSEvent.mouseLocation }
+
     /// Where a drag that leaves this paragraph is followed. AppKit's own
     /// tracking of the press takes its events before the window, a monitor or
-    /// the page sees them, and its documentation calls this "in response to
-    /// user action", `stillSelecting` true until the release. Tried on macOS
-    /// 26: called first for the press, then at each move inside or outside
-    /// this view, and at each step of autoscrolling. The pointer is read from
-    /// `NSEvent.mouseLocation`, which holds whatever the current event.
+    /// the page sees them, and its documentation says only that this is
+    /// called "in response to user action", `stillSelecting` true while the
+    /// reader is still dragging. Tried on macOS 26 alone, the earlier systems
+    /// the app runs on being out of reach: called first for the press, then
+    /// at each move inside or outside this view, and at each step of
+    /// autoscrolling. The press's call came with `stillSelecting` true or
+    /// false for a double click, so the drag's origin is the first call's
+    /// range whatever it says. A system that did not call it outside the view
+    /// would leave the drag in its paragraph, as it was before selections
+    /// across paragraphs, since nothing else starts one. The pointer is read
+    /// on the screen, which holds whatever the current event.
     override func setSelectedRanges(
         _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        guard isTracking, stillSelecting, !isDraggingSelection, let window else { return }
+        guard isTracking, !isDraggingSelection else { return }
         guard let dragOrigin else {
             dragOrigin = ranges.first?.rangeValue
             return
         }
-        selectAcross(from: dragOrigin, to: window.convertPoint(fromScreen: NSEvent.mouseLocation))
+        guard stillSelecting, let window else { return }
+        selectAcross(from: dragOrigin, to: window.convertPoint(fromScreen: pointerOnScreen()))
     }
 
     /// Extends a selection begun here at `origin` to the place in the

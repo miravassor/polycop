@@ -100,6 +100,39 @@ private final class KeyWindow: NSWindow {
     #expect(page.selection.range == nil)
 }
 
+/// AppKit's own tracking of a press, given events that move the pointer, with
+/// the pointer read where the test puts it: the drag begins where the press
+/// was, a whole word for a double click, and ends at the pointer.
+@MainActor
+@Test func aDragTrackedByAppKitSelectsFromThePressToThePointer() {
+    let page = SelectionPage()
+    defer { page.window.close() }
+    defer { WordTextView.holdsCursor = false }
+    let first = page.paragraphs[0]
+    let third = page.paragraphs[2]
+    let pointer = page.point(in: 2, x: 60)
+    first.pointerOnScreen = { page.window.convertPoint(toScreen: pointer) }
+    page.track(in: first, at: page.point(in: 0, x: 70), clicks: 1)
+    #expect(
+        page.selection.range
+            == TranscriptSelection(
+                anchor: place(0, page.offset(in: 0, x: 70)),
+                head: place(2, page.offset(in: 2, x: 60))))
+    #expect(page.window.firstResponder === page.responder)
+
+    // A double click on "carte", then up into the first paragraph.
+    page.selection.end()
+    let word = (transcript[2].text as NSString).range(of: "carte")
+    let up = page.point(in: 0, x: 30)
+    third.pointerOnScreen = { page.window.convertPoint(toScreen: up) }
+    let inWord = page.point(in: 2, x: page.x(of: word.location + 2, in: 2))
+    page.track(in: third, at: inWord, clicks: 2)
+    #expect(
+        page.selection.range
+            == TranscriptSelection(
+                anchor: place(2, NSMaxRange(word)), head: place(0, page.offset(in: 0, x: 30))))
+}
+
 /// Going up, the selection runs from the pointer to where the drag began,
 /// the whole word a double click took included.
 @MainActor
