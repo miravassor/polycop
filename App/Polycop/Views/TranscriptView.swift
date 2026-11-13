@@ -128,7 +128,11 @@ struct TranscriptView: View {
                 }
             }
         }
-        // Playback moving the page would move the text under a drag.
+        // A selection stops following whatever the reader chose, where a
+        // click in the text respects it: playback moving the page would move
+        // the text under a drag, and a selection is made to be acted on, so
+        // the page leaving it before the reader copies it is worse than Return
+        // to Playback lit.
         .onChange(of: selection.isEmpty) { _, isEmpty in
             if !isEmpty { suspendFollowing() }
         }

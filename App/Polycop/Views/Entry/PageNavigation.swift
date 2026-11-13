@@ -22,6 +22,12 @@ struct PageNavigation: DynamicProperty {
         isFollowSuspended = true
     }
 
+    /// A click or typing in the text stops following, unless the cursor
+    /// follows playback: editing is then what following is for.
+    func suspendForEditing() {
+        if following.stopsWhenEditing { suspendFollowing() }
+    }
+
     /// Brings a paragraph into view and makes it the active one.
     func show(_ paragraph: Int) {
         suspendFollowing()

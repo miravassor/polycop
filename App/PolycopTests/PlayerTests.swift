@@ -363,7 +363,8 @@ func onlyAVideoAVFoundationPlaysHasAPicture(name: String, hasPicture: Bool) asyn
 }
 
 /// The page stops following only while a recording is open, since otherwise
-/// the way back would lead nowhere and Play would leave the page behind.
+/// the way back would lead nowhere and Play would leave the page behind; a
+/// selection stops it whatever the reader chose, a click only on Page.
 @MainActor
 @Test func thePageStopsFollowingOnlyWhileARecordingIsOpen() async throws {
     let player = Player(defaults: Settings())
@@ -386,4 +387,14 @@ func onlyAVideoAVFoundationPlaysHasAPicture(name: String, hasPicture: Bool) asyn
     #expect(!isSuspended)
     page(following: .page).suspendFollowing()
     #expect(isSuspended)
+    // A selection across paragraphs, which suspends it, does in both modes; a
+    // click in the text only when the cursor does not follow playback.
+    for following in [Following.page, .cursor] {
+        isSuspended = false
+        page(following: following).suspendForEditing()
+        #expect(isSuspended == (following == .page))
+        isSuspended = false
+        page(following: following).suspendFollowing()
+        #expect(isSuspended)
+    }
 }

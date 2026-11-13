@@ -135,9 +135,7 @@ struct EntryView: View {
                 original: original, isComparing: reading.isComparing,
                 isFollowing: following != .off && !isFollowSuspended,
                 suspendFollowing: page.suspendFollowing,
-                suspendForEditing: {
-                    if following.stopsWhenEditing { page.suspendFollowing() }
-                },
+                suspendForEditing: page.suspendForEditing,
                 jump: $jump, showAtTop: $showAtTop, start: entry.readingParagraph,
                 scrolled: { model.readingParagraph = $0 }, pointer: pointer, size: reading.textSize,
                 active: activeParagraph,
