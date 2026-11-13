@@ -211,9 +211,56 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 @Test func theCursorFollowingPlaybackLeavesTheSelectionAlone() {
     let page = SelectionPage()
     defer { page.window.close() }
+    let held = WordTextView.holdsCursor
+    defer { WordTextView.holdsCursor = held }
     let selected = page.selectAcross()
     WordTextView.holdsCursor = false
     page.paragraphs[1].follow(NSRange(location: 3, length: 5))
     #expect(page.window.firstResponder === page.responder)
     #expect(page.selection.range == selected)
+}
+
+/// Copy is offered while text is selected across paragraphs; Cut, Paste and
+/// Delete find nothing along the responder chain that would act on them.
+@MainActor
+@Test func onlyCopyIsOfferedForASelectionAcrossParagraphs() {
+    let page = SelectionPage()
+    defer { page.window.close() }
+    _ = page.selectAcross()
+    func isOffered(_ action: Selector) -> Bool {
+        var responder: NSResponder? = page.window.firstResponder
+        while let next = responder {
+            if next.responds(to: action) {
+                let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
+                let validation = next as? NSUserInterfaceValidations
+                return validation?.validateUserInterfaceItem(item) ?? true
+            }
+            responder = next.nextResponder
+        }
+        return false
+    }
+    #expect(isOffered(#selector(SelectionResponder.copy(_:))))
+    let edits = [
+        #selector(NSText.cut(_:)), #selector(NSText.paste(_:)), #selector(NSText.delete(_:)),
+    ]
+    for action in edits {
+        #expect(!isOffered(action))
+    }
+}
+
+/// Space plays and pauses while the page holds a selection across
+/// paragraphs, as anywhere outside the text being edited: nothing there types.
+@MainActor
+@Test func spacePlaysWhileTheSelectionHoldsTheFocus() {
+    let page = SelectionPage()
+    defer { page.window.close() }
+    let watcher = SpaceToPlay.Watcher()
+    page.window.contentView?.addSubview(watcher)
+    _ = page.selectAcross()
+    #expect(page.window.firstResponder === page.responder)
+    let space = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: page.window.windowNumber, context: nil, characters: " ",
+        charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)
+    #expect(space.map(watcher.plays(on:)) == true)
 }
