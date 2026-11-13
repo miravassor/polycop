@@ -11,29 +11,44 @@ import SwiftUI
 final class PageSelection {
     private(set) var range: TranscriptSelection?
 
-    /// The transcript as the page last showed it, for Copy and for telling
-    /// whether a change leaves the selection standing.
-    @ObservationIgnored var transcript: [Transcript.Paragraph] = []
-    /// The transcript when the selection was last set.
-    @ObservationIgnored private var selectedIn: [Transcript.Paragraph] = []
+    /// The open transcript's paragraphs, read from the model that holds them
+    /// when a selection begins and when it is copied: the page's own copy is
+    /// a SwiftUI update behind the model, and typing just handed over is not
+    /// in it yet.
+    @ObservationIgnored private let transcript: () -> [Transcript.Paragraph]
+
+    /// The paragraphs the selection was made on, or that a change last left
+    /// it standing on. They cannot be done without: the model keeps only the
+    /// present text, and the page's previous paragraphs, which SwiftUI gives
+    /// with a change, may be older than the selection, so a paragraph typed in
+    /// just before it would read as changed under it.
+    @ObservationIgnored private var standing: [Transcript.Paragraph] = []
 
     /// Holds the focus for the selection once the drag ends: the paragraph it
     /// began in loses the focus when scrolling hides it.
     @ObservationIgnored weak var responder: SelectionResponder?
 
-    /// The text view of each paragraph that has one, kept by the editors, so
-    /// that a drag finds the paragraph under the pointer among few views.
-    @ObservationIgnored private var views: [Int: WeakParagraph] = [:]
+    /// The text views of the paragraphs that have one, kept by the editors, so
+    /// that a drag finds the paragraph under the pointer among few views. Each
+    /// view knows its own paragraph.
+    @ObservationIgnored private let views = NSHashTable<WordTextView>.weakObjects()
 
-    private struct WeakParagraph {
-        weak var view: WordTextView?
+    init(transcript: @escaping () -> [Transcript.Paragraph]) {
+        self.transcript = transcript
     }
 
     /// Set only when it changes, since the page reads it to draw its rows and
-    /// a drag reports the pointer at each move.
+    /// a drag reports the pointer at each move. A selection begins on the
+    /// transcript as the model has it once typing is handed over: the text
+    /// views it is computed in are ahead of the model until then.
     func select(_ range: TranscriptSelection?) {
         guard self.range != range else { return }
-        selectedIn = transcript
+        if self.range == nil, range != nil {
+            TypingBuffer.flush()
+            standing = transcript()
+        } else if range == nil {
+            standing = []
+        }
         self.range = range
     }
 
@@ -41,8 +56,26 @@ final class PageSelection {
     /// `paragraphs`: the page asks before drawing, so that no row draws a part
     /// of a selection a change has ended.
     func range(standingIn paragraphs: [Transcript.Paragraph]) -> TranscriptSelection? {
-        guard let range, range.stands(from: selectedIn, to: paragraphs) else { return nil }
+        guard let range, range.stands(from: standing, to: paragraphs) else { return nil }
         return range
+    }
+
+    /// Told when the transcript changes: the selection ends if a paragraph it
+    /// covers changed, and otherwise stands on the new paragraphs, which a
+    /// Shift-click may then reach.
+    func paragraphsChanged() {
+        guard let range else { return }
+        let paragraphs = transcript()
+        if range.stands(from: standing, to: paragraphs) {
+            standing = paragraphs
+        } else {
+            end()
+        }
+    }
+
+    /// The selected text, as Copy and VoiceOver read it.
+    var text: String? {
+        range?.text(in: transcript())
     }
 
     /// Gives the focus to the page while text is selected across paragraphs.
@@ -65,36 +98,29 @@ final class PageSelection {
     /// Takes `view` as the text view of the paragraph at `index`, for as long
     /// as it shows that paragraph.
     func register(_ view: WordTextView, as index: Int) {
-        if let shown = view.paragraph, shown != index, views[shown]?.view === view {
-            views[shown] = nil
-        }
-        views[index] = WeakParagraph(view: view)
         view.paragraph = index
         view.pageSelection = self
+        views.add(view)
     }
 
     func unregister(_ view: WordTextView) {
-        if let shown = view.paragraph, views[shown]?.view === view { views[shown] = nil }
+        views.remove(view)
     }
 
     /// The text view of the paragraph at `index`, if it is on screen.
     func view(of index: Int) -> WordTextView? {
-        guard let view = views[index]?.view, view.window != nil, !view.isHiddenOrHasHiddenAncestor
-        else { return nil }
-        return view
+        shownParagraphs.first { $0.paragraph == index }
     }
 
     /// The paragraphs' text views on screen; rows scrolled away are hidden.
     var shownParagraphs: [WordTextView] {
-        views.keys.compactMap(view(of:))
+        views.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }
     }
 }
 
-/// Places the page's responder for a selection across paragraphs, and gives
-/// the selection the transcript the page shows.
+/// Places the page's responder for a selection across paragraphs.
 struct SelectionHolder: NSViewRepresentable {
     let selection: PageSelection
-    let paragraphs: [Transcript.Paragraph]
 
     func makeNSView(context: Context) -> SelectionResponder {
         SelectionResponder()
@@ -102,7 +128,6 @@ struct SelectionHolder: NSViewRepresentable {
 
     func updateNSView(_ view: SelectionResponder, context: Context) {
         view.selection = selection
-        selection.transcript = paragraphs
         selection.responder = view
     }
 
@@ -258,9 +283,9 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
 
     /// Writes the selected text to `pasteboard`; tests give one of their own.
     func copy(to pasteboard: NSPasteboard) {
-        guard let selection, let range = selection.range else { return }
+        guard let text = selection?.text else { return }
         pasteboard.clearContents()
-        pasteboard.setString(range.text(in: selection.transcript), forType: .string)
+        pasteboard.setString(text, forType: .string)
     }
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -278,7 +303,6 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
     }
 
     override func accessibilityValue() -> Any? {
-        guard let selection, let range = selection.range else { return nil }
-        return range.text(in: selection.transcript)
+        selection?.text
     }
 }

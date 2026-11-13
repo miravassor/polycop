@@ -8,6 +8,8 @@ struct EntryView: View {
     let model: AppModel
     let entry: Entry
     @State private var pointer = ParagraphPointer()
+    /// Text selected across paragraphs, which reads them from the model.
+    @State private var selection: PageSelection
     @State private var activeParagraph: Int?
     @State private var find = TranscriptFind()
     @FocusState private var isSearchFocused: Bool
@@ -27,6 +29,14 @@ struct EntryView: View {
     private var original: [Transcript.Paragraph] { entry.original }
     @State private var confirmingRemoval = false
     @State private var confirmingRevert = false
+
+    init(model: AppModel, entry: Entry) {
+        self.model = model
+        self.entry = entry
+        let id = entry.id
+        _selection = State(
+            initialValue: PageSelection { model.entry(id)?.paragraphs ?? [] })
+    }
 
     private var isRunning: Bool { model.busyEntry == entry.id }
     private var reading: ReadingSettings { model.reading }
@@ -137,7 +147,8 @@ struct EntryView: View {
                 matches: find.matches, currentMatch: find.current,
                 words: words,
                 showsUncertainWords: reading.showsUncertainWords,
-                cursorFollows: following == .cursor
+                cursorFollows: following == .cursor,
+                selection: selection
             )
             // As in Music, the player floats at the foot of the text, which
             // scrolls under it; Find stays at the top, away from it.

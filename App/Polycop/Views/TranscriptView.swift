@@ -49,6 +49,8 @@ struct TranscriptView: View {
     let words: [[Segment.Word]]
     let showsUncertainWords: Bool
     let cursorFollows: Bool
+    /// Text selected across paragraphs.
+    let selection: PageSelection
 
     /// The width of the column of times, shared with the headers above, so
     /// that each heading sits over its own text.
@@ -57,7 +59,6 @@ struct TranscriptView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var playing: Int?
     @State private var frames = RowFrames()
-    @State private var selection = PageSelection()
     @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
@@ -92,7 +93,7 @@ struct TranscriptView: View {
                             }
                         }
                         .background(ManualScroll(action: suspendFollowing))
-                        .background(SelectionHolder(selection: selection, paragraphs: paragraphs))
+                        .background(SelectionHolder(selection: selection))
                     }
                     .coordinateSpace(name: "transcript")
                     // Keep timer updates away from the paragraph layout.
@@ -135,11 +136,7 @@ struct TranscriptView: View {
         .onChange(of: selected == nil) { _, isNone in
             if !isNone { suspendFollowing() }
         }
-        .onChange(of: paragraphs) { _, new in
-            if selection.range != nil, selection.range(standingIn: new) == nil {
-                selection.end()
-            }
-        }
+        .onChange(of: paragraphs) { selection.paragraphsChanged() }
     }
 
     /// The height the text shows in, above the player floating over its foot.
