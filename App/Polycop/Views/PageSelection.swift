@@ -166,7 +166,8 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
         super.viewDidMoveToWindow()
         stopWatching()
         guard window != nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self] event in
             guard let self, takes(event) else { return event }
             return nil
         }
@@ -177,22 +178,30 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
         monitor = nil
     }
 
-    /// Whether a press in this window is Shift-click extending a selection,
-    /// which it then makes. A press on the page anywhere but its text, such as
-    /// the gap between two rows or a time, ends the page's selection, as in an
-    /// editor; one in the text ends it as the focus goes there. The monitor
-    /// sees a press before the window refuses it, so a press while a sheet is
-    /// attached, such as a confirmation, or while another window is modal,
-    /// does nothing here.
+    /// Whether a press in this window is one the page takes: Shift-click
+    /// extending a selection, which it then makes, or a secondary click on the
+    /// selected text, which offers to copy it. A press on the page anywhere
+    /// but its text, such as the gap between two rows or a time, ends the
+    /// page's selection, as in an editor; one in the text ends it as the focus
+    /// goes there. The monitor sees a press before the window refuses it, so a
+    /// press while a sheet is attached, such as a confirmation, or while
+    /// another window is modal, does nothing here.
     private func takes(_ event: NSEvent) -> Bool {
         guard let window, let selection, event.window === window,
             window.attachedSheet == nil, NSApp.modalWindow == nil,
             let frame = window.contentView?.superview
         else { return false }
-        let hit = frame.hitTest(event.locationInWindow)
-        if event.modifierFlags.contains(.shift), let paragraph = hit as? WordTextView,
-            paragraph.pageSelection === selection, extend(to: paragraph, at: event.locationInWindow)
-        {
+        let point = event.locationInWindow
+        let hit = frame.hitTest(point)
+        let paragraph = (hit as? WordTextView).flatMap { $0.pageSelection === selection ? $0 : nil }
+        // A right-click in a text view gives it the focus before asking for its
+        // menu (tried on macOS 26), which would end the selection the menu is for.
+        if event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
+            guard let paragraph, let menu = menu(at: point, in: paragraph) else { return false }
+            NSMenu.popUpContextMenu(menu, with: event, for: paragraph)
+            return true
+        }
+        if event.modifierFlags.contains(.shift), let paragraph, extend(to: paragraph, at: point) {
             return true
         }
         if selection.range != nil, let hit, !(hit is NSTextView), !(hit is NSScroller),
@@ -201,6 +210,32 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
             selection.end()
         }
         return false
+    }
+
+    /// The menu of a secondary click at `point`, in the window's coordinates,
+    /// on text of `view` that the page's selection covers: Copy, which copies
+    /// that selection, as an editor's menu does on its selection. Internal so
+    /// that tests ask it, since showing a menu waits for the reader.
+    func menu(at point: NSPoint, in view: WordTextView) -> NSMenu? {
+        guard let range = selection?.range, let index = view.paragraph,
+            let part = range.part(ofParagraph: index, length: (view.string as NSString).length),
+            let manager = view.layoutManager, let container = view.textContainer
+        else { return nil }
+        let local = view.convert(point, from: nil)
+        let origin = view.textContainerOrigin
+        let inContainer = NSPoint(x: local.x - origin.x, y: local.y - origin.y)
+        let glyph = manager.glyphIndex(for: inContainer, in: container)
+        let bounds = manager.boundingRect(
+            forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+        guard bounds.contains(inContainer),
+            NSLocationInRange(manager.characterIndexForGlyph(at: glyph), part)
+        else { return nil }
+        let menu = NSMenu()
+        let copy = NSMenuItem(
+            title: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
+        copy.target = self
+        menu.addItem(copy)
+        return menu
     }
 
     /// Shift-click in `view`, at `point` in the window's coordinates: selects

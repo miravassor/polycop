@@ -112,6 +112,27 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(page.window.firstResponder === page.responder)
 }
 
+/// A secondary click on the selected text offers Copy, which copies the
+/// page's selection; elsewhere it offers nothing of the page's. A
+/// Control-click outside the text leaves the selection, as a right-click does.
+@MainActor
+@Test func aSecondaryClickOnTheSelectionOffersToCopyIt() throws {
+    let page = SelectionPage()
+    defer { page.window.close() }
+    _ = page.selectAcross()
+    let menu = try #require(
+        page.responder.menu(at: page.point(in: 1, x: 20), in: page.paragraphs[1]))
+    #expect(menu.items.map(\.action) == [#selector(SelectionResponder.copy(_:))])
+    #expect(menu.items.first?.target === page.responder)
+    // Before where the selection begins, and past the end of the text.
+    #expect(page.responder.menu(at: page.point(in: 0, x: 2), in: page.paragraphs[0]) == nil)
+    #expect(page.responder.menu(at: page.point(in: 2, x: 290), in: page.paragraphs[2]) == nil)
+
+    page.press(at: page.point(in: 1, x: 100, y: -20), modifiers: .control)
+    #expect(page.selection.range != nil)
+    #expect(page.window.firstResponder === page.responder)
+}
+
 /// Typing or Delete change nothing while text is selected across paragraphs,
 /// which would join them. Escape ends the selection, and so do the focus
 /// going elsewhere and a change to the paragraphs it covers.
