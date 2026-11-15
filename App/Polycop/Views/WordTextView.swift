@@ -359,6 +359,17 @@ final class WordTextView: NSTextView {
         return super.becomeFirstResponder()
     }
 
+    /// Select All selects this paragraph, as any text view does; pressed again
+    /// once all of it is selected, the whole transcript, as a selection across
+    /// paragraphs: one shortcut reaches both, a step further each time. In an
+    /// empty paragraph the cursor is already all of it, and there is nothing
+    /// of its own to select, so the first press takes the transcript.
+    override func selectAll(_ sender: Any?) {
+        let whole = NSRange(location: 0, length: (string as NSString).length)
+        if selectedRange() == whole, pageSelection?.selectAll() == true { return }
+        super.selectAll(sender)
+    }
+
     /// Takes the cursor to the end of `word`, the one being heard, while the
     /// reader is editing the transcript with nothing selected, into this
     /// paragraph if the word is here.

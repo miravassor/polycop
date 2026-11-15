@@ -108,6 +108,23 @@ final class PageSelection {
         window.makeFirstResponder(responder)
     }
 
+    /// Selects the whole transcript and gives the page the focus for it, as
+    /// Select All does a second time; false for a transcript of one paragraph,
+    /// which that paragraph's own selection covers. Typing is handed over
+    /// first, so that the last paragraph ends where its text does.
+    func selectAll() -> Bool {
+        TypingBuffer.flush()
+        let paragraphs = transcript()
+        guard paragraphs.count > 1, let last = paragraphs.last else { return false }
+        select(
+            TranscriptSelection(
+                anchor: .init(paragraph: 0, offset: 0),
+                head: .init(
+                    paragraph: paragraphs.count - 1, offset: (last.text as NSString).length)))
+        hold()
+        return true
+    }
+
     /// Ends the selection, and the focus held for it.
     func end() {
         if let responder, let window = responder.window, window.firstResponder === responder {

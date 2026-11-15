@@ -21,11 +21,11 @@ struct SelectionHolder: NSViewRepresentable {
     }
 }
 
-/// The focus while text is selected across paragraphs: Copy copies it, Escape
-/// or an arrow key ends it, and so does the focus going anywhere else, a click
-/// in the text or Tab among them. Typing, Delete, Cut and Paste find nothing
-/// here to act on, so they change nothing: joining paragraphs would change
-/// their times.
+/// The focus while text is selected across paragraphs: Copy copies it, Select
+/// All takes the whole transcript, Escape or an arrow key ends it, and so does
+/// the focus going anywhere else, a click in the text or Tab among them.
+/// Typing, Delete, Cut and Paste find nothing here to act on, so they change
+/// nothing: joining paragraphs would change their times.
 final class SelectionResponder: NSView, NSUserInterfaceValidations {
     var selection: PageSelection?
     private var monitor: Any?
@@ -199,6 +199,12 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
         view.takeFocus(selecting: NSRange(location: offset, length: 0))
     }
 
+    /// Select All with text selected across paragraphs selects the whole
+    /// transcript.
+    override func selectAll(_ sender: Any?) {
+        _ = selection?.selectAll()
+    }
+
     // MARK: Copy
 
     @objc func copy(_ sender: Any?) {
@@ -213,7 +219,8 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
     }
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        item.action == #selector(copy(_:)) && selection?.range != nil
+        [#selector(copy(_:)), #selector(selectAll(_:))].contains(item.action)
+            && selection?.range != nil
     }
 
     // MARK: Accessibility

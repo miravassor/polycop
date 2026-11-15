@@ -62,7 +62,8 @@ unless they agree to more.
   start typing, resumes on its own once you stop, and steps back a little so the
   sentence is heard again. Fix the text in place, step back one correction at a
   time, or return to the original. Select text across paragraphs to copy it,
-  by dragging from one into the next ones or with a Shift-click.
+  by dragging from one into the next ones or with a Shift-click. Select All
+  (Command-A) selects the paragraph, then the whole transcript.
 * **Words the model was unsure of** are underlined, for Whisper transcripts.
 * **Find and replace**, with Replace All as one correction to undo. A
   replacement can be remembered for a course and applied to its next

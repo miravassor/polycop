@@ -127,9 +127,12 @@ one decision it makes for a recording.
   text views the editors register with the page. Each of those text views
   draws its part as a temporary attribute, told by the selection as it moves,
   so a drag redraws no view of SwiftUI. A responder of the page
-  (`SelectionResponder`) holds the focus for the selection: Copy, Escape and
-  the arrows, and a local monitor that sees a press before the window moves
-  the focus, for Shift-click and the menu of a secondary click on the selection.
+  (`SelectionResponder`) holds the focus for the selection: Copy, Select All,
+  Escape and the arrows, and a local monitor that sees a press before the window
+  moves the focus, for Shift-click and the menu of a secondary click on the
+  selection. Select All selects the paragraph, then the whole transcript: in a
+  paragraph whose text is all selected, or while text is selected across
+  paragraphs, it selects the whole transcript through the page's selection.
 * Undo has two histories. Each paragraph's text view keeps its own
   `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
   model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo
