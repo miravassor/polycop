@@ -187,10 +187,11 @@ private final class Drop: NSObject, NSDraggingInfo {
     #expect(first.selectedRange().length == 0)
 }
 
-/// A drag that scrolls its paragraph far out of sight hides that paragraph,
-/// which takes the focus from it while AppKit goes on selecting in it. Hidden
-/// at the release, it keeps nothing selected for when it comes back; back in
-/// sight, it has the focus again with what the reader selected.
+/// A drag that scrolls its paragraph out of sight hides that paragraph, then
+/// takes it out of the window, which takes the focus from it while AppKit goes
+/// on selecting in it. Hidden or gone at the release, it keeps nothing
+/// selected for when it comes back; back in sight, it has the focus again
+/// with what the reader selected.
 @MainActor
 @Test func aParagraphLeftDuringADragKeepsItsSelectionOnlyInSight() {
     let window = NSWindow(
@@ -215,4 +216,9 @@ private final class Drop: NSObject, NSDraggingInfo {
     #expect(window.firstResponder === first)
     #expect(first.selectedRange() == selected)
     #expect(!WordTextView.lostCursor)
+
+    first.removeFromSuperview()
+    first.setSelectedRange(selected)
+    first.pressEnded()
+    #expect(first.selectedRange().length == 0)
 }

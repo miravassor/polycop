@@ -115,12 +115,12 @@ final class WordTextView: NSTextView {
 
     /// Called once AppKit's tracking of a press here ends; internal so that
     /// tests call it. A drag that ended in another paragraph leaves the page
-    /// holding the selection. A drag that scrolls this paragraph far out of
-    /// sight hides it, which takes the focus from it, and the tracking goes on
-    /// selecting in it (tried on macOS 26). Hidden at the release, the
-    /// paragraph keeps nothing selected, which it would show when it comes
-    /// back; back in sight, it takes the focus again with what the reader
-    /// selected.
+    /// holding the selection. A drag that scrolls this paragraph out of sight
+    /// hides it, which takes the focus from it, then takes it out of the
+    /// window, and the tracking goes on selecting in it (tried on macOS 26).
+    /// Hidden or gone at the release, the paragraph keeps nothing selected,
+    /// which it would show when it comes back; back in sight, it takes the
+    /// focus again with what the reader selected.
     func pressEnded() {
         if let pageSelection, pageSelection.range != nil {
             // The reader holds a selection, not a cursor to bring back.
@@ -129,11 +129,11 @@ final class WordTextView: NSTextView {
             if window?.firstResponder !== self { dropSelection() }
             return
         }
-        guard let window, window.firstResponder !== self, !isDraggingSelection else { return }
-        if isHiddenOrHasHiddenAncestor {
-            dropSelection()
-        } else {
+        guard window?.firstResponder !== self, !isDraggingSelection else { return }
+        if let window, !isHiddenOrHasHiddenAncestor {
             window.makeFirstResponder(self)
+        } else {
+            dropSelection()
         }
     }
 
@@ -186,7 +186,8 @@ final class WordTextView: NSTextView {
             dragOrigin = ranges.first?.rangeValue
             return
         }
-        guard stillSelecting, let window else { return }
+        // The window of the press, which this view may have left.
+        guard stillSelecting, let window = trackedScrollView?.window else { return }
         selectAcross(from: dragOrigin, to: window.convertPoint(fromScreen: pointerOnScreen()))
     }
 
@@ -208,16 +209,22 @@ final class WordTextView: NSTextView {
 
     /// The place in the transcript nearest `point`, in the window's
     /// coordinates, among the paragraphs on screen. A point past the edge of
-    /// the page counts at that edge, where autoscrolling brings the next
-    /// paragraphs. A point above or below the paragraphs there is the start or
-    /// end of the nearest one: a drag past the transcript's last paragraph
-    /// reaches its end, and one across the gap between two rows the edge of one.
+    /// the text the reader sees counts at that edge, where autoscrolling
+    /// brings the next paragraphs: over the player floating at the foot of
+    /// the page, which the scroll view's content insets cover, the selection
+    /// reaches the last line in sight. A point above or below the paragraphs
+    /// there is the start or end of the nearest one: a drag past the
+    /// transcript's last paragraph reaches its end, and one across the gap
+    /// between two rows the edge of one.
     private func place(nearest point: NSPoint) -> TranscriptSelection.Position? {
         guard let pageSelection else { return nil }
         var point = point
-        if let clip = enclosingScrollView?.contentView {
+        if let clip = (trackedScrollView ?? enclosingScrollView)?.contentView {
+            // Window coordinates grow upward, so the bottom inset raises the foot.
+            let insets = clip.contentInsets
             let visible = clip.convert(clip.bounds, to: nil)
-            point.y = min(max(point.y, visible.minY + 1), visible.maxY - 1)
+            point.y = min(
+                max(point.y, visible.minY + insets.bottom + 1), visible.maxY - insets.top - 1)
         }
         func distance(_ view: WordTextView) -> CGFloat {
             let frame = view.convert(view.bounds, to: nil)
