@@ -247,6 +247,9 @@ Every page speaks the same visual language. The shared pieces live in
   registers a paragraph's when given its index). A new text view on the transcript
   page takes part by registering; one that is not given an index, as the original
   text when comparing, stays out, and a press in it ends the selection.
+* A drag in a text view of the lazy list scrolls through the scroll view it was in at
+  the press, not through its ancestors, which a row far out of sight no longer has
+  (see Editing and playback in `ARCHITECTURE.md`).
 * Space plays and pauses through a key monitor (`SpaceToPlay`) unless text being
   edited or a control reached with the keyboard has it. A new view that needs Space
   must be one of those, or the player takes the key.

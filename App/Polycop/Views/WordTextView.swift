@@ -87,9 +87,30 @@ final class WordTextView: NSTextView {
         isDraggingSelection = false
         isTracking = true
         dragOrigin = nil
+        trackedScrollView = enclosingScrollView
         super.mouseDown(with: event)
+        trackedScrollView = nil
         isTracking = false
         pressEnded()
+    }
+
+    /// The scroll view this view was in at the press, for as long as AppKit
+    /// tracks the press here. A lazy list takes a row scrolled far out of
+    /// sight out of the window while the tracking goes on in it (see
+    /// ARCHITECTURE.md), and the row's ancestors then lead to no scroll view.
+    private weak var trackedScrollView: NSScrollView?
+
+    /// AppKit's tracking of a drag here asks this view to autoscroll at each
+    /// of its periodic events, and the clip view scrolls when the pointer is
+    /// outside it, proportionally to the distance, as the page on
+    /// `NSClipView.autoscroll(with:)` says. Asked through this view's
+    /// ancestors, as `NSView` does, the request stops reaching it once the row
+    /// leaves the window; it goes to the scroll view of the press instead.
+    override func autoscroll(with event: NSEvent) -> Bool {
+        guard let document = trackedScrollView?.documentView else {
+            return super.autoscroll(with: event)
+        }
+        return document.autoscroll(with: event)
     }
 
     /// Called once AppKit's tracking of a press here ends; internal so that
