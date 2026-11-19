@@ -101,8 +101,9 @@ final class WordTextView: NSTextView {
     private weak var trackedScrollView: NSScrollView?
 
     /// AppKit's tracking of a drag here asks this view to autoscroll at each
-    /// of its periodic events, and the clip view scrolls when the pointer is
-    /// outside it, proportionally to the distance, as the page on
+    /// of its periodic events, also while the pointer rests (tried on macOS 26
+    /// and 27), and the clip view scrolls when the pointer is outside it,
+    /// proportionally to the distance, as the page on
     /// `NSClipView.autoscroll(with:)` says. Asked through this view's
     /// ancestors, as `NSView` does, the request stops reaching it once the row
     /// leaves the window; it goes to the scroll view of the press instead.
@@ -211,11 +212,11 @@ final class WordTextView: NSTextView {
     /// coordinates, among the paragraphs on screen. A point past the edge of
     /// the text the reader sees counts at that edge, where autoscrolling
     /// brings the next paragraphs: over the player floating at the foot of
-    /// the page, which the scroll view's content insets cover, the selection
-    /// reaches the last line in sight. A point above or below the paragraphs
-    /// there is the start or end of the nearest one: a drag past the
-    /// transcript's last paragraph reaches its end, and one across the gap
-    /// between two rows the edge of one.
+    /// the page, which the scroll view's content insets cover (tried on macOS
+    /// 26, not on 14 and 15), the selection reaches the last line in sight. A
+    /// point above or below the paragraphs there is the start or end of the
+    /// nearest one: a drag past the transcript's last paragraph reaches its
+    /// end, and one across the gap between two rows the edge of one.
     private func place(nearest point: NSPoint) -> TranscriptSelection.Position? {
         guard let pageSelection else { return nil }
         var point = point

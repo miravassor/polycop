@@ -111,10 +111,11 @@ one decision it makes for a recording.
   engine's timed words on the corrected text with a word diff (`Edits`). A
   drag past the text in sight scrolls the page by AppKit's autoscroll, which
   takes the player's height, a content inset SwiftUI gives the scroll view, as
-  the foot of the text. The lazy list hides a row scrolled out of sight and
-  takes it out of the window about a screen further, while AppKit goes on
-  tracking a drag in it, so `WordTextView` asks the scroll view it was in at
-  the press rather than its own ancestors. The
+  the foot of the text (tried on macOS 26, not on 14 and 15). The lazy list
+  hides a row scrolled out of sight and takes it out of the window about a
+  screen further, while AppKit goes on tracking a drag in it, so
+  `WordTextView` asks the scroll view it was in at the press rather than its
+  own ancestors. The
   page has one selection, in the paragraph with the focus: a paragraph the
   reader leaves drops its own (`WordTextView`). A selection across paragraphs
   is the page's (`PageSelection`), by place in the transcript, since rows
