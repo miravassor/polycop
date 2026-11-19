@@ -38,16 +38,10 @@ private final class FlippedView: NSView {
     }
     let below = NSPoint(x: press.x, y: -200)
     if let move = event(.leftMouseDragged, at: below) { NSApp.postEvent(move, atStart: false) }
-    let leave = Timer(timeInterval: 0.2, repeats: false) { _ in
-        MainActor.assumeIsolated { paragraph.removeFromSuperview() }
+    TrackingTimer.run(after: 0.2) { paragraph.removeFromSuperview() }
+    TrackingTimer.run(after: 1.2) {
+        if let up = event(.leftMouseUp, at: below) { NSApp.postEvent(up, atStart: false) }
     }
-    let release = Timer(timeInterval: 1.2, repeats: false) { _ in
-        MainActor.assumeIsolated {
-            if let up = event(.leftMouseUp, at: below) { NSApp.postEvent(up, atStart: false) }
-        }
-    }
-    RunLoop.main.add(leave, forMode: .common)
-    RunLoop.main.add(release, forMode: .common)
     paragraph.mouseDown(with: try #require(event(.leftMouseDown, at: press)))
 
     #expect(paragraph.window == nil)

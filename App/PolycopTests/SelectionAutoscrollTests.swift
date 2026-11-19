@@ -68,15 +68,12 @@ private func drag(in page: SelectionPage, to y: CGFloat) -> NSEvent? {
     if let move = event(.leftMouseDragged) { NSApp.postEvent(move, atStart: false) }
     // Once the first move is tracked: the row leaves the window, the pointer
     // goes up into the second paragraph, then the button is released.
-    let later = Timer(timeInterval: 0.1, repeats: false) { _ in
-        MainActor.assumeIsolated {
-            first.removeFromSuperview()
-            pointer = page.point(in: 1, x: 30)
-            if let move = event(.leftMouseDragged) { NSApp.postEvent(move, atStart: false) }
-            if let release = event(.leftMouseUp) { NSApp.postEvent(release, atStart: false) }
-        }
+    TrackingTimer.run(after: 0.1) {
+        first.removeFromSuperview()
+        pointer = page.point(in: 1, x: 30)
+        if let move = event(.leftMouseDragged) { NSApp.postEvent(move, atStart: false) }
+        if let release = event(.leftMouseUp) { NSApp.postEvent(release, atStart: false) }
     }
-    RunLoop.main.add(later, forMode: .common)
     let press = try #require(event(.leftMouseDown))
     first.mouseDown(with: press)
 
