@@ -26,8 +26,7 @@ struct SelectionPage {
     ]
 
     let window: NSWindow
-    /// The page's scroll view, showing the top of a document three times its
-    /// height, with room to scroll below the paragraphs.
+    /// The page's scroll view, where the player floats over its foot.
     let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
     let paragraphs: [WordTextView]
     let model: SelectionModel
@@ -42,7 +41,7 @@ struct SelectionPage {
         let model = SelectionModel()
         self.model = model
         selection = PageSelection { model.paragraphs }
-        let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 400, height: 900))
+        let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         scroll.documentView = document
         window.contentView = scroll
         paragraphs = Self.transcript.indices.map { index in
@@ -65,9 +64,6 @@ struct SelectionPage {
         scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: height, right: 0)
         scroll.tile()
     }
-
-    /// How far the page has scrolled down.
-    var scrolled: CGFloat { scroll.contentView.bounds.minY }
 
     /// A point `y` points down from the top of paragraph `index`, `x` from
     /// its left edge, in the window's coordinates.

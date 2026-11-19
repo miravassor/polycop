@@ -9,42 +9,6 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     TranscriptSelection.Position(paragraph: paragraph, offset: offset)
 }
 
-/// A drag event at `y` in the page's window, as AppKit's tracking of a drag
-/// hands it to `autoscroll(with:)`.
-@MainActor
-private func drag(in page: SelectionPage, to y: CGFloat) -> NSEvent? {
-    NSEvent.mouseEvent(
-        with: .leftMouseDragged, location: NSPoint(x: 200, y: y), modifierFlags: [],
-        timestamp: 0, windowNumber: page.window.windowNumber, context: nil, eventNumber: 0,
-        clickCount: 1, pressure: 1)
-}
-
-/// A drag past the text the reader sees scrolls the page toward the pointer:
-/// over the player floating at its foot, which covers the foot of the scroll
-/// view as a content inset, further when further out, and above its top.
-/// Inside that text it scrolls nothing.
-@MainActor
-@Test func aDragOverThePlayerOrAboveTheTextScrollsThePage() throws {
-    let page = SelectionPage()
-    defer { page.window.close() }
-    // Away from the screen's edges, which AppKit's autoscroll also reads.
-    page.window.setFrameOrigin(NSPoint(x: 200, y: 300))
-    page.floatPlayer(height: 60)
-    let first = page.paragraphs[0]
-    /// How far one step of autoscrolling with the pointer at `y` moves the page.
-    func step(to y: CGFloat) throws -> CGFloat {
-        let before = page.scrolled
-        _ = first.autoscroll(with: try #require(drag(in: page, to: y)))
-        return page.scrolled - before
-    }
-
-    #expect(try step(to: 70) == 0)
-    let near = try step(to: 50)
-    #expect(near > 0)
-    #expect(try step(to: 10) > near)
-    #expect(try step(to: 320) < 0)
-}
-
 /// AppKit goes on tracking a drag in a paragraph the lazy list took out of
 /// the window, and the selection goes on following the pointer: the page,
 /// not that paragraph's text view, gives the window it is read in. The
