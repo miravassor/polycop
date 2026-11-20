@@ -225,8 +225,8 @@ struct LibraryToggle: ViewModifier {
 
 /// The inspector's button, at the trailing edge of the toolbar above it, the
 /// mirror of the library's button at the leading edge. On macOS 26 it has the
-/// toolbar's glass only while the inspector is hidden, as the library's has
-/// while the library is: over the inspector's own glass it has none. Each
+/// toolbar's glass only while the inspector is hidden: over the inspector's own
+/// glass it has none. Each
 /// page declares it, rather than the inspector's content, where its glass
 /// followed the inspector late, and tells the View menu that the page has an
 /// inspector. Branched here rather than inside the toolbar, where an
