@@ -7,7 +7,7 @@ import Testing
 @testable import Polycop
 
 private struct ResetTestSplitView: View {
-    @Bindable var layout: WindowLayout
+    let layout: WindowLayout
 
     private var maxLibraryWidth: CGFloat {
         layout.isResettingSize ? ContentView.idealLibraryWidth : layout.maxLibraryColumnWidth
@@ -15,10 +15,7 @@ private struct ResetTestSplitView: View {
 
     var body: some View {
         NavigationSplitView(
-            columnVisibility: Binding(
-                get: { layout.isLibraryShown ? .all : .detailOnly },
-                set: { layout.isLibraryShown = ($0 != .detailOnly) }
-            )
+            columnVisibility: .constant(layout.isLibraryShown ? .all : .detailOnly)
         ) {
             Color.clear
                 .navigationSplitViewColumnWidth(
@@ -28,7 +25,7 @@ private struct ResetTestSplitView: View {
                 )
         } detail: {
             Color.clear
-                .inspector(isPresented: $layout.isInspectorShown) {
+                .inspector(isPresented: .constant(layout.isInspectorShown)) {
                     Color.clear.modifier(InspectorColumn(layout: layout))
                 }
         }

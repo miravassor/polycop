@@ -32,11 +32,10 @@ struct ContentView: View {
     /// window narrower than its sidebars folds the inspector first, then the
     /// library, so split screen can reach half of any display.
     static let pageMinimumWidth: CGFloat = PlayerBar.narrowest + 2 * Spacing.page
-    /// The library shown or hidden.
+    /// The library shown or hidden, as the layout decides; what SwiftUI
+    /// writes back changes nothing (`WindowLayout.isLibraryShown`).
     private var columns: Binding<NavigationSplitViewVisibility> {
-        Binding(
-            get: { layout.isLibraryShown ? .automatic : .detailOnly },
-            set: { layout.isLibraryShown = $0 != .detailOnly })
+        .constant(layout.isLibraryShown ? .automatic : .detailOnly)
     }
     /// The margin macOS 26 leaves outside the floating sidebar platter, which
     /// the inspector on the trailing edge does not have.

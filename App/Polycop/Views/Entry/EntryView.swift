@@ -55,7 +55,7 @@ struct EntryView: View {
         .navigationTitle(entry.name)
         .toolbar { pageTools }
         .modifier(InspectorToggle(layout: model.layout))
-        .inspector(isPresented: Bindable(model.layout).isInspectorShown) { inspector }
+        .inspector(isPresented: .constant(model.layout.isInspectorShown)) { inspector }
         // The Playback menu's steps, which work with the inspector hidden.
         .focusedSceneValue(\.paragraphSteps, steps)
         .focusedSceneValue(\.comparesOriginal, Bindable(reading).isComparing)

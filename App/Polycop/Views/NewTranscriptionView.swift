@@ -17,7 +17,7 @@ struct NewTranscriptionView: View {
             .libraryWarnings(model)
             .navigationTitle("New Transcription")
             .modifier(InspectorToggle(layout: model.layout))
-            .inspector(isPresented: Bindable(model.layout).isInspectorShown) {
+            .inspector(isPresented: .constant(model.layout.isInspectorShown)) {
                 NewTranscriptionSettings(
                     model: model, editingGlossaries: $editingGlossaries
                 )

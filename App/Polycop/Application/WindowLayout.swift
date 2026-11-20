@@ -2,6 +2,7 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
 /// How the reader left the window, remembered across launches. Here rather
 /// than in scene storage, which macOS restores only along with the window, and
@@ -15,11 +16,19 @@ final class WindowLayout {
     static let openFoldersKey = "openFolders"
     static let librarySortKey = "librarySort"
 
+    /// The reader's choices, which only their own actions change: the
+    /// sidebars' buttons, the View menu and a reset.
     var showsLibrary: Bool {
-        didSet { defaults.set(showsLibrary, forKey: Self.showsLibraryKey) }
+        didSet {
+            defaults.set(showsLibrary, forKey: Self.showsLibraryKey)
+            fold()
+        }
     }
     var showsInspector: Bool {
-        didSet { defaults.set(showsInspector, forKey: Self.showsInspectorKey) }
+        didSet {
+            defaults.set(showsInspector, forKey: Self.showsInspectorKey)
+            fold()
+        }
     }
     var libraryWidth: Double {
         didSet {
@@ -75,17 +84,38 @@ final class WindowLayout {
     static let bothSidebarsWidth =
         singleSidebarWidth + Double(EntryView.idealInspectorWidth)
 
-    /// Current content width of the window, used to fold sidebars when narrow
-    /// without overwriting the reader's stored choices.
+    /// The window's content width: the sidebars fold when the window has no
+    /// room for them beside the page, and come back when it has.
     var windowWidth: Double = .infinity {
         didSet {
-            if windowWidth >= Self.bothSidebarsWidth || windowWidth < Self.singleSidebarWidth {
-                prefersInspectorWhenNarrow = false
+            // A fold follows the window's size, not an action, so it does not
+            // animate: a resize that crosses back while one runs can leave
+            // AppKit's columns out of step with what the layout shows.
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                if windowWidth >= Self.bothSidebarsWidth || windowWidth < Self.singleSidebarWidth {
+                    prefersInspectorWhenNarrow = false
+                }
+                fold()
             }
         }
     }
     var isResettingSize = false
-    private var prefersInspectorWhenNarrow = false
+    /// The reader showed the inspector in a window with room for one sidebar.
+    private var prefersInspectorWhenNarrow = false {
+        didSet { fold() }
+    }
+
+    /// What the window shows: the reader's choices, folded to the room it
+    /// has. Kept rather than computed, so that a page reading it is redrawn
+    /// when a sidebar folds, not at every point of a resize. The split view
+    /// is given these and nothing comes back: SwiftUI reports AppKit's state
+    /// through the same binding as a reader's action, late after a fold.
+    private(set) var isLibraryShown = true
+    private(set) var isInspectorShown = true
+    /// Whether the window has room for a sidebar beside the page.
+    private(set) var hasRoomForSidebar = true
 
     /// Restores both sidebars to their symmetric default widths.
     func resetToDefaultSize() {
@@ -148,19 +178,6 @@ final class WindowLayout {
         return true
     }
 
-    /// Whether the window has room for a sidebar beside the page.
-    var hasRoomForSidebar: Bool {
-        windowWidth >= Self.singleSidebarWidth
-    }
-
-    /// Whether the window has room for the inspector beside the page and, if
-    /// shown, the library.
-    var canShowInspector: Bool {
-        if windowWidth >= Self.bothSidebarsWidth { return true }
-        guard hasRoomForSidebar else { return false }
-        return !showsLibrary || prefersInspectorWhenNarrow
-    }
-
     /// The reader's own action on the library, from its button or View > Show
     /// Sidebar. A window with room for one sidebar shows it in the inspector's
     /// place.
@@ -186,42 +203,18 @@ final class WindowLayout {
         }
     }
 
-    /// Whether the library is shown at the window's current width.
-    var isLibraryShown: Bool {
-        get {
-            guard showsLibrary, hasRoomForSidebar else { return false }
-            if windowWidth < Self.bothSidebarsWidth, showsInspector, prefersInspectorWhenNarrow {
-                return false
-            }
-            return true
-        }
-        set {
-            // SwiftUI writes back what AppKit's split view shows once a column
-            // has folded or opened, the folds decided here included: only a
-            // change is the reader's choice, or a fold would be stored as one.
-            guard newValue != isLibraryShown, hasRoomForSidebar else { return }
-            prefersInspectorWhenNarrow = false
-            showsLibrary = newValue
-        }
-    }
-
-    /// Whether the inspector is shown at the window's current width.
-    var isInspectorShown: Bool {
-        get { showsInspector && canShowInspector }
-        set {
-            // Only a change is the reader's choice, as for the library.
-            guard newValue != isInspectorShown, windowWidth >= Self.singleSidebarWidth
-            else { return }
-            if newValue {
-                if windowWidth < Self.bothSidebarsWidth, showsLibrary {
-                    prefersInspectorWhenNarrow = true
-                }
-                showsInspector = true
-            } else {
-                prefersInspectorWhenNarrow = false
-                showsInspector = false
-            }
-        }
+    private func fold() {
+        let hasRoom = windowWidth >= Self.singleSidebarWidth
+        let hasRoomForBoth = windowWidth >= Self.bothSidebarsWidth
+        let library =
+            showsLibrary && hasRoom
+            && (hasRoomForBoth || !showsInspector || !prefersInspectorWhenNarrow)
+        let inspector =
+            showsInspector && hasRoom
+            && (hasRoomForBoth || !showsLibrary || prefersInspectorWhenNarrow)
+        if isLibraryShown != library { isLibraryShown = library }
+        if isInspectorShown != inspector { isInspectorShown = inspector }
+        if hasRoomForSidebar != hasRoom { hasRoomForSidebar = hasRoom }
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -256,6 +249,7 @@ final class WindowLayout {
         sort =
             defaults.string(forKey: Self.librarySortKey)
             .flatMap(LibrarySort.init(rawValue:)) ?? .newestFirst
+        fold()
     }
 }
 
