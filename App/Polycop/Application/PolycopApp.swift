@@ -165,8 +165,7 @@ struct PolycopApp: App {
             PlaybackCommands(reading: model.reading)
             // Show and hide the library, with Control-Command-S, and the
             // inspector, with Control-Command-I.
-            SidebarCommands()
-            InspectorCommands()
+            SidebarToggleCommands()
             CompareCommand()
             CommandGroup(after: .windowSize) {
                 Button("Reset to Default Size") {

@@ -148,8 +148,8 @@ final class WindowLayout {
         return true
     }
 
-    /// Whether the window has room for the library beside the page.
-    var canShowLibrary: Bool {
+    /// Whether the window has room for a sidebar beside the page.
+    var hasRoomForSidebar: Bool {
         windowWidth >= Self.singleSidebarWidth
     }
 
@@ -157,14 +157,39 @@ final class WindowLayout {
     /// shown, the library.
     var canShowInspector: Bool {
         if windowWidth >= Self.bothSidebarsWidth { return true }
-        guard windowWidth >= Self.singleSidebarWidth else { return false }
+        guard hasRoomForSidebar else { return false }
         return !showsLibrary || prefersInspectorWhenNarrow
+    }
+
+    /// The reader's own action on the library, from its button or View > Show
+    /// Sidebar. A window with room for one sidebar shows it in the inspector's
+    /// place.
+    func toggleLibrary() {
+        if isLibraryShown {
+            showsLibrary = false
+        } else if hasRoomForSidebar {
+            prefersInspectorWhenNarrow = false
+            showsLibrary = true
+        }
+    }
+
+    /// The reader's own action on the inspector, from its button or View > Show
+    /// Inspector. A window with room for one sidebar shows it in the library's
+    /// place.
+    func toggleInspector() {
+        if isInspectorShown {
+            prefersInspectorWhenNarrow = false
+            showsInspector = false
+        } else if hasRoomForSidebar {
+            prefersInspectorWhenNarrow = windowWidth < Self.bothSidebarsWidth && showsLibrary
+            showsInspector = true
+        }
     }
 
     /// Whether the library is shown at the window's current width.
     var isLibraryShown: Bool {
         get {
-            guard showsLibrary, canShowLibrary else { return false }
+            guard showsLibrary, hasRoomForSidebar else { return false }
             if windowWidth < Self.bothSidebarsWidth, showsInspector, prefersInspectorWhenNarrow {
                 return false
             }
@@ -174,7 +199,7 @@ final class WindowLayout {
             // SwiftUI writes back what AppKit's split view shows once a column
             // has folded or opened, the folds decided here included: only a
             // change is the reader's choice, or a fold would be stored as one.
-            guard newValue != isLibraryShown, canShowLibrary else { return }
+            guard newValue != isLibraryShown, hasRoomForSidebar else { return }
             prefersInspectorWhenNarrow = false
             showsLibrary = newValue
         }

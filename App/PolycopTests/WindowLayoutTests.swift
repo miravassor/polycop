@@ -84,12 +84,12 @@ import Testing
     layout.windowWidth = 1000
     #expect(layout.isLibraryShown)
     #expect(!layout.isInspectorShown)
-    layout.isInspectorShown = true
+    layout.toggleInspector()
     #expect(layout.isInspectorShown)
     #expect(!layout.isLibraryShown)
     #expect(layout.showsLibrary)
     #expect(WindowLayout(defaults: defaults).showsLibrary)
-    layout.isLibraryShown = true
+    layout.toggleLibrary()
     #expect(layout.isLibraryShown)
     #expect(!layout.isInspectorShown)
 
@@ -193,7 +193,7 @@ import Testing
     layout.showsInspector = false
     layout.libraryWidth = 450
     layout.windowWidth = 1000
-    layout.isInspectorShown = true
+    layout.toggleInspector()
     #expect(layout.isInspectorShown)
     #expect(!layout.isLibraryShown)
 

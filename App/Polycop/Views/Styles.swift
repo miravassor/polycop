@@ -3,8 +3,9 @@
 import SwiftUI
 
 // The shapes the app repeats beyond the system's own: what floats at the foot
-// of a page, a page's main action, notices, and the edge of a text editor,
-// with a control's corners; and the spacing and text of each role.
+// of a page, a page's main action, notices, the edge of a text editor, with a
+// control's corners, and the sidebars' buttons; and the spacing and text of
+// each role.
 
 /// The space each role takes. A small gap inside a row is the stack's own,
 /// with no number.
@@ -184,40 +185,83 @@ struct ActionButton: View {
     }
 }
 
+/// The library's button, where the system's own stands: at the trailing edge
+/// of the library's part of the toolbar, and at the leading edge of the window
+/// once the library is hidden. The app's own rather than the system's, which
+/// reaches the column through AppKit: SwiftUI reports that back as it reports
+/// the window's folds, so the reader's choice could not be told from them.
+struct LibraryToggle: ViewModifier {
+    let layout: WindowLayout
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarSpacer(.flexible)
+                    ToolbarItem { button }
+                }
+        } else {
+            content
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    Spacer()
+                    button
+                }
+        }
+    }
+
+    private var button: some View {
+        let title: LocalizedStringKey = layout.isLibraryShown ? "Hide Sidebar" : "Show Sidebar"
+        return Button {
+            layout.toggleLibrary()
+        } label: {
+            Label(title, systemImage: "sidebar.leading")
+        }
+        .disabled(!layout.hasRoomForSidebar)
+        .help(title)
+    }
+}
+
 /// The inspector's button, at the trailing edge of the toolbar above it, the
 /// mirror of the library's button at the leading edge. On macOS 26 it has the
 /// toolbar's glass only while the inspector is hidden, as the library's has
 /// while the library is: over the inspector's own glass it has none. Each
 /// page declares it, rather than the inspector's content, where its glass
-/// followed the inspector late. Branched here rather than inside the toolbar,
-/// where an availability check needs macOS 14.5.
+/// followed the inspector late, and tells the View menu that the page has an
+/// inspector. Branched here rather than inside the toolbar, where an
+/// availability check needs macOS 14.5.
 struct InspectorToggle: ViewModifier {
-    @Binding var isShown: Bool
-    var canToggle = true
+    let layout: WindowLayout
 
     func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.toolbar {
-                ToolbarSpacer(.flexible)
-                ToolbarItem { button }
-                    .sharedBackgroundVisibility(isShown ? .hidden : .automatic)
-            }
-        } else {
-            content.toolbar {
-                Spacer()
-                button
+        Group {
+            if #available(macOS 26, *) {
+                content.toolbar {
+                    ToolbarSpacer(.flexible)
+                    ToolbarItem { button }
+                        .sharedBackgroundVisibility(layout.isInspectorShown ? .hidden : .automatic)
+                }
+            } else {
+                content.toolbar {
+                    Spacer()
+                    button
+                }
             }
         }
+        .focusedSceneValue(\.hasInspector, true)
     }
 
     private var button: some View {
-        Button {
-            isShown.toggle()
+        let title: LocalizedStringKey =
+            layout.isInspectorShown ? "Hide Inspector" : "Show Inspector"
+        return Button {
+            layout.toggleInspector()
         } label: {
-            Label("Inspector", systemImage: "sidebar.trailing")
+            Label(title, systemImage: "sidebar.trailing")
         }
-        .disabled(!canToggle)
-        .help(isShown ? "Hide the inspector" : "Show the inspector")
+        .disabled(!layout.hasRoomForSidebar)
+        .help(title)
     }
 }
 

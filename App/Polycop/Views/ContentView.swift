@@ -71,6 +71,9 @@ struct ContentView: View {
             }
             .listStyle(.sidebar)
             .contextMenu { libraryMenu }
+            // Inside the column's width: outside it, the toolbar's modifiers
+            // leave the library at the split view's own narrowest width.
+            .modifier(LibraryToggle(layout: layout))
             // Keep the stored width balanced with the inspector while letting narrow windows
             // bound the sidebar so the page never shrinks below `pageMinimumWidth`.
             .onGeometryChange(for: CGFloat.self) {
@@ -110,6 +113,7 @@ struct ContentView: View {
             // under the text, and the page's margins.
             .minimumSize(width: Self.pageMinimumWidth, height: 450)
         }
+        .focusedSceneValue(\.windowLayout, layout)
         .onChange(of: selection) { _, chosen in
             // Several rows are a selection to act on, not a page to show, so
             // the window only follows a single one.
