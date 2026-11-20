@@ -77,5 +77,9 @@ struct InspectorColumn: ViewModifier {
                 ideal: min(CGFloat(layout.inspectorWidth), maxWidth),
                 max: maxWidth
             )
+            // Dragged past its minimum, its divider would shut it behind the
+            // layout, which SwiftUI would not open again: only its button and
+            // command hide it.
+            .interactiveDismissDisabled()
     }
 }

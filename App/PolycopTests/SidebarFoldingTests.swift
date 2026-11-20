@@ -201,6 +201,23 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
     await app.close()
 }
 
+/// The inspector's divider cannot shut it: SwiftUI would not open it again,
+/// and its button would say Hide Inspector over nothing.
+@MainActor
+@Test func theInspectorsDividerCannotShutIt() async throws {
+    let app = AppWindow(width: 1440)
+    await app.waitUntilSettled { app.shows(library: true, inspector: true) }
+    let root = try #require(app.window.contentView)
+    let page = try #require(WindowResetCoordinator.splitControllers(in: root).inspector)
+    let divider = page.splitViewItems.count - 2
+    page.splitView.setPosition(page.splitView.bounds.width, ofDividerAt: divider)
+    await app.waitUntilSettled { app.shows(library: true, inspector: true) }
+
+    #expect(app.shows(library: true, inspector: true))
+    #expect(app.isInStep)
+    await app.close()
+}
+
 /// What does not fit beside the page folds, the inspector first, without
 /// changing the reader's choice.
 @MainActor
