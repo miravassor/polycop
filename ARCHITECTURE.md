@@ -45,9 +45,13 @@ Size.
   behaviour, never stored state.
 * `WindowLayout`, on `AppModel`, keeps how the reader left the window across
   launches: the library and the inspector, their widths, the folders open, and
-  how transcripts are sorted. `windowWidth` (which folds the inspector first
-  and then the library below narrow thresholds without changing the stored show
-  preferences) and `resetToDefaultSize()` also live on `WindowLayout`.
+  how transcripts are sorted. It also decides what the window shows: the
+  reader's choices folded to the window's width (`windowWidth`), the inspector
+  first and then the library, without animation. The split view gets that and
+  nothing back, since SwiftUI writes AppKit's state back through the same
+  binding as a reader's action; the choices change only through the sidebars'
+  buttons and View menu commands (`LibraryToggle`, `InspectorToggle`,
+  `SidebarToggleCommands`) and `resetToDefaultSize()`.
   `PolycopApp` owns `WindowResetCoordinator`, which tracks the main window,
   centres it on Window > Reset to Default Size, calls `resetToDefaultSize()`,
   and snaps the AppKit split dividers once the panes settle. `AppModel+Pane`
