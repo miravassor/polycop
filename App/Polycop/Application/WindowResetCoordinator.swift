@@ -54,9 +54,9 @@ final class WindowResetCoordinator {
         }
         layout.isResettingSize = true
         defer { layout.isResettingSize = false }
-        // Only once the window has its size: sidebars opened in a narrower one
-        // make AppKit widen it for them, and an opening that ends after the
-        // centring has folded it again reaches the layout as the reader's choice.
+        // Only once the window has its size: a library opened in a window too
+        // narrow to hold it beside the page widens the window for it, before
+        // the centring sets the size again.
         layout.resetToDefaultSize()
 
         await waitUntilSplitPanesSettle(in: window, layout: layout)
