@@ -224,25 +224,25 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
 }
 
 @MainActor
-@Test func theLibraryButtonAndTheViewMenuAreTheApps() async {
+@Test func theLibraryButtonAndTheViewMenuAreTheApps() async throws {
+    // The View menu's commands keep the system's names and shortcuts, but no
+    // longer reach the columns through AppKit's own action. Read before the
+    // window opens, so that a missing item leaves no window behind.
+    let view = try #require(NSApp.mainMenu?.items.first { $0.title == "View" }?.submenu)
+    let sidebar = try #require(view.items.first { $0.title.hasSuffix("Sidebar") })
+    let inspector = try #require(view.items.first { $0.title.hasSuffix("Inspector") })
+    #expect(sidebar.keyEquivalent == "s")
+    #expect(sidebar.keyEquivalentModifierMask == [.control, .command])
+    #expect(sidebar.action != #selector(NSSplitViewController.toggleSidebar(_:)))
+    #expect(inspector.keyEquivalent == "i")
+    #expect(inspector.keyEquivalentModifierMask == [.control, .command])
+
     let app = AppWindow(width: 1440)
     await app.waitUntil { !(app.window.toolbar?.items.isEmpty ?? true) }
-
     let items = app.window.toolbar?.items ?? []
     let systemToggle = "com.apple.SwiftUI.navigationSplitView.toggleSidebar"
     #expect(!items.contains { $0.itemIdentifier.rawValue == systemToggle })
     #expect(items.contains { $0.label == "Hide Sidebar" && $0.toolTip == "Hide Sidebar" })
     #expect(items.contains { $0.label == "Hide Inspector" && $0.toolTip == "Hide Inspector" })
-
-    // The View menu's commands keep the system's names and shortcuts, but no
-    // longer reach the columns through AppKit's own action.
-    let view = NSApp.mainMenu?.items.first { $0.title == "View" }?.submenu
-    let sidebar = view?.items.first { $0.title.hasSuffix("Sidebar") }
-    let inspector = view?.items.first { $0.title.hasSuffix("Inspector") }
-    #expect(sidebar?.keyEquivalent == "s")
-    #expect(sidebar?.keyEquivalentModifierMask == [.control, .command])
-    #expect(sidebar?.action != #selector(NSSplitViewController.toggleSidebar(_:)))
-    #expect(inspector?.keyEquivalent == "i")
-    #expect(inspector?.keyEquivalentModifierMask == [.control, .command])
     await app.close()
 }
