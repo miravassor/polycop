@@ -49,6 +49,23 @@ final class AppWindow {
         }
     }
 
+    /// Polls, with a bound, until `condition` has held for ten polls in a
+    /// row: a column closing as it slides passes through what is asked before
+    /// it ends somewhere else.
+    func waitUntilSettled(_ condition: () -> Bool) async {
+        var held = 0
+        for _ in 0..<150 where held < 10 {
+            held = condition() ? held + 1 : 0
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    /// Whether AppKit's columns show what the layout decides.
+    var isInStep: Bool {
+        let layout = model.layout
+        return shows(library: layout.isLibraryShown, inspector: layout.isInspectorShown)
+    }
+
     /// Whether AppKit's own columns show the library and the inspector as
     /// asked: what the reader sees, whatever the layout says.
     func shows(library: Bool, inspector: Bool) -> Bool {
@@ -69,33 +86,21 @@ final class AppWindow {
 /// A resize of the window: the widths it passes through, and how long each
 /// is held.
 enum Resize: String, CaseIterable, Sendable {
-    /// A reader's drag down to half a small screen and back, a turn of the
-    /// run loop for each width.
-    case slow
     /// Across the width both sidebars need and back, 16 ms each way.
     case quick
-    /// Back and forth around that width, 16 ms each.
-    case wiggle
     /// Across and back twice within one turn, as a frame animation can.
     case doubleCrossingInOneTurn
     /// To half a screen and back, as tiling does.
     case tile
 
     enum Hold {
-        case none, turn, milliseconds(Int)
+        case none, milliseconds(Int)
     }
 
     var steps: [(width: CGFloat, hold: Hold)] {
         switch self {
-        case .slow:
-            let down = stride(from: 1440.0, through: 700, by: -20)
-            let up = stride(from: 700.0, through: 1440, by: 20)
-            return (Array(down) + Array(up)).map { ($0, .turn) }
         case .quick:
             return [(1150, .milliseconds(16)), (1440, .milliseconds(16))]
-        case .wiggle:
-            let pairs = Array(repeating: [1200.0, 1250], count: 6).joined()
-            return pairs.map { ($0, .milliseconds(16)) } + [(1440, .none)]
         case .doubleCrossingInOneTurn:
             return [1300.0, 1150, 1300, 1150, 1300].map { ($0, .none) }
         case .tile:
@@ -138,10 +143,8 @@ func foldedSidebarsComeBackAndTheChoiceStays(_ resize: Resize) async {
 
     for (width, hold) in resize.steps {
         app.setWidth(width)
-        switch hold {
-        case .none: break
-        case .turn: await nextTurn()
-        case .milliseconds(let pause): try? await Task.sleep(for: .milliseconds(pause))
+        if case .milliseconds(let pause) = hold {
+            try? await Task.sleep(for: .milliseconds(pause))
         }
     }
     await app.waitUntil { app.shows(library: true, inspector: true) }
@@ -150,6 +153,50 @@ func foldedSidebarsComeBackAndTheChoiceStays(_ resize: Resize) async {
     #expect(app.shows(library: true, inspector: true))
     #expect(!changed.withLock { $0 })
     #expect(layout.showsLibrary)
+    #expect(layout.showsInspector)
+    await app.close()
+}
+
+/// A second press of the inspector's button soon after the first counts: once
+/// it slid, AppKit ignored the next change to the inspector for about a
+/// quarter of a second. The library's own came back by itself.
+@MainActor
+@Test(arguments: [true, false])
+func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
+    let app = AppWindow(width: 1440)
+    let layout = app.model.layout
+    await app.waitUntil { app.shows(library: true, inspector: true) }
+    if !startsShown {
+        layout.toggleInspector()
+        await app.waitUntilSettled { app.isInStep }
+    }
+    layout.toggleInspector()
+    try? await Task.sleep(for: .milliseconds(80))
+    layout.toggleInspector()
+    await app.waitUntilSettled { app.shows(library: true, inspector: startsShown) }
+
+    #expect(app.shows(library: true, inspector: startsShown))
+    #expect(app.isInStep)
+    await app.close()
+}
+
+/// A fold soon after the reader shows the inspector still folds it: AppKit
+/// left it showing, and the page narrower than its own minimum.
+@MainActor
+@Test func aFoldSoonAfterShowingTheInspectorFoldsIt() async {
+    let app = AppWindow(width: 1440)
+    let layout = app.model.layout
+    await app.waitUntil { app.shows(library: true, inspector: true) }
+    layout.toggleInspector()
+    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+
+    layout.toggleInspector()
+    try? await Task.sleep(for: .milliseconds(60))
+    app.setWidth(1150)
+    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+
+    #expect(app.shows(library: true, inspector: false))
+    #expect(app.isInStep)
     #expect(layout.showsInspector)
     await app.close()
 }

@@ -47,7 +47,8 @@ Size.
   launches: the library and the inspector, their widths, the folders open, and
   how transcripts are sorted. It also decides what the window shows: the
   reader's choices folded to the window's width (`windowWidth`), the inspector
-  first and then the library, without animation. The split view gets that and
+  first and then the library, opened and closed without animation. The split
+  view gets that and
   nothing back, since SwiftUI writes AppKit's state back through the same
   binding as a reader's action; the choices change only through the sidebars'
   buttons and View menu commands (`LibraryToggle`, `InspectorToggle`,

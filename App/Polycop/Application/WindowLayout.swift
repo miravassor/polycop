@@ -88,17 +88,10 @@ final class WindowLayout {
     /// room for them beside the page, and come back when it has.
     var windowWidth: Double = .infinity {
         didSet {
-            // A fold follows the window's size, not an action, so it does not
-            // animate: a resize that crosses back while one runs can leave
-            // AppKit's columns out of step with what the layout shows.
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) {
-                if windowWidth >= Self.bothSidebarsWidth || windowWidth < Self.singleSidebarWidth {
-                    prefersInspectorWhenNarrow = false
-                }
-                fold()
+            if windowWidth >= Self.bothSidebarsWidth || windowWidth < Self.singleSidebarWidth {
+                prefersInspectorWhenNarrow = false
             }
+            fold()
         }
     }
     var isResettingSize = false
@@ -212,9 +205,18 @@ final class WindowLayout {
         let inspector =
             showsInspector && hasRoom
             && (hasRoomForBoth || !showsLibrary || prefersInspectorWhenNarrow)
-        if isLibraryShown != library { isLibraryShown = library }
-        if isInspectorShown != inspector { isInspectorShown = inspector }
-        if hasRoomForSidebar != hasRoom { hasRoomForSidebar = hasRoom }
+        // Without the system's sliding, for folds and the reader's presses
+        // alike: while the inspector slides, SwiftUI ignores the next change
+        // to it, so a second press or a fold in that time left AppKit showing
+        // what the layout no longer does. Still, both sidebars appear and go
+        // at once, and stay in step.
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            if isLibraryShown != library { isLibraryShown = library }
+            if isInspectorShown != inspector { isInspectorShown = inspector }
+            if hasRoomForSidebar != hasRoom { hasRoomForSidebar = hasRoom }
+        }
     }
 
     @ObservationIgnored private let defaults: UserDefaults

@@ -160,7 +160,8 @@ Every page speaks the same visual language. The shared pieces live in
   `InspectorToggle`, `SidebarToggleCommands`), in the system's place, with its symbols,
   words and shortcuts. The system's reach a column through AppKit, which SwiftUI reports
   back as it reports the window folding one, so the reader's choice could not be told
-  from a fold.
+  from a fold. The sidebars open and close without sliding, folds included: while the
+  inspector slides, SwiftUI ignores the next change to it.
 * Text editors: `editorBorder()`, with the corners of a control.
 * Warnings and failures: a `Notice`, `.warning` or `.failure`, each with one symbol
   and colour; a notice with a symbol of its own is a `Label` with `notice(_:)`. Colour
