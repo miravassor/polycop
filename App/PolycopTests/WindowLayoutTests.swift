@@ -136,13 +136,16 @@ import Testing
     layout.recordInspectorWidth(layout.maxInspectorColumnWidth)
     #expect(layout.libraryWidth == wideLibrary)
 
-    // At the default width, sidebars can widen up to half the remaining room.
-    layout.windowWidth = Double(WindowLayout.defaultSize.width)
+    // At the window's first width, sidebars can widen up to half the remaining room.
+    let firstWidth =
+        ContentView.idealLibraryWidth + ContentView.libraryInset
+        + EntryView.readingWidth(textSize: ReadingSettings.defaultTextSize) + 2 * Spacing.page
+        + EntryView.idealInspectorWidth
+    layout.windowWidth = Double(firstWidth)
     #expect(layout.maxInspectorColumnWidth == 475)
     #expect(
         layout.maxLibraryColumnWidth + ContentView.libraryInset
-            + ContentView.pageMinimumWidth + layout.maxInspectorColumnWidth
-            == WindowLayout.defaultSize.width)
+            + ContentView.pageMinimumWidth + layout.maxInspectorColumnWidth == firstWidth)
 
     // Narrower single-sidebar width: only one sidebar is open, so the full spare room applies.
     layout.windowWidth = 1000
@@ -159,45 +162,4 @@ import Testing
     layout.recordLibraryWidth(440)
     #expect(layout.libraryWidth == 440)
     #expect(layout.inspectorWidth == 440 + Double(ContentView.libraryInset))
-}
-
-@MainActor
-@Test func resetToDefaultSizeRestoresSidebarsAndCenteredDefaults() {
-    let defaults = MemoryDefaults()
-    let layout = WindowLayout(defaults: defaults)
-
-    layout.showsLibrary = false
-    layout.showsInspector = false
-    layout.libraryWidth = 450
-    layout.windowWidth = 1000
-    layout.toggleInspector()
-    #expect(layout.isInspectorShown)
-    #expect(!layout.isLibraryShown)
-
-    layout.resetToDefaultSize()
-    #expect(layout.showsLibrary)
-    #expect(layout.showsInspector)
-    #expect(layout.isLibraryShown)
-    #expect(!layout.isInspectorShown)
-    #expect(layout.libraryWidth == Double(ContentView.idealLibraryWidth))
-    #expect(layout.inspectorWidth == Double(EntryView.idealInspectorWidth))
-
-    layout.windowWidth = Double(WindowLayout.defaultSize.width)
-    #expect(layout.isLibraryShown)
-    #expect(layout.isInspectorShown)
-
-    let reloaded = WindowLayout(defaults: defaults)
-    #expect(reloaded.showsLibrary)
-    #expect(reloaded.showsInspector)
-    #expect(reloaded.libraryWidth == Double(ContentView.idealLibraryWidth))
-    #expect(reloaded.inspectorWidth == Double(EntryView.idealInspectorWidth))
-
-    let leftMargin = ContentView.idealLibraryWidth + ContentView.libraryInset
-    let rightMargin = EntryView.idealInspectorWidth
-    #expect(leftMargin == rightMargin)
-    let centerWidth = WindowLayout.defaultSize.width - leftMargin - rightMargin
-    let expectedCenterWidth =
-        EntryView.readingWidth(textSize: ReadingSettings.defaultTextSize) + 2 * Spacing.page
-    #expect(centerWidth == expectedCenterWidth)
-    #expect(WindowLayout.defaultSize.height == WindowLayout.defaultHeight)
 }

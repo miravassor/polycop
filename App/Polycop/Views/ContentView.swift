@@ -53,10 +53,6 @@ struct ContentView: View {
         EntryView.idealInspectorWidth - libraryInset
     }
 
-    private var maxLibraryWidth: CGFloat {
-        layout.isResettingSize ? Self.idealLibraryWidth : layout.maxLibraryColumnWidth
-    }
-
     var body: some View {
         // For RedrawTests, in the test host only.
         let _ = Redraws.count(.window, in: model)
@@ -84,8 +80,8 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(
                 min: Self.libraryWidths.lowerBound,
-                ideal: min(CGFloat(layout.libraryWidth), maxLibraryWidth),
-                max: maxLibraryWidth
+                ideal: min(CGFloat(layout.libraryWidth), layout.maxLibraryColumnWidth),
+                max: layout.maxLibraryColumnWidth
             )
         } detail: {
             Group {

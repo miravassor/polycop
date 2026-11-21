@@ -63,9 +63,7 @@ struct EntryInspector: View {
 struct InspectorColumn: ViewModifier {
     let layout: WindowLayout
 
-    private var maxWidth: CGFloat {
-        layout.isResettingSize ? EntryView.idealInspectorWidth : layout.maxInspectorColumnWidth
-    }
+    private var maxWidth: CGFloat { layout.maxInspectorColumnWidth }
 
     func body(content: Content) -> some View {
         content

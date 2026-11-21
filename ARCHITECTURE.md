@@ -30,11 +30,9 @@ call an engine or the decoder; stores and engines never know about views or
 `AppModel`. `Output/` and `Glossary/Terms` are pure and hold no state, which is
 why most tests live there.
 
-Three parts sit beside `AppModel` rather than under it. The update check
-(`UpdatePrompt`, `UpdateCheck`) is started from the app's menu and settings,
-Find Terms (`TermFinder`) reads the chosen documents itself, through `Documents`,
-and `WindowResetCoordinator` in `PolycopApp` handles Window > Reset to Default
-Size.
+Two parts sit beside `AppModel` rather than under it. The update check
+(`UpdatePrompt`, `UpdateCheck`) is started from the app's menu and settings, and
+Find Terms (`TermFinder`) reads the chosen documents itself, through `Documents`.
 
 ## State
 
@@ -52,11 +50,7 @@ Size.
   nothing back, since SwiftUI writes AppKit's state back through the same
   binding as a reader's action; the choices change only through the sidebars'
   buttons and View menu commands (`LibraryToggle`, `InspectorToggle`,
-  `SidebarToggleCommands`) and `resetToDefaultSize()`.
-  `PolycopApp` owns `WindowResetCoordinator`, which tracks the main window,
-  centres it on Window > Reset to Default Size, calls `resetToDefaultSize()`,
-  and snaps the AppKit split dividers once the panes settle. `AppModel+Pane`
-  reopens the transcript left open.
+  `SidebarToggleCommands`). `AppModel+Pane` reopens the transcript left open.
 * `Entry` is a value: one recording, its settings, the segments the engine
   wrote, the paragraphs as corrected, and where the reader left it. Every
   change to an entry goes through `AppModel.updateEntry`, which writes it to

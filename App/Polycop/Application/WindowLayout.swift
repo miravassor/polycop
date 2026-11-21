@@ -17,7 +17,7 @@ final class WindowLayout {
     static let librarySortKey = "librarySort"
 
     /// The reader's choices, which only their own actions change: the
-    /// sidebars' buttons, the View menu and a reset.
+    /// sidebars' buttons and the View menu.
     var showsLibrary: Bool {
         didSet {
             defaults.set(showsLibrary, forKey: Self.showsLibraryKey)
@@ -61,27 +61,9 @@ final class WindowLayout {
         didSet { defaults.set(sort.rawValue, forKey: Self.librarySortKey) }
     }
 
-    static let defaultHeight: CGFloat = 880
-
-    static var defaultWidth: CGFloat {
-        ContentView.idealLibraryWidth
-            + ContentView.libraryInset
-            + EntryView.readingWidth(textSize: ReadingSettings.defaultTextSize)
-            + 2 * Spacing.page
-            + EntryView.idealInspectorWidth
-    }
-
-    /// Default centred window size with both sidebars matching horizontally
-    /// (`idealLibraryWidth + libraryInset == idealInspectorWidth == 360 pt`).
-    static var defaultSize: CGSize {
-        CGSize(width: defaultWidth, height: defaultHeight)
-    }
-
     static let singleSidebarWidth = Double(
         ContentView.idealLibraryWidth + ContentView.libraryInset + ContentView.pageMinimumWidth)
-    /// Not private: the reset tests read it, since the screen they run on sets
-    /// how wide a reset window can be.
-    static let bothSidebarsWidth =
+    private static let bothSidebarsWidth =
         singleSidebarWidth + Double(EntryView.idealInspectorWidth)
 
     /// The window's content width: the sidebars fold when the window has no
@@ -94,7 +76,6 @@ final class WindowLayout {
             fold()
         }
     }
-    var isResettingSize = false
     /// The reader showed the inspector in a window with room for one sidebar.
     private var prefersInspectorWhenNarrow = false {
         didSet { fold() }
@@ -109,15 +90,6 @@ final class WindowLayout {
     private(set) var isInspectorShown = true
     /// Whether the window has room for a sidebar beside the page.
     private(set) var hasRoomForSidebar = true
-
-    /// Restores both sidebars to their symmetric default widths.
-    func resetToDefaultSize() {
-        prefersInspectorWhenNarrow = false
-        showsLibrary = true
-        showsInspector = true
-        // Updating `libraryWidth` syncs `inspectorWidth` via `didSet`.
-        libraryWidth = Double(ContentView.idealLibraryWidth)
-    }
 
     /// Widest each open sidebar may stretch from the window's edge without
     /// pushing the center page below `ContentView.pageMinimumWidth`.
@@ -164,7 +136,7 @@ final class WindowLayout {
         _ measured: CGFloat, shown: Bool, range: ClosedRange<CGFloat>,
         ceiling: CGFloat, current: Double
     ) -> Bool {
-        guard !isResettingSize, shown, range.contains(measured),
+        guard shown, range.contains(measured),
             measured < ceiling - 0.5 || current <= Double(ceiling) + 0.5,
             abs(Double(measured) - current) >= 0.5
         else { return false }

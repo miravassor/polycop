@@ -70,7 +70,7 @@ final class AppWindow {
     /// asked: what the reader sees, whatever the layout says.
     func shows(library: Bool, inspector: Bool) -> Bool {
         guard let root = window.contentView else { return false }
-        let (sidebar, page) = WindowResetCoordinator.splitControllers(in: root)
+        let (sidebar, page) = splitControllers(in: root)
         guard let libraryItem = sidebar?.splitViewItems.first else { return false }
         let inspectorCollapsed = page?.splitViewItems.last?.isCollapsed ?? true
         return libraryItem.isCollapsed == !library && inspectorCollapsed == !inspector
@@ -81,6 +81,26 @@ final class AppWindow {
         frame.size.width = width
         window.setFrame(frame, display: true, animate: false)
     }
+}
+
+/// The split view controllers SwiftUI draws the library and the inspector
+/// with, found by their items' behaviour: what the reader sees, whatever the
+/// layout says.
+@MainActor
+func splitControllers(
+    in root: NSView
+) -> (sidebar: NSSplitViewController?, inspector: NSSplitViewController?) {
+    var sidebar: NSSplitViewController?
+    var inspector: NSSplitViewController?
+    func walk(_ view: NSView) {
+        if let controller = (view as? NSSplitView)?.delegate as? NSSplitViewController {
+            if controller.splitViewItems.first?.behavior == .sidebar { sidebar = controller }
+            if controller.splitViewItems.last?.behavior == .inspector { inspector = controller }
+        }
+        view.subviews.forEach(walk)
+    }
+    walk(root)
+    return (sidebar, inspector)
 }
 
 /// A resize of the window: the widths it passes through, and how long each
@@ -208,7 +228,7 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
     let app = AppWindow(width: 1440)
     await app.waitUntilSettled { app.shows(library: true, inspector: true) }
     let root = try #require(app.window.contentView)
-    let page = try #require(WindowResetCoordinator.splitControllers(in: root).inspector)
+    let page = try #require(splitControllers(in: root).inspector)
     let divider = page.splitViewItems.count - 2
     page.splitView.setPosition(page.splitView.bounds.width, ofDividerAt: divider)
     await app.waitUntilSettled { app.shows(library: true, inspector: true) }
