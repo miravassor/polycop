@@ -127,7 +127,9 @@ extension AppScene {
                 stage.model.pane = .entry(stage.second)
             },
             act: { window in
-                let minimum = CGFloat(WindowLayout.singleSidebarWidth)
+                let minimum =
+                    ContentView.idealLibraryWidth + ContentView.libraryInset
+                    + ContentView.pageMinimumWidth
                 if (window.contentView?.frame.width ?? 0) < minimum {
                     window.setContentSize(NSSize(width: minimum, height: 600))
                 }

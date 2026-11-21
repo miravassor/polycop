@@ -30,26 +30,19 @@ final class WindowLayout {
             fold()
         }
     }
+    /// Each sidebar's width as the reader dragged it, its own: a window too
+    /// narrow for it folds the sidebar rather than narrowing it, so the window
+    /// never changes it.
     var libraryWidth: Double {
         didSet {
             defaults.set(libraryWidth, forKey: Self.libraryWidthKey)
-            guard !isSyncingWidth else { return }
-            isSyncingWidth = true
-            defer { isSyncingWidth = false }
-            let matched = libraryWidth + Double(ContentView.libraryInset)
-            if inspectorWidth != matched { inspectorWidth = matched }
+            fold()
         }
     }
-    /// Paired with the library's width so both columns take the same width from
-    /// the window's edges.
     var inspectorWidth: Double {
         didSet {
             defaults.set(inspectorWidth, forKey: Self.inspectorWidthKey)
-            guard !isSyncingWidth else { return }
-            isSyncingWidth = true
-            defer { isSyncingWidth = false }
-            let matched = inspectorWidth - Double(ContentView.libraryInset)
-            if libraryWidth != matched { libraryWidth = matched }
+            fold()
         }
     }
     /// The library's folders showing what they hold.
@@ -61,16 +54,12 @@ final class WindowLayout {
         didSet { defaults.set(sort.rawValue, forKey: Self.librarySortKey) }
     }
 
-    static let singleSidebarWidth = Double(
-        ContentView.idealLibraryWidth + ContentView.libraryInset + ContentView.pageMinimumWidth)
-    private static let bothSidebarsWidth =
-        singleSidebarWidth + Double(EntryView.idealInspectorWidth)
-
-    /// The window's content width: the sidebars fold when the window has no
-    /// room for them beside the page, and come back when it has.
+    /// The window's content width: each sidebar folds when the window has no
+    /// room for it beside the page at its own width, the inspector first, and
+    /// comes back when it has.
     var windowWidth: Double = .infinity {
         didSet {
-            if windowWidth >= Self.bothSidebarsWidth || windowWidth < Self.singleSidebarWidth {
+            if fitsBoth || windowWidth < inspectorNeeds {
                 prefersInspectorWhenNarrow = false
             }
             fold()
@@ -88,59 +77,71 @@ final class WindowLayout {
     /// through the same binding as a reader's action, late after a fold.
     private(set) var isLibraryShown = true
     private(set) var isInspectorShown = true
-    /// Whether the window has room for a sidebar beside the page.
-    private(set) var hasRoomForSidebar = true
+    /// Whether the window has room for each sidebar beside the page.
+    private(set) var canShowLibrary = true
+    private(set) var canShowInspector = true
 
-    /// Widest each open sidebar may stretch from the window's edge without
-    /// pushing the center page below `ContentView.pageMinimumWidth`.
-    var maxInspectorColumnWidth: CGFloat {
-        guard windowWidth.isFinite else { return EntryView.inspectorWidths.upperBound }
-        let available = CGFloat(windowWidth) - ContentView.pageMinimumWidth
-        let visibleCount: CGFloat = isLibraryShown && isInspectorShown ? 2 : 1
-        return min(
-            EntryView.inspectorWidths.upperBound,
-            max(EntryView.idealInspectorWidth, available / visibleCount)
-        )
+    /// The window's width each sidebar needs beside the page, at its own width.
+    private var libraryNeeds: Double {
+        libraryWidth + Double(ContentView.libraryInset + ContentView.pageMinimumWidth)
+    }
+    private var inspectorNeeds: Double {
+        inspectorWidth + Double(ContentView.pageMinimumWidth)
+    }
+    private var fitsBoth: Bool {
+        windowWidth >= libraryNeeds + inspectorWidth
     }
 
-    /// Matching library column ceiling inside the leading glass inset on macOS 26.
+    /// The widest the library may be dragged: up to the room the page and the
+    /// inspector, if shown, leave it.
     var maxLibraryColumnWidth: CGFloat {
-        max(ContentView.idealLibraryWidth, maxInspectorColumnWidth - ContentView.libraryInset)
+        let others = ContentView.libraryInset + ContentView.pageMinimumWidth
+        let inspector = isInspectorShown ? CGFloat(inspectorWidth) : 0
+        return maxColumnWidth(ContentView.libraryWidths, leaving: others + inspector)
     }
 
-    /// Records a user drag of the library divider while ignoring transient
-    /// window-narrowing clamps below the stored width.
+    /// The widest the inspector may be dragged, as `maxLibraryColumnWidth`.
+    var maxInspectorColumnWidth: CGFloat {
+        let library = isLibraryShown ? CGFloat(libraryWidth) + ContentView.libraryInset : 0
+        return maxColumnWidth(
+            EntryView.inspectorWidths, leaving: ContentView.pageMinimumWidth + library)
+    }
+
+    private func maxColumnWidth(_ widths: ClosedRange<CGFloat>, leaving others: CGFloat)
+        -> CGFloat
+    {
+        guard windowWidth.isFinite else { return widths.upperBound }
+        return min(widths.upperBound, max(widths.lowerBound, CGFloat(windowWidth) - others))
+    }
+
+    /// Stores the library's width as the reader drags its divider. A column
+    /// the window holds below its own width is not a drag, and not stored.
     func recordLibraryWidth(_ measured: CGFloat) {
-        let ceiling = maxLibraryColumnWidth
         guard
-            shouldRecordColumnWidth(
+            isDrag(
                 measured, shown: isLibraryShown, range: ContentView.libraryWidths,
-                ceiling: ceiling, current: libraryWidth)
+                ceiling: maxLibraryColumnWidth, stored: libraryWidth)
         else { return }
         libraryWidth = Double(measured)
     }
 
-    /// Records a user drag of the inspector divider while ignoring transient
-    /// window-narrowing clamps below the stored width.
+    /// Stores the inspector's width as the reader drags its divider, as
+    /// `recordLibraryWidth(_:)` does.
     func recordInspectorWidth(_ measured: CGFloat) {
-        let ceiling = maxInspectorColumnWidth
         guard
-            shouldRecordColumnWidth(
+            isDrag(
                 measured, shown: isInspectorShown, range: EntryView.inspectorWidths,
-                ceiling: ceiling, current: inspectorWidth)
+                ceiling: maxInspectorColumnWidth, stored: inspectorWidth)
         else { return }
         inspectorWidth = Double(measured)
     }
 
-    private func shouldRecordColumnWidth(
-        _ measured: CGFloat, shown: Bool, range: ClosedRange<CGFloat>,
-        ceiling: CGFloat, current: Double
+    private func isDrag(
+        _ measured: CGFloat, shown: Bool, range: ClosedRange<CGFloat>, ceiling: CGFloat,
+        stored: Double
     ) -> Bool {
-        guard shown, range.contains(measured),
-            measured < ceiling - 0.5 || current <= Double(ceiling) + 0.5,
-            abs(Double(measured) - current) >= 0.5
-        else { return false }
-        return true
+        shown && range.contains(measured) && Double(ceiling) >= stored - 0.5
+            && abs(Double(measured) - stored) >= 0.5
     }
 
     /// The reader's own action on the library, from its button or View > Show
@@ -149,7 +150,7 @@ final class WindowLayout {
     func toggleLibrary() {
         if isLibraryShown {
             showsLibrary = false
-        } else if hasRoomForSidebar {
+        } else if canShowLibrary {
             prefersInspectorWhenNarrow = false
             showsLibrary = true
         }
@@ -162,21 +163,21 @@ final class WindowLayout {
         if isInspectorShown {
             prefersInspectorWhenNarrow = false
             showsInspector = false
-        } else if hasRoomForSidebar {
-            prefersInspectorWhenNarrow = windowWidth < Self.bothSidebarsWidth && showsLibrary
+        } else if canShowInspector {
+            prefersInspectorWhenNarrow = !fitsBoth && showsLibrary
             showsInspector = true
         }
     }
 
     private func fold() {
-        let hasRoom = windowWidth >= Self.singleSidebarWidth
-        let hasRoomForBoth = windowWidth >= Self.bothSidebarsWidth
+        let fitsLibrary = windowWidth >= libraryNeeds
+        let fitsInspector = windowWidth >= inspectorNeeds
         let library =
-            showsLibrary && hasRoom
-            && (hasRoomForBoth || !showsInspector || !prefersInspectorWhenNarrow)
+            showsLibrary && fitsLibrary
+            && (fitsBoth || !showsInspector || !prefersInspectorWhenNarrow)
         let inspector =
-            showsInspector && hasRoom
-            && (hasRoomForBoth || !showsLibrary || prefersInspectorWhenNarrow)
+            showsInspector && fitsInspector
+            && (fitsBoth || !showsLibrary || prefersInspectorWhenNarrow)
         // Without the system's sliding, for folds and the reader's presses
         // alike: while the inspector slides, SwiftUI ignores the next change
         // to it, so a second press or a fold in that time left AppKit showing
@@ -187,36 +188,23 @@ final class WindowLayout {
         withTransaction(still) {
             if isLibraryShown != library { isLibraryShown = library }
             if isInspectorShown != inspector { isInspectorShown = inspector }
-            if hasRoomForSidebar != hasRoom { hasRoomForSidebar = hasRoom }
+            if canShowLibrary != fitsLibrary { canShowLibrary = fitsLibrary }
+            if canShowInspector != fitsInspector { canShowInspector = fitsInspector }
         }
     }
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var isSyncingWidth = false
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         showsLibrary = defaults.object(forKey: Self.showsLibraryKey) as? Bool ?? true
         showsInspector = defaults.object(forKey: Self.showsInspectorKey) as? Bool ?? true
-        let storedLibrary = defaults.object(forKey: Self.libraryWidthKey) as? Double
-        let storedInspector = defaults.object(forKey: Self.inspectorWidthKey) as? Double
-        let inset = Double(ContentView.libraryInset)
-        let widths = ContentView.libraryWidths
-        let validWidths = Double(widths.lowerBound)...Double(widths.upperBound)
-        if let storedLibrary, let storedInspector,
-            abs(storedLibrary + inset - storedInspector) < 1.0,
-            validWidths.contains(storedLibrary)
-        {
-            libraryWidth = storedLibrary
-            inspectorWidth = storedLibrary + inset
-        } else {
-            let defaultLibrary = Double(ContentView.idealLibraryWidth)
-            let defaultInspector = Double(EntryView.idealInspectorWidth)
-            libraryWidth = defaultLibrary
-            inspectorWidth = defaultInspector
-            defaults.set(defaultLibrary, forKey: Self.libraryWidthKey)
-            defaults.set(defaultInspector, forKey: Self.inspectorWidthKey)
-        }
+        libraryWidth = Self.width(
+            defaults.object(forKey: Self.libraryWidthKey) as? Double,
+            in: ContentView.libraryWidths, otherwise: ContentView.idealLibraryWidth)
+        inspectorWidth = Self.width(
+            defaults.object(forKey: Self.inspectorWidthKey) as? Double,
+            in: EntryView.inspectorWidths, otherwise: EntryView.idealInspectorWidth)
         openFolders = Set(
             (defaults.stringArray(forKey: Self.openFoldersKey) ?? [])
                 .compactMap(UUID.init(uuidString:)))
@@ -224,6 +212,15 @@ final class WindowLayout {
             defaults.string(forKey: Self.librarySortKey)
             .flatMap(LibrarySort.init(rawValue:)) ?? .newestFirst
         fold()
+    }
+
+    /// A stored width, as an earlier version may have left it, within what
+    /// the column now allows.
+    private static func width(
+        _ stored: Double?, in widths: ClosedRange<CGFloat>, otherwise ideal: CGFloat
+    ) -> Double {
+        guard let stored else { return Double(ideal) }
+        return min(max(stored, Double(widths.lowerBound)), Double(widths.upperBound))
     }
 }
 

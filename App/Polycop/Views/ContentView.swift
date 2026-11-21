@@ -42,13 +42,14 @@ struct ContentView: View {
     static var libraryInset: CGFloat {
         if #available(macOS 26, *) { PlayerBar.foot } else { 0 }
     }
-    /// The library's widths: paired with the inspector's so that, with the
-    /// floating sidebar's leading margin included, both side columns take the
-    /// same room from the window edges and keep the middle page centred.
+    /// The library's widths, up to the inspector's widest with the floating
+    /// sidebar's leading margin included.
     static var libraryWidths: ClosedRange<CGFloat> {
-        let bounds = EntryView.inspectorWidths
-        return (bounds.lowerBound - libraryInset)...(bounds.upperBound - libraryInset)
+        220...(EntryView.inspectorWidths.upperBound - libraryInset)
     }
+    /// The inspector's ideal width with the floating sidebar's leading margin
+    /// included, so that both side columns first take the same room from the
+    /// window's edges and keep the middle page centred.
     static var idealLibraryWidth: CGFloat {
         EntryView.idealInspectorWidth - libraryInset
     }

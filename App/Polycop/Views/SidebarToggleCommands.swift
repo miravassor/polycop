@@ -24,7 +24,7 @@ struct SidebarToggleCommands: Commands {
                 layout?.toggleLibrary()
             }
             .keyboardShortcut("s", modifiers: [.control, .command])
-            .disabled(layout?.hasRoomForSidebar != true)
+            .disabled(layout?.canShowLibrary != true)
             Button(
                 layout?.isInspectorShown == true && hasInspector == true
                     ? "Hide Inspector" : "Show Inspector"
@@ -32,7 +32,7 @@ struct SidebarToggleCommands: Commands {
                 layout?.toggleInspector()
             }
             .keyboardShortcut("i", modifiers: [.control, .command])
-            .disabled(layout?.hasRoomForSidebar != true || hasInspector != true)
+            .disabled(layout?.canShowInspector != true || hasInspector != true)
         }
     }
 }

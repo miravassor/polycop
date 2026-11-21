@@ -236,7 +236,7 @@ struct LibraryToggle: ViewModifier {
                 SidebarButton(
                     title: layout.isLibraryShown ? "Hide Sidebar" : "Show Sidebar",
                     systemImage: "sidebar.leading", showsGlass: true,
-                    isEnabled: layout.hasRoomForSidebar,
+                    isEnabled: layout.canShowLibrary,
                     action: layout.toggleLibrary))
     }
 }
@@ -256,7 +256,7 @@ struct InspectorToggle: ViewModifier {
                 SidebarButton(
                     title: layout.isInspectorShown ? "Hide Inspector" : "Show Inspector",
                     systemImage: "sidebar.trailing", showsGlass: !layout.isInspectorShown,
-                    isEnabled: layout.hasRoomForSidebar,
+                    isEnabled: layout.canShowInspector,
                     action: layout.toggleInspector)
             )
             .focusedSceneValue(\.hasInspector, true)

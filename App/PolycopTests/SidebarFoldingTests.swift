@@ -238,6 +238,31 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
     await app.close()
 }
 
+/// A drag of a sidebar's divider stores that sidebar's width alone: each
+/// keeps its own. Moved as a drag moves it, the reader's pointer aside.
+@MainActor
+@Test func aDividerDragStoresOnlyItsSidebarsWidth() async throws {
+    let app = AppWindow(width: 1440)
+    let layout = app.model.layout
+    await app.waitUntilSettled { app.shows(library: true, inspector: true) }
+    let root = try #require(app.window.contentView)
+    let (sidebar, page) = splitControllers(in: root)
+    let library = try #require(sidebar)
+    let inspector = try #require(page)
+
+    library.splitView.setPosition(420, ofDividerAt: 0)
+    await app.waitUntil { abs(layout.libraryWidth - 420) <= 1 }
+    #expect(abs(layout.libraryWidth - 420) <= 1)
+    #expect(layout.inspectorWidth == Double(EntryView.idealInspectorWidth))
+
+    let divider = inspector.splitViewItems.count - 2
+    inspector.splitView.setPosition(inspector.splitView.bounds.width - 400, ofDividerAt: divider)
+    await app.waitUntil { abs(layout.inspectorWidth - 400) <= 1 }
+    #expect(abs(layout.inspectorWidth - 400) <= 1)
+    #expect(abs(layout.libraryWidth - 420) <= 1)
+    await app.close()
+}
+
 /// What does not fit beside the page folds, the inspector first, without
 /// changing the reader's choice.
 @MainActor
