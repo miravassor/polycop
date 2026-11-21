@@ -63,8 +63,8 @@ Size.
   disk; a new entry is written by the action that makes it (adding, retrying,
   duplicating or importing).
 * `Player` owns playback state (position, playing, speed) and is owned by
-  `AppModel`. Views read it and change it, as does typing pausing in
-  `EntryView`, `NowPlaying`, and `PlaybackInterruptions`.
+  `AppModel`. Views read it; `AppModel`, the player bar and the pause for
+  typing in `EntryView` change it.
 * Views keep only presentation state (`@State`: hover, popovers, scroll
   frames). What must survive a view going away belongs to `AppModel`.
 * Text being typed lives in the paragraph's `NSTextView` until
