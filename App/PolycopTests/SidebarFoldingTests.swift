@@ -7,48 +7,16 @@ import os
 
 @testable import Polycop
 
-/// The app's window on a library of its own, with its settings in memory:
-/// what the reader sees, drawn by the app's own views rather than a copy of
-/// their bindings.
+/// A recording waiting to be transcribed: the page shown is New
+/// Transcription, the window's first, with its inspector.
 @MainActor
-final class AppWindow {
-    let model: AppModel
-    let window: NSWindow
-    private let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+private func waitingRecording() -> Entry {
+    Entry(
+        recording: HostedPage.clipFR, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+}
 
-    init(width: CGFloat) {
-        let defaults = MemoryDefaults()
-        model = AppModel(
-            history: root.appending(path: "History"),
-            glossaries: root.appending(path: "Glossaries"),
-            models: root.appending(path: "Models"), playbackCopies: root.appending(path: "Copies"),
-            defaults: defaults)
-        window = NSWindow(
-            contentRect: NSRect(x: 40, y: 40, width: width, height: 700),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        // As `PolycopApp` asks of its window.
-        window.toolbarStyle = .unified
-        window.titleVisibility = .hidden
-        window.contentView = NSHostingView(
-            rootView: ContentView(model: model).defaultAppStorage(defaults))
-        window.orderFront(nil)
-    }
-
-    func close() async {
-        window.close()
-        await model.shutDown()
-        try? FileManager.default.removeItem(at: root)
-    }
-
-    /// Polls, with a bound, until `condition` holds.
-    func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 where !condition() {
-            try? await Task.sleep(for: .milliseconds(30))
-        }
-    }
-
+extension HostedPage {
     /// Polls, with a bound, until `condition` has held for ten polls in a
     /// row: a column closing as it slides passes through what is asked before
     /// it ends somewhere else.
@@ -129,13 +97,6 @@ enum Resize: String, CaseIterable, Sendable {
     }
 }
 
-@MainActor
-private func nextTurn() async {
-    await withCheckedContinuation { continuation in
-        DispatchQueue.main.async { continuation.resume() }
-    }
-}
-
 /// Whether the reader's stored choices change from now on: any write counts,
 /// a fold that changes them for a moment included.
 @MainActor
@@ -155,26 +116,26 @@ private func watchChoices(of layout: WindowLayout) -> OSAllocatedUnfairLock<Bool
 /// two flipping each other endlessly.
 @MainActor
 @Test(arguments: Resize.allCases)
-func foldedSidebarsComeBackAndTheChoiceStays(_ resize: Resize) async {
-    let app = AppWindow(width: 1440)
-    let layout = app.model.layout
-    await app.waitUntil { app.shows(library: true, inspector: true) }
-    let changed = watchChoices(of: layout)
+func foldedSidebarsComeBackAndTheChoiceStays(_ resize: Resize) async throws {
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        let layout = hosted.model.layout
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        let changed = watchChoices(of: layout)
 
-    for (width, hold) in resize.steps {
-        app.setWidth(width)
-        if case .milliseconds(let pause) = hold {
-            try? await Task.sleep(for: .milliseconds(pause))
+        for (width, hold) in resize.steps {
+            hosted.setWidth(width)
+            if case .milliseconds(let pause) = hold {
+                try? await Task.sleep(for: .milliseconds(pause))
+            }
         }
-    }
-    await app.waitUntil { app.shows(library: true, inspector: true) }
-    for _ in 0..<20 { await nextTurn() }
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        await turns(20)
 
-    #expect(app.shows(library: true, inspector: true))
-    #expect(!changed.withLock { $0 })
-    #expect(layout.showsLibrary)
-    #expect(layout.showsInspector)
-    await app.close()
+        #expect(hosted.shows(library: true, inspector: true))
+        #expect(!changed.withLock { $0 })
+        #expect(layout.showsLibrary)
+        #expect(layout.showsInspector)
+    }
 }
 
 /// A second press of the inspector's button soon after the first counts: once
@@ -182,85 +143,86 @@ func foldedSidebarsComeBackAndTheChoiceStays(_ resize: Resize) async {
 /// quarter of a second. The library's own came back by itself.
 @MainActor
 @Test(arguments: [true, false])
-func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
-    let app = AppWindow(width: 1440)
-    let layout = app.model.layout
-    await app.waitUntil { app.shows(library: true, inspector: true) }
-    if !startsShown {
+func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async throws {
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        let layout = hosted.model.layout
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        if !startsShown {
+            layout.toggleInspector()
+            await hosted.waitUntilSettled { hosted.isInStep }
+        }
         layout.toggleInspector()
-        await app.waitUntilSettled { app.isInStep }
-    }
-    layout.toggleInspector()
-    try? await Task.sleep(for: .milliseconds(80))
-    layout.toggleInspector()
-    await app.waitUntilSettled { app.shows(library: true, inspector: startsShown) }
+        try? await Task.sleep(for: .milliseconds(80))
+        layout.toggleInspector()
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: startsShown) }
 
-    #expect(app.shows(library: true, inspector: startsShown))
-    #expect(app.isInStep)
-    await app.close()
+        #expect(hosted.shows(library: true, inspector: startsShown))
+        #expect(hosted.isInStep)
+    }
 }
 
 /// A fold soon after the reader shows the inspector still folds it: AppKit
 /// left it showing, and the page narrower than its own minimum.
 @MainActor
-@Test func aFoldSoonAfterShowingTheInspectorFoldsIt() async {
-    let app = AppWindow(width: 1440)
-    let layout = app.model.layout
-    await app.waitUntil { app.shows(library: true, inspector: true) }
-    layout.toggleInspector()
-    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+@Test func aFoldSoonAfterShowingTheInspectorFoldsIt() async throws {
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        let layout = hosted.model.layout
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        layout.toggleInspector()
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: false) }
 
-    layout.toggleInspector()
-    try? await Task.sleep(for: .milliseconds(60))
-    app.setWidth(1150)
-    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+        layout.toggleInspector()
+        try? await Task.sleep(for: .milliseconds(60))
+        hosted.setWidth(1150)
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: false) }
 
-    #expect(app.shows(library: true, inspector: false))
-    #expect(app.isInStep)
-    #expect(layout.showsInspector)
-    await app.close()
+        #expect(hosted.shows(library: true, inspector: false))
+        #expect(hosted.isInStep)
+        #expect(layout.showsInspector)
+    }
 }
 
 /// The inspector's divider cannot shut it: SwiftUI would not open it again,
 /// and its button would say Hide Inspector over nothing.
 @MainActor
 @Test func theInspectorsDividerCannotShutIt() async throws {
-    let app = AppWindow(width: 1440)
-    await app.waitUntilSettled { app.shows(library: true, inspector: true) }
-    let root = try #require(app.window.contentView)
-    let page = try #require(splitControllers(in: root).inspector)
-    let divider = page.splitViewItems.count - 2
-    page.splitView.setPosition(page.splitView.bounds.width, ofDividerAt: divider)
-    await app.waitUntilSettled { app.shows(library: true, inspector: true) }
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        let root = try #require(hosted.window.contentView)
+        let page = try #require(splitControllers(in: root).inspector)
+        let divider = page.splitViewItems.count - 2
+        page.splitView.setPosition(page.splitView.bounds.width, ofDividerAt: divider)
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
 
-    #expect(app.shows(library: true, inspector: true))
-    #expect(app.isInStep)
-    await app.close()
+        #expect(hosted.shows(library: true, inspector: true))
+        #expect(hosted.isInStep)
+    }
 }
 
 /// A drag of a sidebar's divider stores that sidebar's width alone: each
 /// keeps its own. Moved as a drag moves it, the reader's pointer aside.
 @MainActor
 @Test func aDividerDragStoresOnlyItsSidebarsWidth() async throws {
-    let app = AppWindow(width: 1440)
-    let layout = app.model.layout
-    await app.waitUntilSettled { app.shows(library: true, inspector: true) }
-    let root = try #require(app.window.contentView)
-    let (sidebar, page) = splitControllers(in: root)
-    let library = try #require(sidebar)
-    let inspector = try #require(page)
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        let layout = hosted.model.layout
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        let root = try #require(hosted.window.contentView)
+        let (sidebar, page) = splitControllers(in: root)
+        let library = try #require(sidebar)
+        let inspector = try #require(page)
 
-    library.splitView.setPosition(420, ofDividerAt: 0)
-    await app.waitUntil { abs(layout.libraryWidth - 420) <= 1 }
-    #expect(abs(layout.libraryWidth - 420) <= 1)
-    #expect(layout.inspectorWidth == Double(EntryView.idealInspectorWidth))
+        library.splitView.setPosition(420, ofDividerAt: 0)
+        await hosted.waitUntilSettled { abs(layout.libraryWidth - 420) <= 1 }
+        #expect(abs(layout.libraryWidth - 420) <= 1)
+        #expect(layout.inspectorWidth == Double(EntryView.idealInspectorWidth))
 
-    let divider = inspector.splitViewItems.count - 2
-    inspector.splitView.setPosition(inspector.splitView.bounds.width - 400, ofDividerAt: divider)
-    await app.waitUntil { abs(layout.inspectorWidth - 400) <= 1 }
-    #expect(abs(layout.inspectorWidth - 400) <= 1)
-    #expect(abs(layout.libraryWidth - 420) <= 1)
-    await app.close()
+        let divider = inspector.splitViewItems.count - 2
+        inspector.splitView.setPosition(
+            inspector.splitView.bounds.width - 400, ofDividerAt: divider)
+        await hosted.waitUntilSettled { abs(layout.inspectorWidth - 400) <= 1 }
+        #expect(abs(layout.inspectorWidth - 400) <= 1)
+        #expect(abs(layout.libraryWidth - 420) <= 1)
+    }
 }
 
 /// At half a 1470 point screen the reader opens the library, narrower, beside
@@ -269,26 +231,26 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
 /// column narrow after: its own width is the one the next launch opens.
 @MainActor
 @Test func theLibraryOpensAtHalfAScreen() async throws {
-    let app = AppWindow(width: 735)
-    let layout = app.model.layout
-    let ownWidth = Double(ContentView.idealLibraryWidth)
-    await app.waitUntilSettled { app.shows(library: false, inspector: false) }
-    layout.toggleLibrary()
-    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
-    #expect(app.shows(library: true, inspector: false))
-    let root = try #require(app.window.contentView)
-    let library = try #require(splitControllers(in: root).sidebar?.splitViewItems.first)
-    let narrow = library.viewController.view.frame.width
-    #expect(narrow >= ContentView.libraryWidths.lowerBound)
-    #expect(narrow + ContentView.libraryInset + ContentView.pageMinimumWidth <= 735)
+    try await withHostedPage(waitingRecording(), width: 735) { hosted in
+        let layout = hosted.model.layout
+        let ownWidth = Double(ContentView.idealLibraryWidth)
+        await hosted.waitUntilSettled { hosted.shows(library: false, inspector: false) }
+        layout.toggleLibrary()
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: false) }
+        #expect(hosted.shows(library: true, inspector: false))
+        let root = try #require(hosted.window.contentView)
+        let library = try #require(splitControllers(in: root).sidebar?.splitViewItems.first)
+        let narrow = library.viewController.view.frame.width
+        #expect(narrow >= ContentView.libraryWidths.lowerBound)
+        #expect(narrow + ContentView.libraryInset + ContentView.pageMinimumWidth <= 735)
 
-    app.setWidth(734)
-    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
-    app.setWidth(1000)
-    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
-    #expect(library.viewController.view.frame.width < CGFloat(ownWidth))
-    #expect(layout.libraryWidth == ownWidth)
-    await app.close()
+        hosted.setWidth(734)
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: false) }
+        hosted.setWidth(1000)
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: false) }
+        #expect(library.viewController.view.frame.width < CGFloat(ownWidth))
+        #expect(layout.libraryWidth == ownWidth)
+    }
 }
 
 /// A window that opens too narrow for its sidebars leaves the page its room
@@ -297,42 +259,43 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
 /// next update: the library may show for that frame, beside the page.
 @MainActor
 @Test func aNarrowWindowOpensWithItsSidebarsFolded() async throws {
-    let app = AppWindow(width: 735)
-    app.window.displayIfNeeded()
-    let root = try #require(app.window.contentView)
-    let (sidebar, page) = splitControllers(in: root)
-    func width(_ item: NSSplitViewItem?) -> CGFloat {
-        item.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0
+    try await withHostedPage(waitingRecording(), width: 735) { hosted in
+        hosted.window.displayIfNeeded()
+        let root = try #require(hosted.window.contentView)
+        let (sidebar, page) = splitControllers(in: root)
+        @MainActor func width(_ item: NSSplitViewItem?) -> CGFloat {
+            item.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0
+        }
+        let library = width(sidebar?.splitViewItems.first)
+        let inspector = width(page?.splitViewItems.last)
+        #expect(inspector == 0)
+        #expect(
+            library + ContentView.libraryInset + inspector + ContentView.pageMinimumWidth <= 735)
+        await hosted.waitUntilSettled { hosted.shows(library: false, inspector: false) }
+        #expect(hosted.shows(library: false, inspector: false))
     }
-    let library = width(sidebar?.splitViewItems.first)
-    let inspector = width(page?.splitViewItems.last)
-    #expect(inspector == 0)
-    #expect(library + ContentView.libraryInset + inspector + ContentView.pageMinimumWidth <= 735)
-    await app.waitUntilSettled { app.shows(library: false, inspector: false) }
-    #expect(app.shows(library: false, inspector: false))
-    await app.close()
 }
 
 /// What does not fit beside the page folds, the inspector first, without
 /// changing the reader's choice.
 @MainActor
-@Test func theSidebarsFoldWhereTheyDoNotFit() async {
-    let app = AppWindow(width: 1440)
-    let layout = app.model.layout
-    await app.waitUntil { app.shows(library: true, inspector: true) }
-    let changed = watchChoices(of: layout)
+@Test func theSidebarsFoldWhereTheyDoNotFit() async throws {
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        let layout = hosted.model.layout
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        let changed = watchChoices(of: layout)
 
-    app.setWidth(1000)
-    await app.waitUntil { app.shows(library: true, inspector: false) }
-    #expect(app.shows(library: true, inspector: false))
-    app.setWidth(700)
-    await app.waitUntil { app.shows(library: false, inspector: false) }
-    #expect(app.shows(library: false, inspector: false))
-    app.setWidth(1440)
-    await app.waitUntil { app.shows(library: true, inspector: true) }
-    #expect(app.shows(library: true, inspector: true))
-    #expect(!changed.withLock { $0 })
-    await app.close()
+        hosted.setWidth(1000)
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: false) }
+        #expect(hosted.shows(library: true, inspector: false))
+        hosted.setWidth(700)
+        await hosted.waitUntilSettled { hosted.shows(library: false, inspector: false) }
+        #expect(hosted.shows(library: false, inspector: false))
+        hosted.setWidth(1440)
+        await hosted.waitUntilSettled { hosted.shows(library: true, inspector: true) }
+        #expect(hosted.shows(library: true, inspector: true))
+        #expect(!changed.withLock { $0 })
+    }
 }
 
 @MainActor
@@ -349,12 +312,12 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
     #expect(inspector.keyEquivalent == "i")
     #expect(inspector.keyEquivalentModifierMask == [.control, .command])
 
-    let app = AppWindow(width: 1440)
-    await app.waitUntil { !(app.window.toolbar?.items.isEmpty ?? true) }
-    let items = app.window.toolbar?.items ?? []
-    let systemToggle = "com.apple.SwiftUI.navigationSplitView.toggleSidebar"
-    #expect(!items.contains { $0.itemIdentifier.rawValue == systemToggle })
-    #expect(items.contains { $0.label == "Hide Sidebar" && $0.toolTip == "Hide Sidebar" })
-    #expect(items.contains { $0.label == "Hide Inspector" && $0.toolTip == "Hide Inspector" })
-    await app.close()
+    try await withHostedPage(waitingRecording(), width: 1440) { hosted in
+        await hosted.waitUntilSettled { !(hosted.window.toolbar?.items.isEmpty ?? true) }
+        let items = hosted.window.toolbar?.items ?? []
+        let systemToggle = "com.apple.SwiftUI.navigationSplitView.toggleSidebar"
+        #expect(!items.contains { $0.itemIdentifier.rawValue == systemToggle })
+        #expect(items.contains { $0.label == "Hide Sidebar" && $0.toolTip == "Hide Sidebar" })
+        #expect(items.contains { $0.label == "Hide Inspector" && $0.toolTip == "Hide Inspector" })
+    }
 }
