@@ -72,18 +72,7 @@ struct ContentView: View {
             // Inside the column's width: outside it, the toolbar's modifiers
             // leave the library at the split view's own narrowest width.
             .modifier(LibraryToggle(layout: layout))
-            // Keep the stored width balanced with the inspector while letting narrow windows
-            // bound the sidebar so the page never shrinks below `pageMinimumWidth`.
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                layout.recordLibraryWidth($0)
-            }
-            .navigationSplitViewColumnWidth(
-                min: Self.libraryWidths.lowerBound,
-                ideal: min(CGFloat(layout.libraryWidth), layout.maxLibraryColumnWidth),
-                max: layout.maxLibraryColumnWidth
-            )
+            .modifier(LibraryColumn(layout: layout))
         } detail: {
             Group {
                 if selected.count > 1 {
