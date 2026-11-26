@@ -57,48 +57,17 @@ struct ContentView: View {
     var body: some View {
         // For RedrawTests, in the test host only.
         let _ = Redraws.count(.window, in: model)
-        NavigationSplitView(columnVisibility: columns) {
-            List(selection: $selection) {
-                Label("New Transcription", systemImage: "plus")
-                    .fontWeight(.medium)
-                    .padding(.vertical, 5)
-                    .tag(AppModel.Pane.new)
-                unfiledSection
-                foldersSection
-                RecentlyDeletedSection(model: model)
+        Group {
+            // Nothing until the window's width is known, which its first
+            // layout tells: a split view drawn before would open the inspector
+            // of a window too narrow for it, over the page, until its next
+            // update. SwiftUI draws the library on a split view's first frame
+            // whatever it is told, within the room the page leaves it.
+            if layout.hasMeasuredWindow {
+                splitView
+            } else {
+                Color.clear
             }
-            .listStyle(.sidebar)
-            .contextMenu { libraryMenu }
-            // Inside the column's width: outside it, the toolbar's modifiers
-            // leave the library at the split view's own narrowest width.
-            .modifier(LibraryToggle(layout: layout))
-            .modifier(LibraryColumn(layout: layout))
-        } detail: {
-            Group {
-                if selected.count > 1 {
-                    SelectionView(
-                        model: model, selected: selected,
-                        move: { ids in
-                            destinationFolder = nil
-                            moving = ids
-                        },
-                        remove: { removing = $0 }
-                    )
-                    .libraryWarnings(model)
-                } else if let page = UnavailableRecordPage(model: model) {
-                    page.libraryWarnings(model)
-                } else if case .entry(let id) = model.pane, let entry = model.entry(id) {
-                    EntryView(
-                        model: model, entry: entry
-                    )
-                    .id(id)
-                } else {
-                    NewTranscriptionView(model: model)
-                }
-            }
-            // The detail column asks for a minimum of its own: the player
-            // under the text, and the page's margins.
-            .minimumSize(width: Self.pageMinimumWidth, height: 450)
         }
         .focusedSceneValue(\.windowLayout, layout)
         .onChange(of: selection) { _, chosen in
@@ -190,6 +159,52 @@ struct ContentView: View {
             guard !model.isShuttingDown else { return false }
             model.transcribe(urls)
             return !urls.isEmpty
+        }
+    }
+
+    private var splitView: some View {
+        NavigationSplitView(columnVisibility: columns) {
+            List(selection: $selection) {
+                Label("New Transcription", systemImage: "plus")
+                    .fontWeight(.medium)
+                    .padding(.vertical, 5)
+                    .tag(AppModel.Pane.new)
+                unfiledSection
+                foldersSection
+                RecentlyDeletedSection(model: model)
+            }
+            .listStyle(.sidebar)
+            .contextMenu { libraryMenu }
+            // Inside the column's width: outside it, the toolbar's modifiers
+            // leave the library at the split view's own narrowest width.
+            .modifier(LibraryToggle(layout: layout))
+            .modifier(LibraryColumn(layout: layout))
+        } detail: {
+            Group {
+                if selected.count > 1 {
+                    SelectionView(
+                        model: model, selected: selected,
+                        move: { ids in
+                            destinationFolder = nil
+                            moving = ids
+                        },
+                        remove: { removing = $0 }
+                    )
+                    .libraryWarnings(model)
+                } else if let page = UnavailableRecordPage(model: model) {
+                    page.libraryWarnings(model)
+                } else if case .entry(let id) = model.pane, let entry = model.entry(id) {
+                    EntryView(
+                        model: model, entry: entry
+                    )
+                    .id(id)
+                } else {
+                    NewTranscriptionView(model: model)
+                }
+            }
+            // The detail column asks for a minimum of its own: the player
+            // under the text, and the page's margins.
+            .minimumSize(width: Self.pageMinimumWidth, height: 450)
         }
     }
 

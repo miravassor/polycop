@@ -291,6 +291,28 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
     await app.close()
 }
 
+/// A window that opens too narrow for its sidebars leaves the page its room
+/// from its first frame, the inspector folded. SwiftUI draws a split view's
+/// sidebar on its first frame even when told to hide it, and hides it at its
+/// next update: the library may show for that frame, beside the page.
+@MainActor
+@Test func aNarrowWindowOpensWithItsSidebarsFolded() async throws {
+    let app = AppWindow(width: 735)
+    app.window.displayIfNeeded()
+    let root = try #require(app.window.contentView)
+    let (sidebar, page) = splitControllers(in: root)
+    func width(_ item: NSSplitViewItem?) -> CGFloat {
+        item.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0
+    }
+    let library = width(sidebar?.splitViewItems.first)
+    let inspector = width(page?.splitViewItems.last)
+    #expect(inspector == 0)
+    #expect(library + ContentView.libraryInset + inspector + ContentView.pageMinimumWidth <= 735)
+    await app.waitUntilSettled { app.shows(library: false, inspector: false) }
+    #expect(app.shows(library: false, inspector: false))
+    await app.close()
+}
+
 /// What does not fit beside the page folds, the inspector first, without
 /// changing the reader's choice.
 @MainActor

@@ -59,12 +59,17 @@ final class WindowLayout {
     /// comes back when it has.
     var windowWidth: Double = .infinity {
         didSet {
+            if !hasMeasuredWindow, windowWidth.isFinite { hasMeasuredWindow = true }
             if let opened = openedNarrow, showsByItself(opened) || !hasRoom(for: opened) {
                 openedNarrow = nil
             }
             fold()
         }
     }
+
+    /// Whether the window's width is known yet: until it is, the window
+    /// draws no split view (`ContentView`).
+    private(set) var hasMeasuredWindow = false
 
     private enum Sidebar {
         case library, inspector
