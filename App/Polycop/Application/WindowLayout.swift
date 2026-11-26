@@ -145,13 +145,13 @@ final class WindowLayout {
 
     /// Stores the library's width as the reader drags its divider: a change of
     /// the width the column shows while the window does not hold it below its
-    /// own. Nothing else changes such a column: a window too narrow for it
-    /// folds it, and SwiftUI leaves it as it was when the window widens, the
-    /// end of a hold included.
+    /// own. Nothing else changes such a column, since a window too narrow for
+    /// it folds it, but the end of a hold: the column then goes back to the
+    /// width it had before the window squeezed it, which is not a drag either.
     func recordLibraryWidth(_ measured: CGFloat) {
         guard
             isDrag(
-                measured, last: &lastLibraryWidth, shown: isLibraryShown,
+                measured, last: &shownLibrary, shown: isLibraryShown,
                 range: ContentView.libraryWidths, ceiling: maxLibraryColumnWidth,
                 stored: libraryWidth)
         else { return }
@@ -163,26 +163,31 @@ final class WindowLayout {
     func recordInspectorWidth(_ measured: CGFloat) {
         guard
             isDrag(
-                measured, last: &lastInspectorWidth, shown: isInspectorShown,
+                measured, last: &shownInspector, shown: isInspectorShown,
                 range: EntryView.inspectorWidths, ceiling: maxInspectorColumnWidth,
                 stored: inspectorWidth)
         else { return }
         inspectorWidth = Double(measured)
     }
 
-    /// The width each column last showed at.
-    @ObservationIgnored private var lastLibraryWidth: CGFloat?
-    @ObservationIgnored private var lastInspectorWidth: CGFloat?
+    /// What a column last showed: its width, and whether the window held it
+    /// below its own width then.
+    private struct Shown {
+        var width: CGFloat?
+        var wasHeld = false
+    }
+    @ObservationIgnored private var shownLibrary = Shown()
+    @ObservationIgnored private var shownInspector = Shown()
 
     private func isDrag(
-        _ measured: CGFloat, last: inout CGFloat?, shown: Bool, range: ClosedRange<CGFloat>,
+        _ measured: CGFloat, last: inout Shown, shown: Bool, range: ClosedRange<CGFloat>,
         ceiling: CGFloat, stored: Double
     ) -> Bool {
         guard shown else { return false }
-        defer { last = measured }
-        guard let last else { return false }
-        return abs(measured - last) >= 0.5 && range.contains(measured)
-            && Double(ceiling) >= stored - 0.5
+        let isHeld = Double(ceiling) < stored - 0.5
+        defer { last = Shown(width: measured, wasHeld: isHeld) }
+        guard let width = last.width, !isHeld, !last.wasHeld else { return false }
+        return abs(measured - width) >= 0.5 && range.contains(measured)
     }
 
     /// The reader's own action on the library, from its button or View > Show

@@ -179,3 +179,22 @@ import Testing
     #expect(!layout.canShowLibrary)
     #expect(layout.libraryWidth == ownWidth)
 }
+
+/// A column the window held narrower goes back, as the hold ends, to the width
+/// it had before the window squeezed it: that is not the reader's drag, and
+/// the library keeps its own width. A drag after it is stored.
+@MainActor
+@Test func theEndOfAHoldStoresNoWidth() {
+    let layout = WindowLayout(defaults: MemoryDefaults())
+    let ownWidth = Double(ContentView.idealLibraryWidth)
+    layout.windowWidth = 735
+    layout.toggleLibrary()
+    // What SwiftUI reports: squeezed at 734, back to 221 at 1000.
+    layout.windowWidth = 734
+    layout.recordLibraryWidth(220)
+    layout.windowWidth = 1000
+    layout.recordLibraryWidth(221)
+    #expect(layout.libraryWidth == ownWidth)
+    layout.recordLibraryWidth(300)
+    #expect(layout.libraryWidth == 300)
+}
