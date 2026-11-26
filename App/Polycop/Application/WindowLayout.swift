@@ -59,14 +59,21 @@ final class WindowLayout {
     /// comes back when it has.
     var windowWidth: Double = .infinity {
         didSet {
-            if fitsBoth || windowWidth < inspectorNeeds {
-                prefersInspectorWhenNarrow = false
+            if let opened = openedNarrow, showsByItself(opened) || !hasRoom(for: opened) {
+                openedNarrow = nil
             }
             fold()
         }
     }
-    /// The reader showed the inspector in a window with room for one sidebar.
-    private var prefersInspectorWhenNarrow = false {
+
+    private enum Sidebar {
+        case library, inspector
+    }
+
+    /// The sidebar the reader opened in a window with no room for it at its
+    /// own width beside what else shows: it shows alone, as wide as the window
+    /// allows, until a resize gives it its own room or leaves it none.
+    private var openedNarrow: Sidebar? {
         didSet { fold() }
     }
 
@@ -77,7 +84,8 @@ final class WindowLayout {
     /// through the same binding as a reader's action, late after a fold.
     private(set) var isLibraryShown = true
     private(set) var isInspectorShown = true
-    /// Whether the window has room for each sidebar beside the page.
+    /// Whether the window has room for each sidebar beside the page, at its
+    /// narrowest: what its button can open.
     private(set) var canShowLibrary = true
     private(set) var canShowInspector = true
 
@@ -90,6 +98,27 @@ final class WindowLayout {
     }
     private var fitsBoth: Bool {
         windowWidth >= libraryNeeds + inspectorWidth
+    }
+
+    /// Whether the window has room for `sidebar` beside the page at its narrowest.
+    private func hasRoom(for sidebar: Sidebar) -> Bool {
+        let page = Double(ContentView.pageMinimumWidth)
+        switch sidebar {
+        case .library:
+            return windowWidth
+                >= Double(ContentView.libraryWidths.lowerBound + ContentView.libraryInset) + page
+        case .inspector:
+            return windowWidth >= Double(EntryView.inspectorWidths.lowerBound) + page
+        }
+    }
+
+    /// Whether the window shows `sidebar` without the reader opening it there:
+    /// at its own width, the inspector beside the library when both are chosen.
+    private func showsByItself(_ sidebar: Sidebar) -> Bool {
+        switch sidebar {
+        case .library: windowWidth >= libraryNeeds
+        case .inspector: showsLibrary ? fitsBoth : windowWidth >= inspectorNeeds
+        }
     }
 
     /// The widest the library may be dragged: up to the room the page and the
@@ -114,13 +143,17 @@ final class WindowLayout {
         return min(widths.upperBound, max(widths.lowerBound, CGFloat(windowWidth) - others))
     }
 
-    /// Stores the library's width as the reader drags its divider. A column
-    /// the window holds below its own width is not a drag, and not stored.
+    /// Stores the library's width as the reader drags its divider: a change of
+    /// the width the column shows while the window does not hold it below its
+    /// own. Nothing else changes such a column: a window too narrow for it
+    /// folds it, and SwiftUI leaves it as it was when the window widens, the
+    /// end of a hold included.
     func recordLibraryWidth(_ measured: CGFloat) {
         guard
             isDrag(
-                measured, shown: isLibraryShown, range: ContentView.libraryWidths,
-                ceiling: maxLibraryColumnWidth, stored: libraryWidth)
+                measured, last: &lastLibraryWidth, shown: isLibraryShown,
+                range: ContentView.libraryWidths, ceiling: maxLibraryColumnWidth,
+                stored: libraryWidth)
         else { return }
         libraryWidth = Double(measured)
     }
@@ -130,54 +163,71 @@ final class WindowLayout {
     func recordInspectorWidth(_ measured: CGFloat) {
         guard
             isDrag(
-                measured, shown: isInspectorShown, range: EntryView.inspectorWidths,
-                ceiling: maxInspectorColumnWidth, stored: inspectorWidth)
+                measured, last: &lastInspectorWidth, shown: isInspectorShown,
+                range: EntryView.inspectorWidths, ceiling: maxInspectorColumnWidth,
+                stored: inspectorWidth)
         else { return }
         inspectorWidth = Double(measured)
     }
 
+    /// The width each column last showed at.
+    @ObservationIgnored private var lastLibraryWidth: CGFloat?
+    @ObservationIgnored private var lastInspectorWidth: CGFloat?
+
     private func isDrag(
-        _ measured: CGFloat, shown: Bool, range: ClosedRange<CGFloat>, ceiling: CGFloat,
-        stored: Double
+        _ measured: CGFloat, last: inout CGFloat?, shown: Bool, range: ClosedRange<CGFloat>,
+        ceiling: CGFloat, stored: Double
     ) -> Bool {
-        shown && range.contains(measured) && Double(ceiling) >= stored - 0.5
-            && abs(Double(measured) - stored) >= 0.5
+        guard shown else { return false }
+        defer { last = measured }
+        guard let last else { return false }
+        return abs(measured - last) >= 0.5 && range.contains(measured)
+            && Double(ceiling) >= stored - 0.5
     }
 
     /// The reader's own action on the library, from its button or View > Show
-    /// Sidebar. A window with room for one sidebar shows it in the inspector's
-    /// place.
+    /// Sidebar. Where the window has no room for it at its own width, it opens
+    /// alone and narrower, down to its narrowest.
     func toggleLibrary() {
         if isLibraryShown {
+            openedNarrow = nil
             showsLibrary = false
         } else if canShowLibrary {
-            prefersInspectorWhenNarrow = false
+            openedNarrow = nil
             showsLibrary = true
+            if !isLibraryShown { openedNarrow = .library }
         }
     }
 
-    /// The reader's own action on the inspector, from its button or View > Show
-    /// Inspector. A window with room for one sidebar shows it in the library's
-    /// place.
+    /// The reader's own action on the inspector, as `toggleLibrary()`: where
+    /// both do not fit, it shows in the library's place.
     func toggleInspector() {
         if isInspectorShown {
-            prefersInspectorWhenNarrow = false
+            openedNarrow = nil
             showsInspector = false
         } else if canShowInspector {
-            prefersInspectorWhenNarrow = !fitsBoth && showsLibrary
+            openedNarrow = nil
             showsInspector = true
+            if !isInspectorShown { openedNarrow = .inspector }
         }
     }
 
     private func fold() {
-        let fitsLibrary = windowWidth >= libraryNeeds
-        let fitsInspector = windowWidth >= inspectorNeeds
-        let library =
-            showsLibrary && fitsLibrary
-            && (fitsBoth || !showsInspector || !prefersInspectorWhenNarrow)
-        let inspector =
-            showsInspector && fitsInspector
-            && (fitsBoth || !showsLibrary || prefersInspectorWhenNarrow)
+        let library: Bool
+        let inspector: Bool
+        if showsLibrary && showsInspector && fitsBoth {
+            (library, inspector) = (true, true)
+        } else if let openedNarrow {
+            library = openedNarrow == .library && showsLibrary && hasRoom(for: .library)
+            inspector = openedNarrow == .inspector && showsInspector && hasRoom(for: .inspector)
+        } else {
+            // The inspector folds first; a library chosen but folded does not
+            // give its room back to it.
+            library = showsLibrary && windowWidth >= libraryNeeds
+            inspector = !showsLibrary && showsInspector && windowWidth >= inspectorNeeds
+        }
+        let roomForLibrary = hasRoom(for: .library)
+        let roomForInspector = hasRoom(for: .inspector)
         // Without the system's sliding, for folds and the reader's presses
         // alike: while the inspector slides, SwiftUI ignores the next change
         // to it, so a second press or a fold in that time left AppKit showing
@@ -188,8 +238,8 @@ final class WindowLayout {
         withTransaction(still) {
             if isLibraryShown != library { isLibraryShown = library }
             if isInspectorShown != inspector { isInspectorShown = inspector }
-            if canShowLibrary != fitsLibrary { canShowLibrary = fitsLibrary }
-            if canShowInspector != fitsInspector { canShowInspector = fitsInspector }
+            if canShowLibrary != roomForLibrary { canShowLibrary = roomForLibrary }
+            if canShowInspector != roomForInspector { canShowInspector = roomForInspector }
         }
     }
 

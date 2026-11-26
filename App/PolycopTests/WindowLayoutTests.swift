@@ -126,6 +126,9 @@ import Testing
     #expect(Double(layout.maxLibraryColumnWidth) == 1300 - page - inset - 360)
     #expect(Double(layout.maxInspectorColumnWidth) == 1300 - page - inset - 352)
 
+    // What SwiftUI reports as the columns first show, then a drag of each.
+    layout.recordLibraryWidth(ContentView.idealLibraryWidth)
+    layout.recordInspectorWidth(EntryView.idealInspectorWidth)
     layout.recordLibraryWidth(400)
     #expect(layout.libraryWidth == 400)
     #expect(layout.inspectorWidth == 360)
@@ -145,4 +148,34 @@ import Testing
     let next = WindowLayout(defaults: defaults)
     #expect(next.libraryWidth == 400)
     #expect(next.inspectorWidth == 380)
+}
+
+/// At half a 1470 point screen the window opens no sidebar by itself, but
+/// the reader can open the library there, narrower; the inspector stays
+/// closed. The width the window holds it to is not the library's own.
+@MainActor
+@Test func theLibraryOpensAtHalfALaptopScreen() {
+    let layout = WindowLayout(defaults: MemoryDefaults())
+    let ownWidth = Double(ContentView.idealLibraryWidth)
+    let others = ContentView.libraryInset + ContentView.pageMinimumWidth
+    layout.windowWidth = 735
+    #expect(!layout.isLibraryShown && !layout.isInspectorShown)
+    #expect(layout.canShowLibrary && !layout.canShowInspector)
+
+    layout.toggleLibrary()
+    #expect(layout.isLibraryShown && !layout.isInspectorShown)
+    #expect(layout.maxLibraryColumnWidth == 735 - others)
+    #expect(layout.maxLibraryColumnWidth >= ContentView.libraryWidths.lowerBound)
+    layout.recordLibraryWidth(layout.maxLibraryColumnWidth)
+    #expect(layout.libraryWidth == ownWidth)
+    layout.toggleInspector()
+    #expect(!layout.isInspectorShown)
+
+    layout.windowWidth = 1440
+    #expect(layout.isLibraryShown && layout.isInspectorShown)
+    layout.windowWidth = 735
+    #expect(!layout.isLibraryShown && !layout.isInspectorShown)
+    layout.windowWidth = 733
+    #expect(!layout.canShowLibrary)
+    #expect(layout.libraryWidth == ownWidth)
 }

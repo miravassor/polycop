@@ -263,6 +263,34 @@ func aSecondPressSoonAfterTheFirstCounts(startsShown: Bool) async {
     await app.close()
 }
 
+/// At half a 1470 point screen the reader opens the library, narrower, beside
+/// the page at its narrowest. A resize while the window holds it narrower
+/// stores nothing, nor does the end of the hold, which SwiftUI leaves the
+/// column narrow after: its own width is the one the next launch opens.
+@MainActor
+@Test func theLibraryOpensAtHalfAScreen() async throws {
+    let app = AppWindow(width: 735)
+    let layout = app.model.layout
+    let ownWidth = Double(ContentView.idealLibraryWidth)
+    await app.waitUntilSettled { app.shows(library: false, inspector: false) }
+    layout.toggleLibrary()
+    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+    #expect(app.shows(library: true, inspector: false))
+    let root = try #require(app.window.contentView)
+    let library = try #require(splitControllers(in: root).sidebar?.splitViewItems.first)
+    let narrow = library.viewController.view.frame.width
+    #expect(narrow >= ContentView.libraryWidths.lowerBound)
+    #expect(narrow + ContentView.libraryInset + ContentView.pageMinimumWidth <= 735)
+
+    app.setWidth(734)
+    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+    app.setWidth(1000)
+    await app.waitUntilSettled { app.shows(library: true, inspector: false) }
+    #expect(library.viewController.view.frame.width < CGFloat(ownWidth))
+    #expect(layout.libraryWidth == ownWidth)
+    await app.close()
+}
+
 /// What does not fit beside the page folds, the inspector first, without
 /// changing the reader's choice.
 @MainActor
