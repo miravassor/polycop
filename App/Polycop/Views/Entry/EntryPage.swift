@@ -145,6 +145,27 @@ private struct EntryText: View {
     let navigation: PageNavigationState
     let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
+    /// Text selected across paragraphs. Here, below the page's structure,
+    /// which uses none of it: one made, moved or ended runs only the views
+    /// that draw it.
+    @State private var selection: PageSelection
+
+    init(
+        model: AppModel, checks: TextChecks.Facts, steps: ParagraphSteps.Facts,
+        segments: PageSegments, pointer: ParagraphPointer, navigation: PageNavigationState,
+        find: TranscriptFind, isSearchFocused: FocusState<Bool>.Binding
+    ) {
+        self.model = model
+        self.checks = checks
+        self.steps = steps
+        self.segments = segments
+        self.pointer = pointer
+        self.navigation = navigation
+        self.find = find
+        self.isSearchFocused = isSearchFocused
+        let id = steps.id
+        _selection = State(initialValue: PageSelection { model.entry(id)?.paragraphs ?? [] })
+    }
 
     private var reading: ReadingSettings { model.reading }
     private var following: Following {
@@ -224,7 +245,8 @@ private struct EntryText: View {
                 // for this record earlier in the same update.
                 words: segments.words,
                 showsUncertainWords: reading.showsUncertainWords,
-                cursorFollows: following == .cursor
+                cursorFollows: following == .cursor,
+                selection: selection
             )
             // As in Music, the player floats at the foot of the text, which
             // scrolls under it; Find stays at the top, away from it.
@@ -277,6 +299,9 @@ private struct EntryText: View {
 
     private func navigateMatch(forward: Bool) {
         guard !find.matches.isEmpty else { return }
+        // A step of Find leaves what was selected for its match, as in an
+        // editor: a selection across paragraphs would be drawn over it.
+        selection.end()
         find.step(forward: forward)
         if let current = find.current { page.show(current.paragraph) }
     }

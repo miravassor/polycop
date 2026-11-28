@@ -3,10 +3,10 @@
 import AppKit
 import SwiftUI
 
-/// Text selected across paragraphs on a transcript's page. The page owns it,
-/// not the text views: a paragraph it covers may have none, scrolled far away,
-/// so each row is given its part to show. Text selected within one paragraph
-/// stays that paragraph's own.
+/// Text selected across paragraphs on a transcript's page. The page's text
+/// (`EntryText`) owns it, not the text views: a paragraph it covers may have
+/// none, scrolled far away, so each row is given its part to show. Text
+/// selected within one paragraph stays that paragraph's own.
 @Observable
 final class PageSelection {
     /// Not observed: it changes at each move of a drag, and each paragraph's
@@ -15,8 +15,9 @@ final class PageSelection {
     /// of SwiftUI.
     @ObservationIgnored private(set) var range: TranscriptSelection?
 
-    /// Whether nothing is selected across paragraphs, which the page reads:
-    /// it changes only as a selection begins or ends.
+    /// Whether nothing is selected across paragraphs, which the list of
+    /// paragraphs reads (`TranscriptView`), and no view of the page's
+    /// structure: it changes only as a selection begins or ends.
     private(set) var isEmpty = true
 
     /// Whether the parts are drawn as in the window with the keyboard's
