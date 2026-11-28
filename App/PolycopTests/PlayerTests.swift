@@ -385,11 +385,11 @@ func onlyAVideoAVFoundationPlaysHasAPicture(name: String, hasPicture: Bool) asyn
     // A selection across paragraphs, which suspends it, does in both modes; a
     // click in the text only when the cursor does not follow playback.
     for following in [Following.page, .cursor] {
-        isSuspended = false
+        state.isFollowSuspended = false
         page(following: following).suspendForEditing()
-        #expect(isSuspended == (following == .page))
-        isSuspended = false
+        #expect(state.isFollowSuspended == (following == .page))
+        state.isFollowSuspended = false
         page(following: following).suspendFollowing()
-        #expect(isSuspended)
+        #expect(state.isFollowSuspended)
     }
 }

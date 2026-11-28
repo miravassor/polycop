@@ -228,9 +228,7 @@ private struct EntryText: View {
                 original: entry.original, isComparing: reading.isComparing,
                 isFollowing: following != .off && !navigation.isFollowSuspended,
                 suspendFollowing: page.suspendFollowing,
-                suspendForEditing: {
-                    if following.stopsWhenEditing { page.suspendFollowing() }
-                },
+                suspendForEditing: page.suspendForEditing,
                 jump: Bindable(navigation).jump, showAtTop: Bindable(navigation).showAtTop,
                 start: entry.readingParagraph,
                 scrolled: { model.readingParagraph = $0 }, pointer: pointer, size: reading.textSize,
