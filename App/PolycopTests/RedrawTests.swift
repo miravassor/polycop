@@ -63,6 +63,17 @@
         case exportGone
         /// After a correction, exported again where the last one was.
         case exportWrittenAgain
+        /// A drag from one paragraph into the one after next, which selects
+        /// text across paragraphs.
+        case dragAcross
+        /// That drag going on into the next paragraph.
+        case dragFurther
+        /// Its release, which gives the page the focus for the selection.
+        case dragEnds
+        /// A Shift-click further down, which extends the selection.
+        case shiftClick
+        /// Escape, which ends it.
+        case selectionEnds
     }
 
     /// What each change redraws of the structure. A change that reaches a piece
@@ -92,6 +103,11 @@
         .exportWritten: [.page, .tools, .inspector],
         .exportGone: [.page, .tools, .inspector],
         .exportWrittenAgain: [.page, .tools, .inspector],
+        .dragAcross: [],
+        .dragFurther: [],
+        .dragEnds: [],
+        .shiftClick: [],
+        .selectionEnds: [],
     ]
 
     /// Each change redraws exactly the pieces listed for it. Before any is
@@ -113,6 +129,7 @@
             redrew.merge(try await exports(on: page, beside: recording)) { $1 }
             redrew.merge(try await editing(on: page)) { $1 }
             redrew.merge(try await listening(on: page)) { $1 }
+            redrew.merge(try await selecting(on: page)) { $1 }
             redrew.merge(try await finding(on: page)) { $1 }
             for change in Change.allCases {
                 #expect(redrew[change] == mayRedraw[change], "\(change)")
@@ -364,6 +381,65 @@
         return redrew
     }
 
+    /// A selection across paragraphs made by a drag, extended by a Shift-click
+    /// and ended by Escape. Each text view draws its own part, and the page's
+    /// responder holds the focus for it. The recording is open and the cursor
+    /// follows it, so that the press leaves following on and the selection
+    /// stops it, which the player shows.
+    @MainActor
+    private func selecting(on page: HostedPage) async throws -> [Change: Set<Redraws.Piece>] {
+        let model = page.model
+        let chosen = model.reading.following
+        model.reading.following = .cursor
+        defer { model.reading.following = chosen }
+        await turns(2)
+        try await settle(page)
+        let views = try (0...4).map { try page.textView(of: $0) }
+        let selection = try #require(views[0].pageSelection)
+        func whole(_ index: Int) -> NSRange {
+            NSRange(location: 0, length: (views[index].string as NSString).length)
+        }
+        func point(in index: Int) -> NSPoint {
+            views[index].convert(NSPoint(x: 20, y: 8), to: nil)
+        }
+        // The press, which gives its paragraph the focus.
+        page.window.makeFirstResponder(views[0])
+        views[0].setSelectedRange(NSRange(location: 5, length: 0))
+        await turns(2)
+        var redrew: [Change: Set<Redraws.Piece>] = [:]
+
+        // As AppKit's tracking of the drag does at each move.
+        let origin = NSRange(location: 5, length: 0)
+        redrew[.dragAcross] = try await redrawn(
+            in: model, drawn: { selectedPart(in: views[1]) == whole(1) }
+        ) {
+            views[0].selectAcross(from: origin, to: point(in: 2))
+        }
+        redrew[.dragFurther] = try await redrawn(
+            in: model, drawn: { selectedPart(in: views[2]) == whole(2) }
+        ) {
+            views[0].selectAcross(from: origin, to: point(in: 3))
+        }
+        redrew[.dragEnds] = try await redrawn(
+            in: model, drawn: { page.window.firstResponder is SelectionResponder }
+        ) {
+            selection.hold()
+        }
+
+        redrew[.shiftClick] = try await redrawn(
+            in: model, drawn: { selectedPart(in: views[3]) == whole(3) }
+        ) {
+            press(at: point(in: 4), modifiers: .shift, in: page.window)
+        }
+
+        redrew[.selectionEnds] = try await redrawn(
+            in: model, drawn: { selection.isEmpty && selectedPart(in: views[1]) == nil }
+        ) {
+            type("\u{1b}", code: 53, in: page.window)
+        }
+        return redrew
+    }
+
     /// Find opened on a word, as its button and its field do, then a key typed in
     /// it, and a correction handed over that moves the results it shows.
     @MainActor
@@ -414,16 +490,34 @@
     /// marks with a background of the layout manager's own.
     @MainActor
     private func heardWord(in view: WordTextView) -> NSRange? {
+        background(in: view) { _ in true }
+    }
+
+    /// The part of a selection across paragraphs that a paragraph's text view
+    /// draws, in either selection colour.
+    @MainActor
+    private func selectedPart(in view: WordTextView) -> NSRange? {
+        let colours = [
+            NSColor.selectedTextBackgroundColor, NSColor.unemphasizedSelectedTextBackgroundColor,
+        ]
+        return background(in: view) { colours.contains($0) }
+    }
+
+    /// The first stretch of a paragraph's text view that the layout manager
+    /// draws with a background `accepts`, whole: the layout manager keeps the
+    /// runs an earlier background left, so an effective range can end inside a
+    /// longer stretch (seen as a selection grows).
+    @MainActor
+    private func background(in view: WordTextView, where accepts: (NSColor) -> Bool) -> NSRange? {
         guard let manager = view.layoutManager else { return nil }
-        let length = (view.string as NSString).length
+        let whole = NSRange(location: 0, length: (view.string as NSString).length)
         var index = 0
-        while index < length {
+        while index < whole.length {
             var stretch = NSRange()
-            if manager.temporaryAttribute(
-                .backgroundColor, atCharacterIndex: index, effectiveRange: &stretch) != nil
-            {
-                return stretch
-            }
+            let value = manager.temporaryAttribute(
+                .backgroundColor, atCharacterIndex: index, longestEffectiveRange: &stretch,
+                in: whole)
+            if let colour = value as? NSColor, accepts(colour) { return stretch }
             index = max(NSMaxRange(stretch), index + 1)
         }
         return nil

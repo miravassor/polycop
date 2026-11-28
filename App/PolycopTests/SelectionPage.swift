@@ -119,28 +119,40 @@ struct SelectionPage {
         if let press = event(.leftMouseDown, at: point) { view.mouseDown(with: press) }
     }
 
-    /// A press as the application sends it, so that its monitors see it
-    /// before the window does. A release waits in the queue, so that a press
-    /// reaching a paragraph ends AppKit's tracking at once; whatever is left
-    /// of it is thrown away.
+    /// A press in this page's window, as the application sends it.
     func press(at point: NSPoint, modifiers: NSEvent.ModifierFlags = []) {
-        func event(_ type: NSEvent.EventType) -> NSEvent? {
-            NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: modifiers, timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: type == .leftMouseDown ? 1 : 0)
-        }
-        if let release = event(.leftMouseUp) { NSApp.postEvent(release, atStart: false) }
-        if let press = event(.leftMouseDown) { NSApp.sendEvent(press) }
-        NSApp.discardEvents(matching: .leftMouseUp, before: nil)
+        PolycopTests.press(at: point, modifiers: modifiers, in: window)
     }
 
-    /// A key as the keyboard sends it to the focus.
+    /// A key as the keyboard sends it to the focus of this page's window.
     func type(_ characters: String, code: UInt16) {
-        let event = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, characters: characters,
-            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
-        if let event { window.firstResponder?.keyDown(with: event) }
+        PolycopTests.type(characters, code: code, in: window)
     }
+}
+
+/// A press in `window` as the application sends it, so that its monitors see
+/// it before the window does. A release waits in the queue, so that a press
+/// reaching a paragraph ends AppKit's tracking at once; whatever is left of it
+/// is thrown away.
+@MainActor
+func press(at point: NSPoint, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) {
+    func event(_ type: NSEvent.EventType) -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: modifiers, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            pressure: type == .leftMouseDown ? 1 : 0)
+    }
+    if let release = event(.leftMouseUp) { NSApp.postEvent(release, atStart: false) }
+    if let press = event(.leftMouseDown) { NSApp.sendEvent(press) }
+    NSApp.discardEvents(matching: .leftMouseUp, before: nil)
+}
+
+/// A key as the keyboard sends it to the focus of `window`.
+@MainActor
+func type(_ characters: String, code: UInt16, in window: NSWindow) {
+    let event = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: characters,
+        charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+    if let event { window.firstResponder?.keyDown(with: event) }
 }
