@@ -128,7 +128,9 @@ one decision it makes for a recording.
   correction leaves equal. `EntryPage` owns the page structure, title, toolbar
   (`EntryTools`), inspector (`EntryInspector`), focused values, dialogs,
   `PageNavigationState` and `TranscriptFind`. `EntryText` below it reads the
-  record again and draws progress, notices, Find, the text and the player.
+  record again and draws progress, notices, Find, the text and the player; it
+  owns the selection across paragraphs (`PageSelection`), which nothing of the
+  structure uses, so that making or ending one does not run `EntryPage`.
   `PageNavigationState`, which the text and the Playback menu read, and
   `TranscriptFind`, which the text and the tools read, are objects of the page
   that `EntryPage` does not read, so moving between paragraphs or searching
