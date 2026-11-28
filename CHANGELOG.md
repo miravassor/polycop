@@ -13,7 +13,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Copy Frame, in the video's menu, copies the picture on screen, to paste a slide into notes.
 * Select text across paragraphs, by dragging from one into the next ones or with a Shift-click, and copy it, with Command-C or the menu of a right-click on it, its paragraphs apart by a blank line. While it is selected, typing changes nothing; a click, an arrow key, Esc or a step of Find ends the selection. Select All (Command-A) selects the paragraph, then the whole transcript.
 * The window opens as you left it: the same transcript, the library and the inspector shown or hidden, and the same folders open.
-* Folders in the sidebar stay sorted by name, and Sort By in the sidebar's shortcut menu orders transcripts across every folder and Unfiled by date added, newest or oldest first, or by name. The sort order stays as you left it.
+* Folders in the sidebar stay sorted by name, nested up to two levels for courses and subfolders, and take Finder colours; closed folders show indicators for the marks and tags inside them. Pinned, Unfiled, Folders and Recently Deleted sections each fold and stay as you left them. Transcripts can be pinned to Pinned while keeping their folder, marked with Done, To Do, Urgent, Exam, colour dots or existing custom tags from the shortcut menu, the selection bar or the File menu (Shift-Command-P, D, T, U, E), with new custom tags created from the shortcut menu or selection bar, and narrowed with the sidebar search field or Filter By in the sidebar's toolbar menu, shortcut menu and the View menu.
+* Sort By in the sidebar's toolbar menu, shortcut menu and the View menu orders transcripts across Pinned, every folder and Unfiled by date added, newest or oldest first, or by name. The sort order stays as you left it.
 * An inspector beside the transcript holds the video, the export settings and the transcription details. Each section folds by its title, and stays as you left it. Control-Command-I shows and hides it, and Control-Command-S the library.
 * A transcript that cannot be opened, because it needs a newer Polycop or its file is damaged, stays in the library with a warning beside its name, and nothing can change it. Its page says what to do. So opening your library with an earlier version no longer risks what a later one stored, from this version on.
 * Pause Transcription and Stop Transcription in the File menu, and Replay Passage and Stop in the Playback menu.
@@ -43,6 +44,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
 * The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches.
 * Renamed: Import Transcript and Audio is now Import Transcript and Recording, Leave out hesitations is now Remove filler words, and "Word following" is now "Word timings".
+* Correcting a long transcript, and clicking from one paragraph to another, are faster.
 
 ### Removed
 
