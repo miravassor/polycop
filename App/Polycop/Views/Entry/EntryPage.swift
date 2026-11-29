@@ -51,6 +51,7 @@ struct EntryPage: View {
         // For RedrawTests, in the test host only, with the pointer they move.
         let _ = Redraws.count(.page, in: model)
         let _ = Redraws.keep(pointer, of: model)
+        let _ = Redraws.keep(navigation, of: model)
         let _ = Redraws.keep(find, of: model)
         EntryText(
             model: model, checks: facts.inspector.checks, steps: facts.steps,

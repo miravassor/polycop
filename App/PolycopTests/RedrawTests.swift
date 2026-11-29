@@ -428,6 +428,7 @@
         try await settle(page)
         let views = try (0...4).map { try page.textView(of: $0) }
         let selection = try #require(views[0].pageSelection)
+        let navigation = try #require(Redraws.navigation(of: model))
         func whole(_ index: Int) -> NSRange {
             NSRange(location: 0, length: (views[index].string as NSString).length)
         }
@@ -438,6 +439,7 @@
         page.window.makeFirstResponder(views[0])
         views[0].setSelectedRange(NSRange(location: 5, length: 0))
         await turns(2)
+        try #require(model.player.isOpen && !navigation.isFollowSuspended)
         var redrew: [Change: Set<Redraws.Piece>] = [:]
 
         // As AppKit's tracking of the drag does at each move.
@@ -447,28 +449,33 @@
         ) {
             views[0].selectAcross(from: origin, to: point(in: 2))
         }
+        #expect(navigation.isFollowSuspended)
         redrew[.dragFurther] = try await redrawn(
             in: model, drawn: { selectedPart(in: views[2]) == whole(2) }
         ) {
             views[0].selectAcross(from: origin, to: point(in: 3))
         }
+        #expect(navigation.isFollowSuspended)
         redrew[.dragEnds] = try await redrawn(
             in: model, drawn: { page.window.firstResponder is SelectionResponder }
         ) {
             selection.hold()
         }
+        #expect(navigation.isFollowSuspended)
 
         redrew[.shiftClick] = try await redrawn(
             in: model, drawn: { selectedPart(in: views[3]) == whole(3) }
         ) {
             press(at: point(in: 4), modifiers: .shift, in: page.window)
         }
+        #expect(navigation.isFollowSuspended)
 
         redrew[.selectionEnds] = try await redrawn(
             in: model, drawn: { selection.isEmpty && selectedPart(in: views[1]) == nil }
         ) {
             type("\u{1b}", code: 53, in: page.window)
         }
+        #expect(navigation.isFollowSuspended)
         return redrew
     }
 

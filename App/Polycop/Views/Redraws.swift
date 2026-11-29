@@ -60,6 +60,7 @@ enum Redraws {
         // model made where one gone was starts from nothing.
         private static let runs = NSMapTable<AppModel, Runs>.weakToStrongObjects()
         private static let pointers = NSMapTable<AppModel, ParagraphPointer>.weakToWeakObjects()
+        private static let navigations = NSMapTable<AppModel, PageNavigationState>.weakToWeakObjects()
         private static let finds = NSMapTable<AppModel, TranscriptFind>.weakToWeakObjects()
         private static let greys = NSMapTable<ParagraphPointer, Greys>.weakToStrongObjects()
 
@@ -90,6 +91,11 @@ enum Redraws {
         /// The pointer of the page the window of `model` shows.
         static func pointer(of model: AppModel) -> ParagraphPointer? {
             pointers.object(forKey: model)
+        }
+
+        /// The navigation state of the page the window of `model` shows.
+        static func navigation(of model: AppModel) -> PageNavigationState? {
+            navigations.object(forKey: model)
         }
 
         /// Find on the page the window of `model` shows.
@@ -142,6 +148,15 @@ enum Redraws {
         #if DEBUG
             guard TestHost.isRunning else { return }
             pointers.setObject(pointer, forKey: model)
+        #endif
+    }
+
+    /// Keeps the navigation state of the page the window of `model` shows, so
+    /// `RedrawTests` checks that selecting across paragraphs stops following.
+    static func keep(_ navigation: PageNavigationState, of model: AppModel) {
+        #if DEBUG
+            guard TestHost.isRunning else { return }
+            navigations.setObject(navigation, forKey: model)
         #endif
     }
 
