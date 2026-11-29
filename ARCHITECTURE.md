@@ -129,8 +129,11 @@ one decision it makes for a recording.
   (`EntryTools`), inspector (`EntryInspector`), focused values, dialogs,
   `PageNavigationState` and `TranscriptFind`. `EntryText` below it reads the
   record again and draws progress, notices, Find, the text and the player; it
-  owns the selection across paragraphs (`PageSelection`), which nothing of the
-  structure uses, so that making or ending one does not run `EntryPage`.
+  owns the selection across paragraphs (`PageSelection`) as default `@State`
+  rather than state built in an initializer each update runs, and no view of the
+  structure reads its `isEmpty`, so making or ending one does not run
+  `EntryPage`. When the page was following playback, stopping following also runs
+  `EntryText`, the player bar and the Playback menu so Return to Playback lights.
   `PageNavigationState`, which the text and the Playback menu read, and
   `TranscriptFind`, which the text and the tools read, are objects of the page
   that `EntryPage` does not read, so moving between paragraphs or searching

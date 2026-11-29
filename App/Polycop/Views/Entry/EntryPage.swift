@@ -145,10 +145,12 @@ private struct EntryText: View {
     let navigation: PageNavigationState
     let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
-    /// Text selected across paragraphs. Default-valued `@State` rather than
-    /// `State(initialValue:)` in a hand-written `init` (SwiftUI `State` warns
-    /// against allocating on each view instantiation; probes show it makes
-    /// every `EntryPage` update run `EntryText` as well).
+    /// Text selected across paragraphs. No view of the page's structure reads
+    /// its `isEmpty`, and it is kept as default `@State` rather than built in
+    /// `init` (`https://developer.apple.com/documentation/swiftui/state`) so each
+    /// run of `EntryPage` skips `EntryText`: making, moving or ending one runs
+    /// only the views that draw it, plus `EntryText`, the player bar and the
+    /// Playback menu when stopping following lights Return to Playback.
     @State private var selection = PageSelection()
 
     private var reading: ReadingSettings { model.reading }
