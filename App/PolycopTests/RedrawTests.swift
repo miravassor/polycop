@@ -74,6 +74,10 @@
         case shiftClick
         /// Escape, which ends it.
         case selectionEnds
+        /// The page no longer following playback, as after a manual scroll.
+        case followingStops
+        /// Return to Playback, which follows it again.
+        case returnToPlayback
     }
 
     /// What each change redraws of the structure. A change that reaches a piece
@@ -108,6 +112,8 @@
         .dragEnds: [],
         .shiftClick: [],
         .selectionEnds: [],
+        .followingStops: [],
+        .returnToPlayback: [],
     ]
 
     /// Each change redraws exactly the pieces listed for it. Before any is
@@ -130,6 +136,7 @@
             redrew.merge(try await editing(on: page)) { $1 }
             redrew.merge(try await listening(on: page)) { $1 }
             redrew.merge(try await selecting(on: page)) { $1 }
+            redrew.merge(try await returning(on: page)) { $1 }
             redrew.merge(try await finding(on: page)) { $1 }
             for change in Change.allCases {
                 #expect(redrew[change] == mayRedraw[change], "\(change)")
@@ -418,6 +425,34 @@
         ) {
             pointer.point(at: 3)
         }
+        return redrew
+    }
+
+    /// Following stopped, as a manual scroll stops it, then Return to Playback,
+    /// the recording open: the player bar and the Playback menu show it, no
+    /// view of the window's structure.
+    @MainActor
+    private func returning(on page: HostedPage) async throws -> [Change: Set<Redraws.Piece>] {
+        let model = page.model
+        // The choice the selection put back follows again once the page has drawn it.
+        await turns(2)
+        let navigation = try #require(Redraws.navigation(of: model))
+        let cursor = try #require(Redraws.cursor(of: model))
+        let entry = try #require(model.entry(page.id))
+        let scroll = PageNavigation(
+            state: navigation, cursor: cursor,
+            following: model.reading.following.effective(hasTimedWords: true),
+            player: model.player)
+        let steps = ParagraphSteps(
+            model: model,
+            facts: ParagraphSteps.Facts(entry: entry, hasRecording: true, hasTimedWords: true),
+            state: navigation, cursor: cursor)
+        try #require(model.player.isOpen && !navigation.isFollowSuspended)
+        var redrew: [Change: Set<Redraws.Piece>] = [:]
+        redrew[.followingStops] = try await redrawn(in: model) { scroll.suspendFollowing() }
+        #expect(navigation.isFollowSuspended)
+        redrew[.returnToPlayback] = try await redrawn(in: model) { steps.returnToPlayback() }
+        #expect(!navigation.isFollowSuspended)
         return redrew
     }
 
