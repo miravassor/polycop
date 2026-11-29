@@ -43,7 +43,9 @@ struct ParagraphSteps {
     }
 
     /// Replays the paragraph being heard, or with the recording paused or
-    /// closed the active one, with two seconds of context.
+    /// closed the active one, from where its time plays it: a lead-in reaching
+    /// into the paragraph before would be heard, and shown playing, as that
+    /// one, and a second press would replay it.
     func replay() {
         guard let entry = model.entry(facts.id) else { return }
         let starts = entry.paragraphs.map(\.seconds)
@@ -54,7 +56,7 @@ struct ParagraphSteps {
                 starts: starts),
             starts.indices.contains(paragraph)
         else { return }
-        model.replay(entry.id, from: max(0, starts[paragraph] - 2), leadIn: 0)
+        model.replay(entry.id, from: starts[paragraph])
     }
 
     /// Plays the next or previous paragraph, counted from the one playing. A

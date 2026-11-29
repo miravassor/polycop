@@ -27,6 +27,10 @@ import Testing
         #expect(TranscriptNavigation.paragraph(replayingAt: nil, active: 0, starts: starts) == 0)
         #expect(
             TranscriptNavigation.paragraph(replayingAt: nil, active: nil, starts: starts) == nil)
+        // Replayed from half a second before it, as its time plays it, it is
+        // still the one heard: a second press replays it again.
+        #expect(
+            TranscriptNavigation.paragraph(replayingAt: 10 - 0.5, active: 0, starts: starts) == 1)
         // Before the first paragraph opens, as a late start can leave it.
         #expect(
             TranscriptNavigation.paragraph(replayingAt: 2, active: 2, starts: [5, 10]) == 2)
