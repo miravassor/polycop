@@ -28,6 +28,8 @@ struct TranscriptRow: View, Equatable {
     /// Whether the text cursor goes along with the word heard.
     let cursorFollows: Bool
     let timeColumnWidth: CGFloat
+    /// Text selected across paragraphs, whose part here the text draws.
+    let pageSelection: PageSelection
     let play: (TimeInterval) -> Void
     let edit: (Int, String) -> Void
     let typing: () -> Void
@@ -47,6 +49,7 @@ struct TranscriptRow: View, Equatable {
             && lhs.showsUncertainWords == rhs.showsUncertainWords
             && lhs.cursorFollows == rhs.cursorFollows
             && lhs.timeColumnWidth == rhs.timeColumnWidth
+            && lhs.pageSelection === rhs.pageSelection
     }
 
     /// The flag and any other mark of a paragraph, under the digits of its
@@ -77,6 +80,43 @@ struct TranscriptRow: View, Equatable {
         .padding(.leading, ParagraphTime.digitsStart)
     }
 
+    /// The paragraph's text, editable in place, apart from the body so that it stays short.
+    private var text: some View {
+        ParagraphText(
+            player: player, isCurrent: isPlaying,
+            words: WordLayout.place(words, in: paragraph.text),
+            cursorFollows: cursorFollows,
+            editor: ParagraphEditor(
+                text: paragraph.text,
+                original: written,
+                size: size,
+                isEditable: isEditable,
+                edit: { edit(index, $0) },
+                showsChanges: isComparing,
+                matches: matches,
+                currentMatch: currentMatch,
+                activate: {
+                    suspendForEditing()
+                    activate(index)
+                },
+                timedStart: words.isEmpty ? nil : paragraph.seconds,
+                showsUncertainWords: showsUncertainWords,
+                playFrom: { time in
+                    activate(index)
+                    play(time)
+                },
+                typing: typing,
+                paragraph: index,
+                pageSelection: pageSelection
+            )
+        )
+        .padding(.horizontal, isComparing ? 8 : 0)
+        .padding(.vertical, isComparing ? 4 : 0)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .accessibilityLabel("Paragraph \(index + 1)")
+        .accessibilityHint("Corrections are stored automatically.")
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
@@ -103,37 +143,7 @@ struct TranscriptRow: View, Equatable {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel("Original paragraph \(index + 1)")
             }
-            ParagraphText(
-                player: player, isCurrent: isPlaying,
-                words: WordLayout.place(words, in: paragraph.text),
-                cursorFollows: cursorFollows,
-                editor: ParagraphEditor(
-                    text: paragraph.text,
-                    original: written,
-                    size: size,
-                    isEditable: isEditable,
-                    edit: { edit(index, $0) },
-                    showsChanges: isComparing,
-                    matches: matches,
-                    currentMatch: currentMatch,
-                    activate: {
-                        suspendForEditing()
-                        activate(index)
-                    },
-                    timedStart: words.isEmpty ? nil : paragraph.seconds,
-                    showsUncertainWords: showsUncertainWords,
-                    playFrom: { time in
-                        activate(index)
-                        play(time)
-                    },
-                    typing: typing
-                )
-            )
-            .padding(.horizontal, isComparing ? 8 : 0)
-            .padding(.vertical, isComparing ? 4 : 0)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityLabel("Paragraph \(index + 1)")
-            .accessibilityHint("Corrections are stored automatically.")
+            text
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 2)

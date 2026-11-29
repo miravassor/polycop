@@ -102,6 +102,27 @@ extension AppScene {
                 window.makeFirstResponder(paragraph)
                 paragraph.setSelectedRange(NSRange(8..<30))
             }),
+        AppScene(
+            name: "selection-across-paragraphs",
+            arrange: { stage in
+                stage.finish(stage.first)
+                stage.model.pane = .entry(stage.first)
+            },
+            act: { window in
+                guard let page = window.contentView else { return }
+                let shown = paragraphs(in: page)
+                guard shown.count > 3 else { return }
+                window.makeFirstResponder(shown[1])
+                shown[1].setSelectedRange(NSRange(location: 20, length: 0))
+                // A Shift-click in the fourth paragraph, as the reader makes one.
+                let point = shown[3].convert(NSPoint(x: shown[3].bounds.midX, y: 6), to: nil)
+                let click = NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: point, modifierFlags: .shift, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: 1, pressure: 1)
+                // Through the application, whose monitors see it first, as the page's does.
+                if let click { NSApp.sendEvent(click) }
+            }),
         AppScene(name: "library") { stage in
             arrangeLibrary(stage)
         },

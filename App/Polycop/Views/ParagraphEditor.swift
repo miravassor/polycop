@@ -30,6 +30,11 @@ struct ParagraphEditor: NSViewRepresentable {
     var playFrom: (TimeInterval) -> Void = { _ in }
     /// Called at each key, before the model has the text.
     var typing: () -> Void = {}
+    /// The paragraph's place in the transcript, for a selection that runs
+    /// into it; nil for the original text, which none reaches.
+    var paragraph: Int?
+    /// Text selected across paragraphs, whose part here the text view draws.
+    var pageSelection: PageSelection?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -70,6 +75,7 @@ struct ParagraphEditor: NSViewRepresentable {
         defer { context.coordinator.updating = false }
         view.isEditable = isEditable
         view.isSelectable = true
+        if let paragraph, let pageSelection { pageSelection.register(view, as: paragraph) }
         let words = words
         let timedStart = timedStart
         let playFrom = playFrom
@@ -95,11 +101,7 @@ struct ParagraphEditor: NSViewRepresentable {
             let end = (text as NSString).length
             view.setSelectedRange(NSRange(location: min(selected.location, end), length: 0))
         }
-        if replacesText || context.coordinator.shownWord != playingWord {
-            show(playingWord, in: view)
-            context.coordinator.shownWord = playingWord
-            if movesCursor, let playingWord { view.follow(playingWord) }
-        }
+        highlight(view, replacesText: replacesText)
         guard !view.hasMarkedText() else { return }
         if context.coordinator.revealed != currentMatch {
             context.coordinator.revealed = currentMatch
@@ -138,6 +140,7 @@ struct ParagraphEditor: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: WordTextView, coordinator: Coordinator) {
+        view.pageSelection?.unregister(view)
         coordinator.commit()
     }
 
@@ -147,17 +150,15 @@ struct ParagraphEditor: NSViewRepresentable {
         max(manager.usedRect(for: container).maxY, manager.extraLineFragmentRect.maxY)
     }
 
-    /// The word being played, as a temporary attribute of the layout: it moves
-    /// several times a second, and restyling the text each time would compare
-    /// it with the original again.
-    private func show(_ word: NSRange?, in view: NSTextView) {
-        guard let manager = view.layoutManager else { return }
-        let whole = NSRange(location: 0, length: (view.string as NSString).length)
-        manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: whole)
-        guard let word, NSMaxRange(word) <= whole.length else { return }
-        manager.addTemporaryAttribute(
-            .backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.18),
-            forCharacterRange: word)
+    /// Shows the word heard, with the selected part, and takes the cursor
+    /// along with a new word.
+    private func highlight(_ view: WordTextView, replacesText: Bool) {
+        let heard = view.heardWord
+        view.heardWord = playingWord
+        view.showHighlights(redrawing: replacesText)
+        if movesCursor, let playingWord, replacesText || heard != playingWord {
+            view.follow(playingWord)
+        }
     }
 
     /// Corrections in their own colour, the rest as written.
@@ -228,7 +229,6 @@ struct ParagraphEditor: NSViewRepresentable {
         var parent: ParagraphEditor
         var styled: Style?
         var revealed: NSRange?
-        var shownWord: NSRange?
         var updating = false
         let undo = UndoManager()
         /// Typed text the model has not received yet. A key then redraws this

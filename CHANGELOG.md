@@ -11,6 +11,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Play or pause and 5 seconds back or on, in the middle of the picture while the pointer is over it, sized with the picture. They leave a playing video when the pointer rests, with the buttons on its corner.
 * Picture in Picture and full screen, from the buttons on the picture's corner or its menu. A double click fills the screen, and Esc leaves it.
 * Copy Frame, in the video's menu, copies the picture on screen, to paste a slide into notes.
+* Select text across paragraphs, by dragging from one into the next ones or with a Shift-click, and copy it, with Command-C or the menu of a right-click on it, its paragraphs apart by a blank line. While it is selected, typing changes nothing; a click, an arrow key, Esc or a step of Find ends the selection. Select All (Command-A) selects the paragraph, then the whole transcript.
 * The window opens as you left it: the same transcript, the library and the inspector shown or hidden, and the same folders open.
 * Folders in the sidebar stay sorted by name, nested up to two levels for courses and subfolders, and take Finder colours; closed folders show indicators for the marks and tags inside them. Pinned, Unfiled, Folders and Recently Deleted sections each fold and stay as you left them. Transcripts can be pinned to Pinned while keeping their folder, marked with Done, To Do, Urgent, Exam, colour dots or existing custom tags from the shortcut menu, the selection bar or the File menu (Shift-Command-P, D, T, U, E), with new custom tags created from the shortcut menu or selection bar, and narrowed with the sidebar search field or Filter By in the sidebar's toolbar menu, shortcut menu and the View menu.
 * Sort By in the sidebar's toolbar menu, shortcut menu and the View menu orders transcripts across Pinned, every folder and Unfiled by date added, newest or oldest first, or by name. The sort order stays as you left it.
@@ -56,6 +57,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.
 * Selecting text by dragging until the page scrolls its paragraph far out of sight no longer leaves a grey selection there, nor loses the selection and the cursor when you drag back to it.
+* Dragging to select text above the top of the text or onto the player now scrolls the page for as long as you hold, where it stopped after about a screen.
 * Hiding the library no longer puts the cursor in the text, where the next Space typed instead of playing.
 * A transcript's text no longer opens or shifts a little too high, with the first time out of view, when the window or the scroll bar changes its width, unless the cursor is in a paragraph that has to stay in view.
 * Pasting too much text into Find Terms no longer freezes the window: the text is refused as it arrives, and Find Terms says why.

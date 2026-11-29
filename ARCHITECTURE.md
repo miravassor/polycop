@@ -128,16 +128,44 @@ one decision it makes for a recording.
   correction leaves equal. `EntryPage` owns the page structure, title, toolbar
   (`EntryTools`), inspector (`EntryInspector`), focused values, dialogs,
   `PageNavigationState` and `TranscriptFind`. `EntryText` below it reads the
-  record again and draws progress, notices, Find, the text and the player.
+  record again and draws progress, notices, Find, the text and the player; it
+  owns the selection across paragraphs (`PageSelection`) as default `@State`
+  rather than state built in an initializer each update runs, and no view of the
+  structure reads its `isEmpty`, so making or ending one does not run
+  `EntryPage`. When the page was following playback, stopping following also runs
+  `EntryText`, the player bar and the Playback menu so Return to Playback lights.
   `PageNavigationState`, which the text and the Playback menu read, and
   `TranscriptFind`, which the text and the tools read, are objects of the page
   that `EntryPage` does not read, so moving between paragraphs or searching
   does not run it.
 * A paragraph is an `NSTextView` (`ParagraphEditor`) inside a lazy list
   (`TranscriptView`). Word times come from `WordLayout`, which places the
-  engine's timed words on the corrected text with a word diff (`Edits`). The
+  engine's timed words on the corrected text with a word diff (`Edits`). A
+  drag past the text in sight scrolls the page by AppKit's autoscroll, which
+  takes the player's height, a content inset SwiftUI gives the scroll view, as
+  the foot of the text (tried on macOS 26, not on 14 and 15). The lazy list
+  hides a row scrolled out of sight and takes it out of the window about a
+  screen further, while AppKit goes on tracking a drag in it, so
+  `WordTextView` asks the scroll view it was in at the press rather than its
+  own ancestors. The
   page has one selection, in the paragraph with the focus: a paragraph the
-  reader leaves drops its own (`WordTextView`).
+  reader leaves drops its own (`WordTextView`). A selection across paragraphs
+  is the page's (`PageSelection`), by place in the transcript, since rows
+  scrolled far away have no text view. It reads the paragraphs from the model,
+  once typing is handed over, and keeps those it was made on to tell, when
+  they change, whether it still stands. A drag is followed in `WordTextView`'s
+  `setSelectedRanges`, which AppKit documents as called in response to user
+  action and which, tried on macOS 26 alone, its tracking calls at each move
+  even outside the view; the paragraph under the pointer is found among the
+  text views the editors register with the page. Each of those text views
+  draws its part as a temporary attribute, told by the selection as it moves,
+  so a drag redraws no view of SwiftUI. A responder of the page
+  (`SelectionResponder`) holds the focus for the selection: Copy, Select All,
+  Escape and the arrows, and a local monitor that sees a press before the window
+  moves the focus, for Shift-click and the menu of a secondary click on the
+  selection. Select All selects the paragraph, then the whole transcript: in a
+  paragraph whose text is all selected, or while text is selected across
+  paragraphs, it selects the whole transcript through the page's selection.
 * Undo has two histories. Each paragraph's text view keeps its own
   `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
   model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo

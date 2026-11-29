@@ -51,6 +51,7 @@ struct EntryPage: View {
         // For RedrawTests, in the test host only, with the pointer they move.
         let _ = Redraws.count(.page, in: model)
         let _ = Redraws.keep(pointer, of: model)
+        let _ = Redraws.keep(navigation, of: model)
         let _ = Redraws.keep(find, of: model)
         EntryText(
             model: model, checks: facts.inspector.checks, steps: facts.steps,
@@ -145,6 +146,13 @@ private struct EntryText: View {
     let navigation: PageNavigationState
     let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
+    /// Text selected across paragraphs. No view of the page's structure reads
+    /// its `isEmpty`, and it is kept as default `@State` rather than built in
+    /// `init` (`https://developer.apple.com/documentation/swiftui/state`) so each
+    /// run of `EntryPage` skips `EntryText`: making, moving or ending one runs
+    /// only the views that draw it, plus `EntryText`, the player bar and the
+    /// Playback menu when stopping following lights Return to Playback.
+    @State private var selection = PageSelection()
 
     private var reading: ReadingSettings { model.reading }
     private var following: Following {
@@ -160,6 +168,8 @@ private struct EntryText: View {
     }
 
     var body: some View {
+        // For RedrawTests, in the test host only.
+        let _ = Redraws.countText(in: model)
         if let entry = model.entry(steps.id) {
             let isRunning = model.busyEntry == entry.id
             VStack(alignment: .leading, spacing: Spacing.block) {
@@ -171,6 +181,10 @@ private struct EntryText: View {
                 .frame(maxWidth: .infinity)
                 if !entry.paragraphs.isEmpty { findBar(for: entry, isRunning: isRunning) }
                 transcript(for: entry, isRunning: isRunning)
+            }
+            .onAppear {
+                let (model, id) = (model, steps.id)
+                selection.transcript = { model.entry(id)?.paragraphs ?? [] }
             }
             .onChange(of: entry.paragraphs) {
                 // Nothing to find: no search to run again at each edit.
@@ -207,9 +221,7 @@ private struct EntryText: View {
                 original: entry.original, isComparing: reading.isComparing,
                 isFollowing: following != .off && !navigation.isFollowSuspended,
                 suspendFollowing: page.suspendFollowing,
-                suspendForEditing: {
-                    if following.stopsWhenEditing { page.suspendFollowing() }
-                },
+                suspendForEditing: page.suspendForEditing,
                 jump: Bindable(navigation).jump, showAtTop: Bindable(navigation).showAtTop,
                 start: entry.readingParagraph,
                 scrolled: { model.readingParagraph = $0 }, pointer: pointer, size: reading.textSize,
@@ -224,7 +236,8 @@ private struct EntryText: View {
                 // for this record earlier in the same update.
                 words: segments.words,
                 showsUncertainWords: reading.showsUncertainWords,
-                cursorFollows: following == .cursor
+                cursorFollows: following == .cursor,
+                selection: selection
             )
             // As in Music, the player floats at the foot of the text, which
             // scrolls under it; Find stays at the top, away from it.
@@ -277,6 +290,9 @@ private struct EntryText: View {
 
     private func navigateMatch(forward: Bool) {
         guard !find.matches.isEmpty else { return }
+        // A step of Find leaves what was selected for its match, as in an
+        // editor: a selection across paragraphs would be drawn over it.
+        selection.end()
         find.step(forward: forward)
         if let current = find.current { page.show(current.paragraph) }
     }

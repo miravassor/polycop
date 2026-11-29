@@ -32,6 +32,7 @@ enum Redraws {
         /// runs each of its pieces again.
         private final class Runs {
             var counts: [Piece: Int] = [:]
+            var text = 0
             private var requests: [Piece: Requests] = [:]
 
             func requests(of piece: Piece) -> Requests {
@@ -59,12 +60,19 @@ enum Redraws {
         // model made where one gone was starts from nothing.
         private static let runs = NSMapTable<AppModel, Runs>.weakToStrongObjects()
         private static let pointers = NSMapTable<AppModel, ParagraphPointer>.weakToWeakObjects()
+        private static let navigations = NSMapTable<AppModel, PageNavigationState>
+            .weakToWeakObjects()
         private static let finds = NSMapTable<AppModel, TranscriptFind>.weakToWeakObjects()
         private static let greys = NSMapTable<ParagraphPointer, Greys>.weakToStrongObjects()
 
         /// The runs of each piece of the window of `model` so far.
         static func counts(in model: AppModel) -> [Piece: Int] {
             runs.object(forKey: model)?.counts ?? [:]
+        }
+
+        /// How many times `EntryText.body` ran in the window of `model` so far.
+        static func textCount(in model: AppModel) -> Int {
+            runs.object(forKey: model)?.text ?? 0
         }
 
         /// Runs the body of `piece` in the window of `model` again, as a change
@@ -84,6 +92,11 @@ enum Redraws {
         /// The pointer of the page the window of `model` shows.
         static func pointer(of model: AppModel) -> ParagraphPointer? {
             pointers.object(forKey: model)
+        }
+
+        /// The navigation state of the page the window of `model` shows.
+        static func navigation(of model: AppModel) -> PageNavigationState? {
+            navigations.object(forKey: model)
         }
 
         /// Find on the page the window of `model` shows.
@@ -110,6 +123,15 @@ enum Redraws {
         #endif
     }
 
+    /// Counts a run of `EntryText.body` in the window of `model` so
+    /// `RedrawTests` can verify an `EntryPage` update does not rerun its text.
+    static func countText(in model: AppModel) {
+        #if DEBUG
+            guard TestHost.isRunning else { return }
+            runs(in: model).text += 1
+        #endif
+    }
+
     /// Counts a row drawing the grey of `pointer`, or its absence: the grey is
     /// drawn by SwiftUI alone, which a test cannot read from the window.
     static func countGrey(of pointer: ParagraphPointer) {
@@ -127,6 +149,15 @@ enum Redraws {
         #if DEBUG
             guard TestHost.isRunning else { return }
             pointers.setObject(pointer, forKey: model)
+        #endif
+    }
+
+    /// Keeps the navigation state of the page the window of `model` shows, so
+    /// `RedrawTests` checks that selecting across paragraphs stops following.
+    static func keep(_ navigation: PageNavigationState, of model: AppModel) {
+        #if DEBUG
+            guard TestHost.isRunning else { return }
+            navigations.setObject(navigation, forKey: model)
         #endif
     }
 
