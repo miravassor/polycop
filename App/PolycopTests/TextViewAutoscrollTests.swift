@@ -13,7 +13,9 @@ private final class FlippedView: NSView {
 /// content inset of its scroll view, goes on scrolling the page once the lazy
 /// list takes the row the drag began in out of the window, as it does far out
 /// of sight. The press goes through AppKit's own tracking, which scrolls at
-/// its periodic events; the release comes a second later.
+/// its periodic events; the release comes once the page has scrolled two
+/// screens, or after ten seconds: other tests share the main actor and space
+/// those events out, so a fixed time would test the load.
 @MainActor
 @Test func aDragGoesOnScrollingOnceItsRowLeavesTheWindow() throws {
     // Away from the screen's edges: AppKit's autoscroll reads the screen's
@@ -45,9 +47,14 @@ private final class FlippedView: NSView {
     let overPlayer = NSPoint(x: press.x, y: 10)
     if let move = event(.leftMouseDragged, at: overPlayer) { NSApp.postEvent(move, atStart: false) }
     TrackingTimer.run(after: 0.2) { paragraph.removeFromSuperview() }
-    TrackingTimer.run(after: 1.2) {
+    let deadline = Date.now.addingTimeInterval(10)
+    func releaseOnceScrolled() {
+        guard scroll.contentView.bounds.minY > 600 || Date.now > deadline else {
+            return TrackingTimer.run(after: 0.05, releaseOnceScrolled)
+        }
         if let up = event(.leftMouseUp, at: overPlayer) { NSApp.postEvent(up, atStart: false) }
     }
+    TrackingTimer.run(after: 0.3, releaseOnceScrolled)
     paragraph.mouseDown(with: try #require(event(.leftMouseDown, at: press)))
 
     #expect(paragraph.window == nil)
