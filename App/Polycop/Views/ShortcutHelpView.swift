@@ -14,7 +14,7 @@ struct ShortcutHelpView: View {
                 shortcut("Show or hide the inspector", "⌃⌘I")
                 shortcut("Leave the text", "Esc")
                 shortcut("Select text across paragraphs", "⇧ Click")
-                shortcut("Select All: the paragraph, then the whole transcript", "⌘A")
+                shortcut("Select the paragraph, then the whole transcript", "⌘A")
                 shortcut("Replay active paragraph", "⌥⌘R")
                 shortcut("Play next paragraph", "⌥⌘↓")
                 shortcut("Play previous paragraph", "⌥⌘↑")
