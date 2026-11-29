@@ -18,7 +18,8 @@ struct TranscriptRow: View, Equatable {
     let isPlaying: Bool
     /// The paragraph under the pointer, on this page.
     let pointer: ParagraphPointer
-    let isActive: Bool
+    /// The paragraph the reader works in, on this page.
+    let cursor: ParagraphCursor
     let isFlagged: Bool
     let isResumed: Bool
     let matches: [NSRange]
@@ -33,7 +34,6 @@ struct TranscriptRow: View, Equatable {
     let play: (TimeInterval) -> Void
     let edit: (Int, String) -> Void
     let typing: () -> Void
-    let activate: (Int) -> Void
     /// Called when the reader clicks or types in the text.
     let suspendForEditing: () -> Void
     let toggleReview: (Int) -> Void
@@ -43,7 +43,7 @@ struct TranscriptRow: View, Equatable {
             && lhs.player === rhs.player && lhs.isEditable == rhs.isEditable
             && lhs.isComparing == rhs.isComparing && lhs.size == rhs.size
             && lhs.isPlaying == rhs.isPlaying && lhs.pointer === rhs.pointer
-            && lhs.isActive == rhs.isActive && lhs.isFlagged == rhs.isFlagged
+            && lhs.cursor === rhs.cursor && lhs.isFlagged == rhs.isFlagged
             && lhs.isResumed == rhs.isResumed && lhs.matches == rhs.matches
             && lhs.currentMatch == rhs.currentMatch && lhs.words == rhs.words
             && lhs.showsUncertainWords == rhs.showsUncertainWords
@@ -57,7 +57,7 @@ struct TranscriptRow: View, Equatable {
     private var marks: some View {
         HStack(spacing: 0) {
             Button {
-                activate(index)
+                cursor.activate(index)
                 toggleReview(index)
             } label: {
                 Image(systemName: isFlagged ? "flag.fill" : "flag")
@@ -97,17 +97,18 @@ struct TranscriptRow: View, Equatable {
                 currentMatch: currentMatch,
                 activate: {
                     suspendForEditing()
-                    activate(index)
+                    cursor.activate(index)
                 },
                 timedStart: words.isEmpty ? nil : paragraph.seconds,
                 showsUncertainWords: showsUncertainWords,
                 playFrom: { time in
-                    activate(index)
+                    cursor.activate(index)
                     play(time)
                 },
                 typing: typing,
                 paragraph: index,
-                pageSelection: pageSelection
+                pageSelection: pageSelection,
+                cursor: cursor
             )
         )
         .padding(.horizontal, isComparing ? 8 : 0)
@@ -123,7 +124,7 @@ struct TranscriptRow: View, Equatable {
                 ParagraphTime(
                     player: player, paragraph: paragraph, isCurrent: isPlaying,
                     play: {
-                        activate(index)
+                        cursor.activate(index)
                         play(paragraph.seconds)
                     },
                     hover: { pointer.point(at: $0 ? index : nil) }
@@ -135,7 +136,8 @@ struct TranscriptRow: View, Equatable {
             if isComparing {
                 ParagraphEditor(
                     text: written, original: paragraph.text,
-                    size: size, isEditable: false, isRemoved: true, edit: { _ in }
+                    size: size, isEditable: false, isRemoved: true, edit: { _ in },
+                    cursor: cursor
                 )
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -158,11 +160,25 @@ struct TranscriptRow: View, Equatable {
             isPlaying ? Color.accentColor.opacity(0.08) : .clear,
             in: RoundedRectangle(cornerRadius: 6)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(isActive ? Color.primary.opacity(0.12) : .clear)
-                .allowsHitTesting(false)
-        }
+        .overlay { CursorEdge(cursor: cursor, selection: pageSelection, index: index) }
+    }
+}
+
+/// The edge of the paragraph the reader works in, on no row while text is
+/// selected across paragraphs. It reads the cursor itself, so a click into
+/// another paragraph redraws this and not the row.
+private struct CursorEdge: View {
+    let cursor: ParagraphCursor
+    let selection: PageSelection
+    let index: Int
+
+    var body: some View {
+        // For RedrawTests, in the test host only, which wait on it.
+        let _ = Redraws.countDraw(of: cursor)
+        let isActive = cursor.paragraph == index && selection.isEmpty
+        RoundedRectangle(cornerRadius: 6)
+            .strokeBorder(isActive ? Color.primary.opacity(0.12) : .clear)
+            .allowsHitTesting(false)
     }
 }
 
@@ -231,7 +247,7 @@ private struct PointedBackground: View {
 
     var body: some View {
         // For RedrawTests, in the test host only, which wait on it.
-        let _ = Redraws.countGrey(of: pointer)
+        let _ = Redraws.countDraw(of: pointer)
         RoundedRectangle(cornerRadius: 6)
             .fill(pointer.paragraph == index ? Color.primary.opacity(0.06) : .clear)
     }

@@ -358,11 +358,19 @@
         await turns(2)
         var redrew: [Change: Set<Redraws.Piece>] = [:]
 
+        // Only the edge of each row reads which paragraph the reader works in:
+        // the page's text and its list stay as they are.
         let clicked = try page.textView(of: 4)
-        redrew[.click] = try await redrawn(in: model) {
+        let cursor = try #require(Redraws.cursor(of: model))
+        let (edges, texts) = (Redraws.draws(of: cursor), Redraws.textCount(in: model))
+        redrew[.click] = try await redrawn(
+            in: model, drawn: { Redraws.draws(of: cursor) > edges }
+        ) {
             page.window.makeFirstResponder(clicked)
             clicked.setSelectedRange(NSRange(location: 5, length: 0))
         }
+        #expect(cursor.paragraph == 4)
+        #expect(Redraws.textCount(in: model) == texts)
 
         let editor = try #require(clicked.delegate as? ParagraphEditor.Coordinator)
         let untyped = clicked.string
@@ -404,9 +412,9 @@
         let pointer = try #require(Redraws.pointer(of: model))
         pointer.point(at: 2)
         await turns(2)
-        let greys = Redraws.greys(of: pointer)
+        let greys = Redraws.draws(of: pointer)
         redrew[.pointer] = try await redrawn(
-            in: model, drawn: { Redraws.greys(of: pointer) > greys }
+            in: model, drawn: { Redraws.draws(of: pointer) > greys }
         ) {
             pointer.point(at: 3)
         }

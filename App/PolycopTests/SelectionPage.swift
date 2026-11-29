@@ -15,8 +15,8 @@ final class SelectionModel {
 }
 
 /// Three paragraphs of a page, top down, in a scroll view as the list has
-/// them, with the page's selection and the responder that holds the focus
-/// for it.
+/// them, with the page's selection, its cursor and the responder that holds
+/// the focus for the selection.
 @MainActor
 struct SelectionPage {
     nonisolated static let transcript = [
@@ -31,6 +31,7 @@ struct SelectionPage {
     let paragraphs: [WordTextView]
     let model: SelectionModel
     let selection: PageSelection
+    let cursor = ParagraphCursor()
     let responder = SelectionResponder()
 
     init(_ type: NSWindow.Type = NSWindow.self) {
@@ -51,7 +52,10 @@ struct SelectionPage {
             document.addSubview(view)
             return view
         }
-        for (index, view) in paragraphs.enumerated() { selection.register(view, as: index) }
+        for (index, view) in paragraphs.enumerated() {
+            selection.register(view, as: index)
+            view.cursor = cursor
+        }
         responder.selection = selection
         selection.responder = responder
         document.addSubview(responder)

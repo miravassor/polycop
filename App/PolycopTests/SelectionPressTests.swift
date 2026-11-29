@@ -187,7 +187,6 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 @Test func anArrowEndsTheSelectionAtItsStartOrEnd() {
     let page = SelectionPage()
     defer { page.window.close() }
-    defer { WordTextView.holdsCursor = false }
     _ = page.selectAcross()
     page.type("\u{F702}", code: 123)
     #expect(page.selection.range == nil)
@@ -211,10 +210,8 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 @Test func theCursorFollowingPlaybackLeavesTheSelectionAlone() {
     let page = SelectionPage()
     defer { page.window.close() }
-    let held = WordTextView.holdsCursor
-    defer { WordTextView.holdsCursor = held }
     let selected = page.selectAcross()
-    WordTextView.holdsCursor = false
+    page.cursor.isHeld = false
     page.paragraphs[1].follow(NSRange(location: 3, length: 5))
     #expect(page.window.firstResponder === page.responder)
     #expect(page.selection.range == selected)

@@ -19,9 +19,10 @@ struct ParagraphSteps {
     let model: AppModel
     let facts: Facts
     let state: PageNavigationState
+    let cursor: ParagraphCursor
 
     var isFollowSuspended: Bool { state.isFollowSuspended }
-    var canReplay: Bool { state.hasActiveParagraph && facts.hasRecording }
+    var canReplay: Bool { cursor.hasParagraph && facts.hasRecording }
     var canStop: Bool { model.player.isOpen || model.player.isPreparing }
 
     /// Stops and closes the recording.
@@ -42,7 +43,7 @@ struct ParagraphSteps {
 
     /// Replays the active paragraph with two seconds of context.
     func replay() {
-        guard let activeParagraph = state.activeParagraph, let entry = model.entry(facts.id),
+        guard let activeParagraph = cursor.paragraph, let entry = model.entry(facts.id),
             entry.paragraphs.indices.contains(activeParagraph)
         else { return }
         model.replay(
@@ -62,11 +63,11 @@ struct ParagraphSteps {
                 TranscriptNavigation.paragraph(
                     from: player.isOpen
                         ? TranscriptNavigation.paragraph(playingAt: player.position, starts: starts)
-                        : state.activeParagraph,
+                        : cursor.paragraph,
                     offset: offset, count: starts.count)
             }
         guard let next else { return }
-        state.activeParagraph = next
+        cursor.activate(next)
         state.jump = next
         model.replay(entry.id, from: starts[next])
     }

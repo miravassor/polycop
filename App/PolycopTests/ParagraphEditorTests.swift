@@ -98,20 +98,22 @@ private final class FocusableControl: NSControl {
     let second = WordTextView(frame: NSRect(x: 0, y: 150, width: 300, height: 100))
     first.string = "Bonjour à tous."
     second.string = "Le cours commence."
-    for view in [first, second] { window.contentView?.addSubview(view) }
-    defer { WordTextView.holdsCursor = false }
+    let cursor = ParagraphCursor()
+    for view in [first, second] {
+        window.contentView?.addSubview(view)
+        view.cursor = cursor
+    }
 
     window.makeFirstResponder(first)
-    WordTextView.holdsCursor = false
     second.follow(NSRange(location: 3, length: 5))
     #expect(window.firstResponder === second)
     #expect(second.selectedRange() == NSRange(location: 8, length: 0))
 
-    WordTextView.holdsCursor = true
+    cursor.isHeld = true
     second.follow(NSRange(location: 9, length: 8))
     #expect(second.selectedRange() == NSRange(location: 8, length: 0))
 
-    WordTextView.holdsCursor = false
+    cursor.isHeld = false
     second.setSelectedRange(NSRange(location: 0, length: 2))
     second.follow(NSRange(location: 9, length: 8))
     #expect(second.selectedRange() == NSRange(location: 0, length: 2))
@@ -133,9 +135,11 @@ private final class FocusableControl: NSControl {
     let far = WordTextView(frame: NSRect(x: 0, y: 150, width: 300, height: 100))
     first.string = "Bonjour à tous."
     far.string = "Le cours commence."
-    for view in [first, far] { window.contentView?.addSubview(view) }
-    WordTextView.holdsCursor = false
-    defer { WordTextView.lostCursor = false }
+    let cursor = ParagraphCursor()
+    for view in [first, far] {
+        window.contentView?.addSubview(view)
+        view.cursor = cursor
+    }
 
     window.makeFirstResponder(first)
     first.isHidden = true

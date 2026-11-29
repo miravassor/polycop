@@ -108,8 +108,8 @@ private struct ReviewMenu: View {
     private func step(forward: Bool) {
         let next =
             forward
-            ? facts.flagged.first { $0 > (page.activeParagraph ?? -1) } ?? facts.flagged.first
-            : facts.flagged.last { $0 < (page.activeParagraph ?? facts.paragraphCount) }
+            ? facts.flagged.first { $0 > (page.cursor.paragraph ?? -1) } ?? facts.flagged.first
+            : facts.flagged.last { $0 < (page.cursor.paragraph ?? facts.paragraphCount) }
                 ?? facts.flagged.last
         guard let next else { return }
         page.show(next)

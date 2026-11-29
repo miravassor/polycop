@@ -73,16 +73,17 @@ final class WordTextView: NSTextView {
         if playFromCharacter?(selectedRange().location) != true { NSSound.beep() }
     }
 
-    /// A click puts the cursor where the reader wants it: it stays there until
-    /// they type, rather than follow playback.
-    static var holdsCursor = false
+    /// The cursor of this view's page, which keeps whether a click holds the
+    /// cursor where the reader put it and whether its row was hidden with it.
+    weak var cursor: ParagraphCursor?
 
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.option), let playFromCharacter {
             let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
             if playFromCharacter(index) { return }
         }
-        Self.holdsCursor = true
+        // The cursor stays where the reader put it rather than follow playback.
+        cursor?.isHeld = true
         // No drag from this view is under way once it is clicked again.
         isDraggingSelection = false
         isTracking = true
@@ -125,7 +126,7 @@ final class WordTextView: NSTextView {
     func pressEnded() {
         if let pageSelection, pageSelection.range != nil {
             // The reader holds a selection, not a cursor to bring back.
-            Self.lostCursor = false
+            cursor?.isLost = false
             pageSelection.hold()
             if window?.firstResponder !== self { dropSelection() }
             return
@@ -143,7 +144,7 @@ final class WordTextView: NSTextView {
     func takeFocus(selecting range: NSRange) {
         window?.makeFirstResponder(self)
         setSelectedRange(range)
-        Self.holdsCursor = true
+        cursor?.isHeld = true
     }
 
     /// The paragraph this view shows, for a selection that runs into it: nil
@@ -293,10 +294,6 @@ final class WordTextView: NSTextView {
         }
     }
 
-    /// Whether the paragraph being edited was hidden with the cursor in it, as
-    /// rows far from playback are after a jump. The reader is still editing.
-    static var lostCursor = false
-
     /// The page reads as one text, with one selection, in the paragraph being
     /// edited. A text view keeps its own when it loses the focus, so the one
     /// left drops it here, and so does a row hidden with the cursor in it.
@@ -309,7 +306,7 @@ final class WordTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         if !isDraggingSelection { dropSelection() }
         guard super.resignFirstResponder() else { return false }
-        if isHiddenOrHasHiddenAncestor { Self.lostCursor = true }
+        if isHiddenOrHasHiddenAncestor { cursor?.isLost = true }
         return true
     }
 
@@ -356,7 +353,7 @@ final class WordTextView: NSTextView {
     }
 
     override func becomeFirstResponder() -> Bool {
-        Self.lostCursor = false
+        cursor?.isLost = false
         return super.becomeFirstResponder()
     }
 
@@ -375,14 +372,14 @@ final class WordTextView: NSTextView {
     /// reader is editing the transcript with nothing selected, into this
     /// paragraph if the word is here.
     func follow(_ word: NSRange) {
-        guard word.length > 0, !Self.holdsCursor, let window,
+        guard word.length > 0, cursor?.isHeld != true, let window,
             NSMaxRange(word) <= (string as NSString).length
         else { return }
         if let editing = window.firstResponder as? WordTextView {
             guard editing.selectedRange().length == 0 else { return }
             if editing !== self { window.makeFirstResponder(self) }
         } else {
-            guard Self.lostCursor, window.firstResponder === window else { return }
+            guard cursor?.isLost == true, window.firstResponder === window else { return }
             window.makeFirstResponder(self)
         }
         setSelectedRange(NSRange(location: NSMaxRange(word), length: 0))

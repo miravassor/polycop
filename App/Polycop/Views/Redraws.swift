@@ -5,14 +5,16 @@ import Observation
 
 /// APIs added for `RedrawTests`, which state what each change on the page
 /// may redraw: the counts of how many times each view that declares the
-/// window's structure ran its body, with how often the page drew where the
-/// pointer is, which they wait on; `redraw(_:in:)`, which runs one such
-/// body alone, for them to wait until SwiftUI skips the views it holds; and the
-/// page's pointer and Find, which they change as the reader does. All work only
-/// in the test host, and a release build has neither the counts nor the work.
+/// window's structure ran its body, with how often the rows drew where the
+/// pointer and the cursor are, which they wait on; `redraw(_:in:)`, which runs
+/// one such body alone, for them to wait until SwiftUI skips the views it
+/// holds; and the page's pointer, cursor and Find, which they change as the
+/// reader does. All work only in the test host, and a release build has
+/// neither the counts nor the work.
 ///
-/// Counted by the model the window draws, or the pointer of its page, so that
-/// tests hosting pages at the same time each read their own window's counts.
+/// Counted by the model the window draws, or the pointer or cursor of its
+/// page, so that tests hosting pages at the same time each read their own
+/// window's counts.
 enum Redraws {
     nonisolated enum Piece: CaseIterable {
         /// `ContentView`: the split view, the window's sheets and its minimum.
@@ -50,8 +52,8 @@ enum Redraws {
             var count = 0
         }
 
-        /// How often a page drew where its pointer is.
-        private final class Greys {
+        /// How often the rows of a page drew what its pointer or cursor holds.
+        private final class Draws {
             var drawn = 0
         }
 
@@ -60,10 +62,11 @@ enum Redraws {
         // model made where one gone was starts from nothing.
         private static let runs = NSMapTable<AppModel, Runs>.weakToStrongObjects()
         private static let pointers = NSMapTable<AppModel, ParagraphPointer>.weakToWeakObjects()
+        private static let cursors = NSMapTable<AppModel, ParagraphCursor>.weakToWeakObjects()
         private static let navigations = NSMapTable<AppModel, PageNavigationState>
             .weakToWeakObjects()
         private static let finds = NSMapTable<AppModel, TranscriptFind>.weakToWeakObjects()
-        private static let greys = NSMapTable<ParagraphPointer, Greys>.weakToStrongObjects()
+        private static let draws = NSMapTable<AnyObject, Draws>.weakToStrongObjects()
 
         /// The runs of each piece of the window of `model` so far.
         static func counts(in model: AppModel) -> [Piece: Int] {
@@ -94,6 +97,11 @@ enum Redraws {
             pointers.object(forKey: model)
         }
 
+        /// The cursor of the page the window of `model` shows.
+        static func cursor(of model: AppModel) -> ParagraphCursor? {
+            cursors.object(forKey: model)
+        }
+
         /// The navigation state of the page the window of `model` shows.
         static func navigation(of model: AppModel) -> PageNavigationState? {
             navigations.object(forKey: model)
@@ -104,10 +112,10 @@ enum Redraws {
             finds.object(forKey: model)
         }
 
-        /// How many times the rows of the page holding `pointer` drew where it
-        /// is, or that it is elsewhere.
-        static func greys(of pointer: ParagraphPointer) -> Int {
-            greys.object(forKey: pointer)?.drawn ?? 0
+        /// How many times the rows of the page holding `object`, its pointer or
+        /// its cursor, drew where it is, or that it is elsewhere.
+        static func draws(of object: AnyObject) -> Int {
+            draws.object(forKey: object)?.drawn ?? 0
         }
     #endif
 
@@ -132,14 +140,15 @@ enum Redraws {
         #endif
     }
 
-    /// Counts a row drawing the grey of `pointer`, or its absence: the grey is
-    /// drawn by SwiftUI alone, which a test cannot read from the window.
-    static func countGrey(of pointer: ParagraphPointer) {
+    /// Counts a row drawing what `object` holds, the grey of the pointer or
+    /// the edge of the cursor, or its absence: both are drawn by SwiftUI
+    /// alone, which a test cannot read from the window.
+    static func countDraw(of object: AnyObject) {
         #if DEBUG
             guard TestHost.isRunning else { return }
-            let page = greys.object(forKey: pointer) ?? Greys()
+            let page = draws.object(forKey: object) ?? Draws()
             page.drawn += 1
-            greys.setObject(page, forKey: pointer)
+            draws.setObject(page, forKey: object)
         #endif
     }
 
@@ -149,6 +158,15 @@ enum Redraws {
         #if DEBUG
             guard TestHost.isRunning else { return }
             pointers.setObject(pointer, forKey: model)
+        #endif
+    }
+
+    /// Keeps the cursor of the page the window of `model` shows, whose edge a
+    /// test waits on after a click: the page keeps it to itself.
+    static func keep(_ cursor: ParagraphCursor, of model: AppModel) {
+        #if DEBUG
+            guard TestHost.isRunning else { return }
+            cursors.setObject(cursor, forKey: model)
         #endif
     }
 
