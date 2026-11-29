@@ -60,7 +60,8 @@ enum Redraws {
         // model made where one gone was starts from nothing.
         private static let runs = NSMapTable<AppModel, Runs>.weakToStrongObjects()
         private static let pointers = NSMapTable<AppModel, ParagraphPointer>.weakToWeakObjects()
-        private static let navigations = NSMapTable<AppModel, PageNavigationState>.weakToWeakObjects()
+        private static let navigations = NSMapTable<AppModel, PageNavigationState>
+            .weakToWeakObjects()
         private static let finds = NSMapTable<AppModel, TranscriptFind>.weakToWeakObjects()
         private static let greys = NSMapTable<ParagraphPointer, Greys>.weakToStrongObjects()
 
