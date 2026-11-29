@@ -3,10 +3,12 @@
 import Observation
 
 /// The paragraph the reader works in, which Replay Passage, the steps and the
-/// flags act from, and what the text cursor in it asks of playback. A page
-/// owns one and hands it down; only the edge of each row reads which
-/// paragraph it is, so a click into another paragraph redraws those edges and
-/// not the page's text or its list.
+/// flags act from and whose row shows an edge, and what the text cursor asks
+/// of playback. The paragraph is not always the cursor's: Find, a flag or a
+/// step takes the page to one and leaves the cursor where it was. A page owns
+/// one and hands it down; only the edge of each row reads which paragraph it
+/// is, so a click into another paragraph that leaves following as it was
+/// redraws those edges and not the page's text or its list.
 @Observable
 final class ParagraphCursor {
     private(set) var paragraph: Int?

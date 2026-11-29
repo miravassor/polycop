@@ -127,8 +127,9 @@ one decision it makes for a recording.
   synchronously when its inputs change and builds `EntryPage.Facts`, which a
   correction leaves equal. `EntryPage` owns the page structure, title, toolbar
   (`EntryTools`), inspector (`EntryInspector`), focused values, dialogs,
-  `PageNavigationState`, `ParagraphCursor` and `TranscriptFind`. `EntryText` below it reads the
-  record again and draws progress, notices, Find, the text and the player; it
+  `PageNavigationState`, `ParagraphCursor` and `TranscriptFind`. `EntryText`
+  below it reads the record again and draws progress, notices, Find, the text
+  and the player; it
   owns the selection across paragraphs (`PageSelection`) as default `@State`
   rather than state built in an initializer each update runs, and no view of the
   structure reads its `isEmpty`, so making or ending one does not run
@@ -139,8 +140,8 @@ one decision it makes for a recording.
   that `EntryPage` does not read, so scrolling away from playback or searching
   does not run it. The paragraph the reader works in, which Replay Passage, the
   steps and the flags act from, is the page's `ParagraphCursor`, read only by
-  the edge of each row: a click into another paragraph runs neither `EntryText`
-  nor the list. It also keeps, for the text views, whether a click holds the
+  the edge of each row: a click into another paragraph that leaves following as
+  it was runs neither `EntryText` nor the list. It also keeps, for the text views, whether a click holds the
   cursor where the reader put it and whether the row being edited was hidden
   with the cursor in it, for the cursor that follows playback.
 * A paragraph is an `NSTextView` (`ParagraphEditor`) inside a lazy list
