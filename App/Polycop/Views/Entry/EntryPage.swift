@@ -145,27 +145,11 @@ private struct EntryText: View {
     let navigation: PageNavigationState
     let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
-    /// Text selected across paragraphs. Here, below the page's structure,
-    /// which uses none of it: one made, moved or ended runs only the views
-    /// that draw it.
-    @State private var selection: PageSelection
-
-    init(
-        model: AppModel, checks: TextChecks.Facts, steps: ParagraphSteps.Facts,
-        segments: PageSegments, pointer: ParagraphPointer, navigation: PageNavigationState,
-        find: TranscriptFind, isSearchFocused: FocusState<Bool>.Binding
-    ) {
-        self.model = model
-        self.checks = checks
-        self.steps = steps
-        self.segments = segments
-        self.pointer = pointer
-        self.navigation = navigation
-        self.find = find
-        self.isSearchFocused = isSearchFocused
-        let id = steps.id
-        _selection = State(initialValue: PageSelection { model.entry(id)?.paragraphs ?? [] })
-    }
+    /// Text selected across paragraphs. Default-valued `@State` rather than
+    /// `State(initialValue:)` in a hand-written `init` (SwiftUI `State` warns
+    /// against allocating on each view instantiation; probes show it makes
+    /// every `EntryPage` update run `EntryText` as well).
+    @State private var selection = PageSelection()
 
     private var reading: ReadingSettings { model.reading }
     private var following: Following {
@@ -181,6 +165,8 @@ private struct EntryText: View {
     }
 
     var body: some View {
+        // For RedrawTests, in the test host only.
+        let _ = Redraws.countText(in: model)
         if let entry = model.entry(steps.id) {
             let isRunning = model.busyEntry == entry.id
             VStack(alignment: .leading, spacing: Spacing.block) {
@@ -192,6 +178,10 @@ private struct EntryText: View {
                 .frame(maxWidth: .infinity)
                 if !entry.paragraphs.isEmpty { findBar(for: entry, isRunning: isRunning) }
                 transcript(for: entry, isRunning: isRunning)
+            }
+            .onAppear {
+                let (model, id) = (model, steps.id)
+                selection.transcript = { model.entry(id)?.paragraphs ?? [] }
             }
             .onChange(of: entry.paragraphs) {
                 // Nothing to find: no search to run again at each edit.

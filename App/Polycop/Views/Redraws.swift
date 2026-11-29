@@ -32,6 +32,7 @@ enum Redraws {
         /// runs each of its pieces again.
         private final class Runs {
             var counts: [Piece: Int] = [:]
+            var text = 0
             private var requests: [Piece: Requests] = [:]
 
             func requests(of piece: Piece) -> Requests {
@@ -65,6 +66,11 @@ enum Redraws {
         /// The runs of each piece of the window of `model` so far.
         static func counts(in model: AppModel) -> [Piece: Int] {
             runs.object(forKey: model)?.counts ?? [:]
+        }
+
+        /// How many times `EntryText.body` ran in the window of `model` so far.
+        static func textCount(in model: AppModel) -> Int {
+            runs.object(forKey: model)?.text ?? 0
         }
 
         /// Runs the body of `piece` in the window of `model` again, as a change
@@ -107,6 +113,15 @@ enum Redraws {
             window.counts[piece, default: 0] += 1
             // Read, so that `redraw(_:in:)` runs this body again.
             _ = window.requests(of: piece).count
+        #endif
+    }
+
+    /// Counts a run of `EntryText.body` in the window of `model` so
+    /// `RedrawTests` can verify an `EntryPage` update does not rerun its text.
+    static func countText(in model: AppModel) {
+        #if DEBUG
+            guard TestHost.isRunning else { return }
+            runs(in: model).text += 1
         #endif
     }
 

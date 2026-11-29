@@ -155,6 +155,38 @@
         }
     }
 
+    /// Opening the player runs `EntryPage` without running `EntryText` below it,
+    /// because the text reads neither `model.player.isOpen` nor a state built
+    /// in an initializer each update runs.
+    @MainActor
+    @Test func openingThePlayerRunsThePageWithoutRunningItsText() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recording = folder.appending(path: "cours.wav")
+        try FileManager.default.copyItem(at: HostedPage.clipFR, to: recording)
+        try await withHostedPage(lecture(of: recording)) { page in
+            let model = page.model
+            defer { model.player.stop() }
+            try await openCounting(page)
+            try await settle(page)
+            // One standalone pass of the page ensures any initial async layout on its
+            // text has settled before the player changes.
+            Redraws.redraw(.page, in: model)
+            await turns(2)
+            let pageBefore = Redraws.counts(in: model)[.page, default: 0]
+            let textBefore = Redraws.textCount(in: model)
+            model.replay(page.id, from: 0.3, leadIn: 0)
+            for _ in 0..<100 where !model.player.isOpen || model.player.isPreparing {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try #require(model.player.isOpen)
+            await turns(2)
+            #expect(Redraws.counts(in: model)[.page, default: 0] > pageBefore)
+            #expect(Redraws.textCount(in: model) == textBefore)
+        }
+    }
+
     /// Opens the page, each piece running as it does: a count lost in a change of
     /// the code fails here rather than counting nothing. The inspector's body runs
     /// whether its column shows or is folded, so its count is what says it is

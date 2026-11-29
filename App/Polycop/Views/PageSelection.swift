@@ -31,8 +31,9 @@ final class PageSelection {
     /// The open transcript's paragraphs, read from the model that holds them
     /// when a selection begins and when it is copied: the page's own copy is
     /// a SwiftUI update behind the model, and typing just handed over is not
-    /// in it yet.
-    @ObservationIgnored private let transcript: () -> [Transcript.Paragraph]
+    /// in it yet. Given once by `EntryText` so it keeps `@State` with a
+    /// default value.
+    @ObservationIgnored var transcript: () -> [Transcript.Paragraph]
 
     /// The paragraphs the selection was made on, or that a change last left
     /// it standing on. They cannot be done without: the model keeps only the
@@ -50,7 +51,7 @@ final class PageSelection {
     /// view knows its own paragraph.
     @ObservationIgnored private let views = NSHashTable<WordTextView>.weakObjects()
 
-    init(transcript: @escaping () -> [Transcript.Paragraph]) {
+    init(transcript: @escaping () -> [Transcript.Paragraph] = { [] }) {
         self.transcript = transcript
     }
 
