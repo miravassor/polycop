@@ -429,12 +429,6 @@
         let views = try (0...4).map { try page.textView(of: $0) }
         let selection = try #require(views[0].pageSelection)
         let navigation = try #require(Redraws.navigation(of: model))
-        func whole(_ index: Int) -> NSRange {
-            NSRange(location: 0, length: (views[index].string as NSString).length)
-        }
-        func point(in index: Int) -> NSPoint {
-            views[index].convert(NSPoint(x: 20, y: 8), to: nil)
-        }
         // The press, which gives its paragraph the focus.
         page.window.makeFirstResponder(views[0])
         views[0].setSelectedRange(NSRange(location: 5, length: 0))
@@ -445,15 +439,15 @@
         // As AppKit's tracking of the drag does at each move.
         let origin = NSRange(location: 5, length: 0)
         redrew[.dragAcross] = try await redrawn(
-            in: model, drawn: { selectedPart(in: views[1]) == whole(1) }
+            in: model, drawn: { selectedPart(in: views[1]) == whole(views[1]) }
         ) {
-            views[0].selectAcross(from: origin, to: point(in: 2))
+            views[0].selectAcross(from: origin, to: point(in: views[2]))
         }
         #expect(navigation.isFollowSuspended)
         redrew[.dragFurther] = try await redrawn(
-            in: model, drawn: { selectedPart(in: views[2]) == whole(2) }
+            in: model, drawn: { selectedPart(in: views[2]) == whole(views[2]) }
         ) {
-            views[0].selectAcross(from: origin, to: point(in: 3))
+            views[0].selectAcross(from: origin, to: point(in: views[3]))
         }
         #expect(navigation.isFollowSuspended)
         redrew[.dragEnds] = try await redrawn(
@@ -464,9 +458,9 @@
         #expect(navigation.isFollowSuspended)
 
         redrew[.shiftClick] = try await redrawn(
-            in: model, drawn: { selectedPart(in: views[3]) == whole(3) }
+            in: model, drawn: { selectedPart(in: views[3]) == whole(views[3]) }
         ) {
-            press(at: point(in: 4), modifiers: .shift, in: page.window)
+            press(at: point(in: views[4]), modifiers: .shift, in: page.window)
         }
         #expect(navigation.isFollowSuspended)
 
@@ -530,6 +524,18 @@
     @MainActor
     private func heardWord(in view: WordTextView) -> NSRange? {
         background(in: view) { _ in true }
+    }
+
+    /// The whole of a paragraph's text.
+    @MainActor
+    private func whole(_ view: WordTextView) -> NSRange {
+        NSRange(location: 0, length: (view.string as NSString).length)
+    }
+
+    /// A point inside a paragraph's first line, in its window.
+    @MainActor
+    private func point(in view: WordTextView) -> NSPoint {
+        view.convert(NSPoint(x: 20, y: 8), to: nil)
     }
 
     /// The part of a selection across paragraphs that a paragraph's text view
