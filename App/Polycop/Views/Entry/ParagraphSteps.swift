@@ -2,9 +2,10 @@
 
 import SwiftUI
 
-/// Moving through a transcript while listening: replaying the active
-/// paragraph, playing the one before or after, or taking the page back to what
-/// plays. The player, the page and the Playback menu share it.
+/// Moving through a transcript while listening: replaying the paragraph
+/// heard or the active one, playing the one before or after, or taking the
+/// page back to what plays. The player, the page and the Playback menu share
+/// it.
 struct ParagraphSteps {
     /// What the Playback menu and step helpers read of the transcript, which a
     /// correction typed in the text leaves as it is.
@@ -19,9 +20,10 @@ struct ParagraphSteps {
     let model: AppModel
     let facts: Facts
     let state: PageNavigationState
+    let cursor: ParagraphCursor
 
     var isFollowSuspended: Bool { state.isFollowSuspended }
-    var canReplay: Bool { state.hasActiveParagraph && facts.hasRecording }
+    var canReplay: Bool { facts.hasRecording && (cursor.hasParagraph || model.player.isPlaying) }
     var canStop: Bool { model.player.isOpen || model.player.isPreparing }
 
     /// Stops and closes the recording.
@@ -40,13 +42,21 @@ struct ParagraphSteps {
             returningTo: model.player.position, starts: entry.paragraphs.map(\.seconds))
     }
 
-    /// Replays the active paragraph with two seconds of context.
+    /// Replays the paragraph being heard, or with the recording paused or
+    /// closed the active one, from where its time plays it: a lead-in reaching
+    /// into the paragraph before would be heard, and shown playing, as that
+    /// one, and a second press would replay it.
     func replay() {
-        guard let activeParagraph = state.activeParagraph, let entry = model.entry(facts.id),
-            entry.paragraphs.indices.contains(activeParagraph)
+        guard let entry = model.entry(facts.id) else { return }
+        let starts = entry.paragraphs.map(\.seconds)
+        let player = model.player
+        guard
+            let paragraph = TranscriptNavigation.paragraph(
+                replayingAt: player.isPlaying ? player.position : nil, active: cursor.paragraph,
+                starts: starts),
+            starts.indices.contains(paragraph)
         else { return }
-        model.replay(
-            entry.id, from: max(0, entry.paragraphs[activeParagraph].seconds - 2), leadIn: 0)
+        model.replay(entry.id, from: starts[paragraph])
     }
 
     /// Plays the next or previous paragraph, counted from the one playing. A
@@ -62,11 +72,11 @@ struct ParagraphSteps {
                 TranscriptNavigation.paragraph(
                     from: player.isOpen
                         ? TranscriptNavigation.paragraph(playingAt: player.position, starts: starts)
-                        : state.activeParagraph,
+                        : cursor.paragraph,
                     offset: offset, count: starts.count)
             }
         guard let next else { return }
-        state.activeParagraph = next
+        cursor.activate(next)
         state.jump = next
         model.replay(entry.id, from: starts[next])
     }
@@ -87,8 +97,8 @@ extension FocusedValues {
     @Entry var paragraphSteps: ParagraphSteps?
 }
 
-/// The Playback menu: playing from the text cursor, replaying the active
-/// paragraph, playing the one before or after, how the page follows, and
+/// The Playback menu: playing from the text cursor, replaying the paragraph
+/// heard or the active one, playing the one before or after, how the page follows, and
 /// stopping.
 struct PlaybackCommands: Commands {
     let reading: ReadingSettings

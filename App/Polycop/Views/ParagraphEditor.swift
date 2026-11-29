@@ -35,6 +35,9 @@ struct ParagraphEditor: NSViewRepresentable {
     var paragraph: Int?
     /// Text selected across paragraphs, whose part here the text view draws.
     var pageSelection: PageSelection?
+    /// The page's cursor, which the text view tells of a click holding the
+    /// cursor and of the cursor hidden with its row.
+    var cursor: ParagraphCursor?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -76,6 +79,7 @@ struct ParagraphEditor: NSViewRepresentable {
         view.isEditable = isEditable
         view.isSelectable = true
         if let paragraph, let pageSelection { pageSelection.register(view, as: paragraph) }
+        view.cursor = cursor
         let words = words
         let timedStart = timedStart
         let playFrom = playFrom
@@ -261,7 +265,7 @@ struct ParagraphEditor: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
-            WordTextView.holdsCursor = false
+            parent.cursor?.isHeld = false
             styled = nil
             pending = view.string
             parent.typing()

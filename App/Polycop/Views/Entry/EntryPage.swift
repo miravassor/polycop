@@ -22,6 +22,7 @@ struct EntryPage: View {
     }
 
     @State private var pointer = ParagraphPointer()
+    @State private var cursor = ParagraphCursor()
     @State private var navigation = PageNavigationState()
     @State private var find = TranscriptFind()
     @FocusState private var isSearchFocused: Bool
@@ -40,22 +41,24 @@ struct EntryPage: View {
     }
 
     private var page: PageNavigation {
-        PageNavigation(state: navigation, following: following, player: model.player)
+        PageNavigation(
+            state: navigation, cursor: cursor, following: following, player: model.player)
     }
 
     private var steps: ParagraphSteps {
-        ParagraphSteps(model: model, facts: facts.steps, state: navigation)
+        ParagraphSteps(model: model, facts: facts.steps, state: navigation, cursor: cursor)
     }
 
     var body: some View {
         // For RedrawTests, in the test host only, with the pointer they move.
         let _ = Redraws.count(.page, in: model)
         let _ = Redraws.keep(pointer, of: model)
+        let _ = Redraws.keep(cursor, of: model)
         let _ = Redraws.keep(navigation, of: model)
         let _ = Redraws.keep(find, of: model)
         EntryText(
             model: model, checks: facts.inspector.checks, steps: facts.steps,
-            segments: segments, pointer: pointer, navigation: navigation,
+            segments: segments, pointer: pointer, cursor: cursor, navigation: navigation,
             find: find, isSearchFocused: $isSearchFocused
         )
         // A reading column: a wide window adds margins, not longer lines.
@@ -143,6 +146,7 @@ private struct EntryText: View {
     let steps: ParagraphSteps.Facts
     let segments: PageSegments
     let pointer: ParagraphPointer
+    let cursor: ParagraphCursor
     let navigation: PageNavigationState
     let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
@@ -160,11 +164,12 @@ private struct EntryText: View {
     }
 
     private var page: PageNavigation {
-        PageNavigation(state: navigation, following: following, player: model.player)
+        PageNavigation(
+            state: navigation, cursor: cursor, following: following, player: model.player)
     }
 
     private var paragraphSteps: ParagraphSteps {
-        ParagraphSteps(model: model, facts: steps, state: navigation)
+        ParagraphSteps(model: model, facts: steps, state: navigation, cursor: cursor)
     }
 
     var body: some View {
@@ -191,10 +196,8 @@ private struct EntryText: View {
                 if !find.query.isEmpty {
                     find.refresh(in: entry.paragraphs, startingOver: false)
                 }
-                if let activeParagraph = navigation.activeParagraph,
-                    !entry.paragraphs.indices.contains(activeParagraph)
-                {
-                    navigation.activeParagraph = nil
+                if let paragraph = cursor.paragraph, !entry.paragraphs.indices.contains(paragraph) {
+                    cursor.activate(nil)
                 }
             }
             // Here, where Find is drawn, rather than on the page: a key in the
@@ -224,19 +227,15 @@ private struct EntryText: View {
                 suspendForEditing: page.suspendForEditing,
                 jump: Bindable(navigation).jump, showAtTop: Bindable(navigation).showAtTop,
                 start: entry.readingParagraph,
-                scrolled: { model.readingParagraph = $0 }, pointer: pointer, size: reading.textSize,
-                active: navigation.activeParagraph,
-                activate: {
-                    if navigation.activeParagraph != $0 { navigation.activeParagraph = $0 }
-                },
-                review: entry.reviewParagraphs,
+                scrolled: { model.readingParagraph = $0 }, pointer: pointer, cursor: cursor,
+                size: reading.textSize, review: entry.reviewParagraphs,
                 toggleReview: { model.toggleReview(entry.id, paragraphAt: $0) },
                 matches: find.matches, currentMatch: find.current,
                 // Relies on `LoadedEntryView`, above, having updated `segments`
                 // for this record earlier in the same update.
                 words: segments.words,
                 showsUncertainWords: reading.showsUncertainWords,
-                cursorFollows: following == .cursor,
+                following: following,
                 selection: selection
             )
             // As in Music, the player floats at the foot of the text, which

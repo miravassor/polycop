@@ -38,9 +38,9 @@ struct TranscriptView: View {
     let scrolled: (Int) -> Void
     /// The paragraph under the pointer, here or on the timeline.
     let pointer: ParagraphPointer
+    /// The paragraph the reader works in, which only the edge of each row reads.
+    let cursor: ParagraphCursor
     let size: CGFloat
-    let active: Int?
-    let activate: (Int) -> Void
     let review: Set<Int>
     let toggleReview: (Int) -> Void
     let matches: [TranscriptSearch.Match]
@@ -48,7 +48,8 @@ struct TranscriptView: View {
     /// The timed words of each paragraph, empty for an engine that times none.
     let words: [[Segment.Word]]
     let showsUncertainWords: Bool
-    let cursorFollows: Bool
+    /// How the page follows playback, as Follow's choice applies to it.
+    let following: Following
     /// Text selected across paragraphs.
     let selection: PageSelection
 
@@ -101,16 +102,13 @@ struct TranscriptView: View {
                                 playing = $0
                                 // A click holds the cursor in its paragraph,
                                 // not for the rest of the recording.
-                                WordTextView.holdsCursor = false
+                                cursor.isHeld = false
                             }
                         ) { paragraph in
                             scroll(to: paragraph, in: view, height: visibleHeight(viewport))
                         }
                     }
                     .onAppear {
-                        // A cursor lost on another transcript's page is not
-                        // one to take back into this one.
-                        WordTextView.lostCursor = false
                         if let start, paragraphs.indices.contains(start) {
                             view.scrollTo(start, anchor: .top)
                         }
@@ -179,19 +177,17 @@ struct TranscriptView: View {
     }
 
     private func row(_ index: Int) -> TranscriptRow {
-        // While text is selected across paragraphs, none is being edited.
         TranscriptRow(
             index: index, paragraph: paragraphs[index], written: written(at: index),
             player: player, isEditable: isEditable, isComparing: isComparing, size: size,
-            isPlaying: playing == index, pointer: pointer,
-            isActive: active == index && selection.isEmpty,
+            isPlaying: playing == index, pointer: pointer, cursor: cursor,
             isFlagged: review.contains(index), isResumed: resumed.contains(index),
             matches: matches.filter { $0.paragraph == index }.map(\.range),
             currentMatch: currentMatch?.paragraph == index ? currentMatch?.range : nil,
             words: index < words.count ? words[index] : [],
-            showsUncertainWords: showsUncertainWords, cursorFollows: cursorFollows,
+            showsUncertainWords: showsUncertainWords, following: following,
             timeColumnWidth: timeColumnWidth, pageSelection: selection,
-            play: play, edit: edit, typing: typing, activate: activate,
+            play: play, edit: edit, typing: typing,
             suspendForEditing: suspendForEditing, toggleReview: toggleReview)
     }
 

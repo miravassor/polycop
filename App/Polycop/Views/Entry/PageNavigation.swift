@@ -3,22 +3,12 @@
 import Observation
 import SwiftUI
 
-/// Where the reader is focused and scrolled on a transcript page, kept on an
-/// observable object so clicking between paragraphs or scrolling away from
-/// playback updates only the text and the Playback menu without redrawing the
-/// page's toolbar or inspector.
+/// Whether a transcript page follows playback, and where it was asked to
+/// scroll, kept on an observable object so scrolling away from playback
+/// updates only the text and the Playback menu without redrawing the page's
+/// toolbar or inspector.
 @Observable
 final class PageNavigationState {
-    var activeParagraph: Int? {
-        didSet {
-            let active = activeParagraph != nil
-            if hasActiveParagraph != active { hasActiveParagraph = active }
-        }
-    }
-    /// Whether any paragraph is active. Kept apart from `activeParagraph` so
-    /// moving between paragraphs does not notify commands that ask only
-    /// whether a paragraph can be replayed.
-    private(set) var hasActiveParagraph = false
     var isFollowSuspended = false
     var jump: Int?
     var showAtTop: Int?
@@ -30,10 +20,9 @@ final class PageNavigationState {
 /// equal across updates of the page and its tools.
 struct PageNavigation {
     let state: PageNavigationState
+    let cursor: ParagraphCursor
     let following: Following
     let player: Player
-
-    var activeParagraph: Int? { state.activeParagraph }
 
     /// Stops following while the reader looks elsewhere, and offers the way
     /// back, to where the recording stands, paused or not. With none open
@@ -53,7 +42,7 @@ struct PageNavigation {
     /// Brings a paragraph into view and makes it the active one.
     func show(_ paragraph: Int) {
         suspendFollowing()
-        state.activeParagraph = paragraph
+        cursor.activate(paragraph)
         state.jump = paragraph
     }
 }

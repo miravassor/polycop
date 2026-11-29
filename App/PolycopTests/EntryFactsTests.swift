@@ -377,12 +377,12 @@ private func with<T>(_ value: T, _ edit: (inout T) -> Void) -> T {
     /// suspension changes, not when moving the cursor between paragraphs.
     @Test func paragraphStepsObserveReplayAndFollowSuspensionOnlyWhenTheyChange() async throws {
         try await withModel { model, _ in
-            let state = PageNavigationState()
+            let (state, cursor) = (PageNavigationState(), ParagraphCursor())
             let steps = ParagraphSteps(
                 model: model,
                 facts: ParagraphSteps.Facts(
                     entry: sampleEntry(), hasRecording: true, hasTimedWords: false),
-                state: state)
+                state: state, cursor: cursor)
 
             @MainActor func tells(_ read: () -> Void, when change: () -> Void) -> Bool {
                 let told = OSAllocatedUnfairLock(initialState: false)
@@ -392,10 +392,10 @@ private func with<T>(_ value: T, _ edit: (inout T) -> Void) -> T {
             }
 
             #expect(!steps.canReplay)
-            #expect(tells({ _ = steps.canReplay }, when: { state.activeParagraph = 1 }))
+            #expect(tells({ _ = steps.canReplay }, when: { cursor.activate(1) }))
             #expect(steps.canReplay)
-            #expect(!tells({ _ = steps.canReplay }, when: { state.activeParagraph = 4 }))
-            #expect(tells({ _ = steps.canReplay }, when: { state.activeParagraph = nil }))
+            #expect(!tells({ _ = steps.canReplay }, when: { cursor.activate(4) }))
+            #expect(tells({ _ = steps.canReplay }, when: { cursor.activate(nil) }))
             #expect(!steps.canReplay)
 
             #expect(!steps.isFollowSuspended)

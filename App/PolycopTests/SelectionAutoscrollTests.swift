@@ -18,7 +18,6 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 @Test func aDragGoesOnSelectingOnceItsParagraphLeavesTheWindow() throws {
     let page = SelectionPage()
     defer { page.window.close() }
-    defer { WordTextView.holdsCursor = false }
     let first = page.paragraphs[0]
     var pointer = page.point(in: 2, x: 60)
     first.pointerOnScreen = { page.window.convertPoint(toScreen: pointer) }

@@ -57,7 +57,6 @@ private final class Activations {
     #expect(second.selectedRange() == NSRange(location: 3, length: 0))
 
     // A row the list hides, as after a jump, was left as well.
-    defer { WordTextView.lostCursor = false }
     window.makeFirstResponder(first)
     first.setSelectedRange(NSRange(location: 8, length: 1))
     #expect(activations.count == 2)
@@ -199,8 +198,9 @@ private final class Drop: NSObject, NSDraggingInfo {
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     defer { window.close() }
-    defer { WordTextView.lostCursor = false }
     let (first, _) = twoParagraphs(in: window)
+    let cursor = ParagraphCursor()
+    first.cursor = cursor
     let selected = NSRange(location: 0, length: 7)
 
     window.makeFirstResponder(first)
@@ -209,13 +209,14 @@ private final class Drop: NSObject, NSDraggingInfo {
     first.pressEnded()
     #expect(window.firstResponder !== first)
     #expect(first.selectedRange().length == 0)
+    #expect(cursor.isLost)
 
     first.isHidden = false
     first.setSelectedRange(selected)
     first.pressEnded()
     #expect(window.firstResponder === first)
     #expect(first.selectedRange() == selected)
-    #expect(!WordTextView.lostCursor)
+    #expect(!cursor.isLost)
 
     first.removeFromSuperview()
     first.setSelectedRange(selected)

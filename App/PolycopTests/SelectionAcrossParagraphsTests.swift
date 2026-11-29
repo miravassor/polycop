@@ -94,7 +94,6 @@ private final class KeyWindow: NSWindow {
 @Test func aDragTrackedByAppKitSelectsFromThePressToThePointer() {
     let page = SelectionPage()
     defer { page.window.close() }
-    defer { WordTextView.holdsCursor = false }
     let first = page.paragraphs[0]
     let third = page.paragraphs[2]
     let pointer = page.point(in: 2, x: 60)

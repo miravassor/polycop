@@ -371,7 +371,8 @@ func onlyAVideoAVFoundationPlaysHasAPicture(name: String, hasPicture: Bool) asyn
     defer { player.stop() }
     let state = PageNavigationState()
     func page(following: Following) -> PageNavigation {
-        PageNavigation(state: state, following: following, player: player)
+        PageNavigation(
+            state: state, cursor: ParagraphCursor(), following: following, player: player)
     }
 
     page(following: .page).suspendFollowing()
