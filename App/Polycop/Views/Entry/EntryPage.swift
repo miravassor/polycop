@@ -235,7 +235,7 @@ private struct EntryText: View {
                 // for this record earlier in the same update.
                 words: segments.words,
                 showsUncertainWords: reading.showsUncertainWords,
-                cursorFollows: following == .cursor,
+                following: following,
                 selection: selection
             )
             // As in Music, the player floats at the foot of the text, which

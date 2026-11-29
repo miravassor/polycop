@@ -5,7 +5,8 @@ import SwiftUI
 /// One paragraph of the transcript. Compared by what it shows, not by its
 /// actions, so that typing redraws the paragraph being typed in rather than
 /// every one on screen. The page is rebuilt for each transcript, so the
-/// actions of a row that is not redrawn still belong to it.
+/// actions of a row that is not redrawn still belong to it; what they capture
+/// that can change on the page, the Follow choice, is compared too.
 struct TranscriptRow: View, Equatable {
     let index: Int
     let paragraph: Transcript.Paragraph
@@ -26,8 +27,10 @@ struct TranscriptRow: View, Equatable {
     let currentMatch: NSRange?
     let words: [Segment.Word]
     let showsUncertainWords: Bool
-    /// Whether the text cursor goes along with the word heard.
-    let cursorFollows: Bool
+    /// How the page follows playback, which `suspendForEditing` acts on.
+    /// Compared with the rest, so that a row keeps no action made for an
+    /// earlier choice; the cursor goes along with the word heard on `.cursor`.
+    let following: Following
     let timeColumnWidth: CGFloat
     /// Text selected across paragraphs, whose part here the text draws.
     let pageSelection: PageSelection
@@ -47,7 +50,7 @@ struct TranscriptRow: View, Equatable {
             && lhs.isResumed == rhs.isResumed && lhs.matches == rhs.matches
             && lhs.currentMatch == rhs.currentMatch && lhs.words == rhs.words
             && lhs.showsUncertainWords == rhs.showsUncertainWords
-            && lhs.cursorFollows == rhs.cursorFollows
+            && lhs.following == rhs.following
             && lhs.timeColumnWidth == rhs.timeColumnWidth
             && lhs.pageSelection === rhs.pageSelection
     }
@@ -85,7 +88,7 @@ struct TranscriptRow: View, Equatable {
         ParagraphText(
             player: player, isCurrent: isPlaying,
             words: WordLayout.place(words, in: paragraph.text),
-            cursorFollows: cursorFollows,
+            cursorFollows: following == .cursor,
             editor: ParagraphEditor(
                 text: paragraph.text,
                 original: written,

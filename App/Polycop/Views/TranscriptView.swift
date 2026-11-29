@@ -48,7 +48,8 @@ struct TranscriptView: View {
     /// The timed words of each paragraph, empty for an engine that times none.
     let words: [[Segment.Word]]
     let showsUncertainWords: Bool
-    let cursorFollows: Bool
+    /// How the page follows playback, as Follow's choice applies to it.
+    let following: Following
     /// Text selected across paragraphs.
     let selection: PageSelection
 
@@ -184,7 +185,7 @@ struct TranscriptView: View {
             matches: matches.filter { $0.paragraph == index }.map(\.range),
             currentMatch: currentMatch?.paragraph == index ? currentMatch?.range : nil,
             words: index < words.count ? words[index] : [],
-            showsUncertainWords: showsUncertainWords, cursorFollows: cursorFollows,
+            showsUncertainWords: showsUncertainWords, following: following,
             timeColumnWidth: timeColumnWidth, pageSelection: selection,
             play: play, edit: edit, typing: typing,
             suspendForEditing: suspendForEditing, toggleReview: toggleReview)
