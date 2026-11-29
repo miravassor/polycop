@@ -370,7 +370,9 @@ final class WordTextView: NSTextView {
 
     /// Takes the cursor to the end of `word`, the one being heard, while the
     /// reader is editing the transcript with nothing selected, into this
-    /// paragraph if the word is here.
+    /// paragraph if the word is here, which becomes the one the reader works
+    /// in: Replay Passage then replays what was just heard. Playback moving
+    /// the cursor is not the reader at work, so following goes on.
     func follow(_ word: NSRange) {
         guard word.length > 0, cursor?.isHeld != true, let window,
             NSMaxRange(word) <= (string as NSString).length
@@ -383,6 +385,7 @@ final class WordTextView: NSTextView {
             window.makeFirstResponder(self)
         }
         setSelectedRange(NSRange(location: NSMaxRange(word), length: 0))
+        if let paragraph { cursor?.activate(paragraph) }
     }
 
     /// Escape leaves the text, so that Space plays and pauses again.
