@@ -34,6 +34,10 @@ final class HostedPage {
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderFront(nil)
+        // Ordering a titled window in narrows it to its screen, 1024 points on
+        // CI, which would fold the inspector; a size set afterwards stays.
+        window.setContentSize(NSSize(width: width, height: 900))
+        try #require(window.contentLayoutRect.width == width)
     }
 
     /// Shows the transcript, as a click on its row in the library does, and
