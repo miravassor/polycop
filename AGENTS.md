@@ -194,9 +194,10 @@ Every page speaks the same visual language. The shared pieces live in
 * Names say what happens, in the app's own words: a recording is audio or video, an
   action that finds terms is Find Terms. One action keeps one name and one SF Symbol
   in the toolbar, the menu and the row.
-* Buttons, menu items and window or sheet titles are in title case, with an ellipsis
-  when the action asks for more before it acts. Labels, pickers, toggles and section
-  headers are in sentence case.
+* Buttons, menu items, section headers (as macOS 26 writes them, see
+  [Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass))
+  and window or sheet titles are in title case, with an ellipsis when the action asks
+  for more before it acts. Labels, pickers and toggles are in sentence case.
 * Alignment comes from the container: `Form`, `LabeledContent` for a label and its
   value, `Grid` for columns, a stack's alignment. No fixed width to line things up.
 * Colour comes from the system: its styles (`.primary`, `.secondary`, `.tint`,
