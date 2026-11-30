@@ -334,7 +334,7 @@ struct LibraryToolbar: ViewModifier {
     let model: AppModel
 
     func body(content: Content) -> some View {
-        let isShown = model.layout.showsLibrary
+        let isShown = model.layout.isLibraryShown
         if #available(macOS 26, *) {
             content.toolbar {
                 if isShown {
