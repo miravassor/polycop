@@ -43,6 +43,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The page's tools are in the toolbar, in one group with no title beside them, so they fit above the text of a split screen window. The window is named after the open transcript in the Window menu.
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
 * Section headers in the Keyboard Shortcuts window and the Glossaries sheet are in title case, as macOS 26 writes them.
+* Playback steps back 1 second when it resumes after a pause, rather than 1.5, enough to hear the last words again. A step back chosen in Settings stays as it was.
 * The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches.
 * Renamed: Import Transcript and Audio is now Import Transcript and Recording, Leave out hesitations is now Remove filler words, and "Word following" is now "Word timings".
 * Correcting a long transcript, and clicking from one paragraph to another, are faster.
