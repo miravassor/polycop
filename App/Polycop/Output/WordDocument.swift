@@ -6,14 +6,23 @@ import AppKit
 /// title as a heading, then each paragraph after its time in bold. macOS
 /// writes the file, the same way the transcript import reads one.
 enum WordDocument {
+    /// Settings keys, shared with the Settings window.
+    static let fontKey = "wordExportFont"
+    static let sizeKey = "wordExportSize"
+    /// Fonts macOS ships and every word processor knows, rather than the
+    /// system font, which Word would replace with whatever it finds.
+    static let fonts = ["Helvetica", "Arial", "Times New Roman", "Georgia", "Verdana"]
+    static let sizes: [Double] = [10, 11, 12, 14]
+    static let defaultFont = "Helvetica"
+    static let defaultSize: Double = 12
+
     static func data(
-        _ paragraphs: [Transcript.Paragraph], title: String, times: Bool = true
+        _ paragraphs: [Transcript.Paragraph], title: String, times: Bool = true,
+        font: String = defaultFont, size: Double = defaultSize
     ) throws -> Data {
-        // Fonts every word processor knows, rather than the system font,
-        // which Word would replace with whatever it finds.
-        let body = NSFont(name: "Helvetica", size: 12) ?? .systemFont(ofSize: 12)
-        let bold = NSFont(name: "Helvetica-Bold", size: 12) ?? .boldSystemFont(ofSize: 12)
-        let heading = NSFont(name: "Helvetica-Bold", size: 18) ?? .boldSystemFont(ofSize: 18)
+        let body = NSFont(name: font, size: size) ?? .systemFont(ofSize: size)
+        let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
+        let heading = NSFontManager.shared.convert(bold, toSize: size * 1.5)
         let spaced = NSMutableParagraphStyle()
         spaced.paragraphSpacing = 10
 

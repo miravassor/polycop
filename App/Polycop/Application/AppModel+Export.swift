@@ -57,7 +57,11 @@ extension AppModel {
             for: entry.name, of: entry.recording, partial: entry.isPartial)
         let text =
             layout == .word
-            ? try WordDocument.data(paragraphs, title: title, times: times)
+            ? try WordDocument.data(
+                paragraphs, title: title, times: times,
+                font: defaults.string(forKey: WordDocument.fontKey) ?? WordDocument.defaultFont,
+                size: defaults.object(forKey: WordDocument.sizeKey) as? Double
+                    ?? WordDocument.defaultSize)
             : Data(Transcript.text(paragraphs, layout: layout, title: title, times: times).utf8)
         return [(suffix: layout.suffix, contents: text)]
     }
