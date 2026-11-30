@@ -78,6 +78,16 @@
         case followingStops
         /// Return to Playback, which follows it again.
         case returnToPlayback
+        /// The window narrowed with room left for both sidebars, which folds
+        /// neither.
+        case resize
+        /// The window narrowed past the room the inspector needs beside the
+        /// library, which folds it.
+        case inspectorFolds
+        /// The window narrowed past the room the library needs, which folds it.
+        case libraryFolds
+        /// The window as wide again as it opened, which shows both.
+        case sidebarsUnfold
     }
 
     /// What each change redraws of the structure. A change that reaches a piece
@@ -114,6 +124,10 @@
         .selectionEnds: [],
         .followingStops: [],
         .returnToPlayback: [],
+        .resize: [],
+        .inspectorFolds: [.page],
+        .libraryFolds: [.window],
+        .sidebarsUnfold: [.window, .page],
     ]
 
     /// Each change redraws exactly the pieces listed for it. Before any is
@@ -138,6 +152,7 @@
             redrew.merge(try await selecting(on: page)) { $1 }
             redrew.merge(try await returning(on: page)) { $1 }
             redrew.merge(try await finding(on: page)) { $1 }
+            redrew.merge(try await resizing(on: page)) { $1 }
             for change in Change.allCases {
                 #expect(redrew[change] == mayRedraw[change], "\(change)")
             }
@@ -513,6 +528,47 @@
             type("\u{1b}", code: 53, in: page.window)
         }
         #expect(navigation.isFollowSuspended)
+        return redrew
+    }
+
+    /// The window narrowed until each sidebar folds, the inspector first, then
+    /// widened again, as tiling it to half a screen and back does. Only the
+    /// columns' own modifiers, which nothing counts, read the window's width, so
+    /// a resize that folds nothing runs no piece. A fold changes what one column
+    /// shows, which the piece declaring that column reads: the split view's
+    /// library in `ContentView`, the page's inspector in `EntryPage`. Nothing
+    /// else runs: the inspector's content is given what it had.
+    @MainActor
+    private func resizing(on page: HostedPage) async throws -> [Change: Set<Redraws.Piece>] {
+        let layout = page.model.layout
+        let library = CGFloat(layout.libraryWidth) + ContentView.libraryInset
+        let both = library + ContentView.pageMinimumWidth + CGFloat(layout.inspectorWidth)
+        let opened = page.window.frame.width
+        try #require(opened > both + 10 && page.shows(library: true, inspector: true))
+        try await settle(page)
+        var redrew: [Change: Set<Redraws.Piece>] = [:]
+
+        redrew[.resize] = try await redrawn(
+            in: page.model, drawn: { abs(layout.windowWidth - Double(both + 10)) < 1 }
+        ) {
+            page.setWidth(both + 10)
+        }
+        #expect(page.shows(library: true, inspector: true))
+        redrew[.inspectorFolds] = try await redrawn(
+            in: page.model, drawn: { page.shows(library: true, inspector: false) }
+        ) {
+            page.setWidth(both - 10)
+        }
+        redrew[.libraryFolds] = try await redrawn(
+            in: page.model, drawn: { page.shows(library: false, inspector: false) }
+        ) {
+            page.setWidth(library + ContentView.pageMinimumWidth - 10)
+        }
+        redrew[.sidebarsUnfold] = try await redrawn(
+            in: page.model, drawn: { page.shows(library: true, inspector: true) }
+        ) {
+            page.setWidth(opened)
+        }
         return redrew
     }
 
