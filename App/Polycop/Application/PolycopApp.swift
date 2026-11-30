@@ -148,6 +148,9 @@ struct PolycopApp: App {
                 Section("Playback") {
                     PlaybackSettings()
                 }
+                Section("Word Export") {
+                    WordExportSettings()
+                }
                 Section("Updates") {
                     UpdateSettings()
                 }
@@ -273,6 +276,25 @@ private struct UpdateSettings: View {
         }
         Button("Check Now") { UpdatePrompt.checkForUpdates() }
     }
+}
+
+/// The font of Word exports, for a course that asks for one.
+private struct WordExportSettings: View {
+    @AppStorage(WordDocument.fontKey) private var font = WordDocument.defaultFont
+    @AppStorage(WordDocument.sizeKey) private var size = WordDocument.defaultSize
+
+    var body: some View {
+        Picker("Font", selection: $font) {
+            ForEach(WordDocument.fonts, id: \.self) { Text($0).tag($0) }
+        }
+        Picker("Size", selection: $size) {
+            ForEach(WordDocument.sizes, id: \.self) { Text("\($0.formatted()) pt").tag($0) }
+        }
+    }
+}
+
+#Preview {
+    Form { WordExportSettings() }.formStyle(.grouped).frame(width: 420)
 }
 
 /// How playback helps correcting: a step back on resume, a pause while typing
