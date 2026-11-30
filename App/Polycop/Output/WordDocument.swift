@@ -12,7 +12,8 @@ enum WordDocument {
     /// Fonts macOS ships and every word processor knows, rather than the
     /// system font, which Word would replace with whatever it finds.
     static let fonts = ["Helvetica", "Arial", "Times New Roman", "Georgia", "Verdana"]
-    static let sizes: [Double] = [10, 11, 12, 14]
+    /// The sizes of Word's own menu, from 8 to 18 points.
+    static let sizes: [Double] = [8, 9, 10, 11, 12, 14, 16, 18]
     static let defaultFont = "Helvetica"
     static let defaultSize: Double = 12
 
