@@ -14,6 +14,10 @@ final class WindowLayout {
     static let libraryWidthKey = "libraryWidth"
     static let inspectorWidthKey = "inspectorWidth"
     static let openFoldersKey = "openFolders"
+    static let showsPinnedKey = "showsPinned"
+    static let showsUnfiledKey = "showsUnfiled"
+    static let showsFoldersKey = "showsFolders"
+    static let showsRecentlyDeletedKey = "showsRecentlyDeleted"
     static let librarySortKey = "librarySort"
 
     /// The reader's choices, which only their own actions change: the
@@ -49,10 +53,29 @@ final class WindowLayout {
     var openFolders: Set<UUID> {
         didSet { defaults.set(openFolders.map(\.uuidString), forKey: Self.openFoldersKey) }
     }
+    /// Whether the sidebar's Pinned section is expanded.
+    var showsPinned: Bool {
+        didSet { defaults.set(showsPinned, forKey: Self.showsPinnedKey) }
+    }
+    /// Whether the sidebar's Unfiled section is expanded.
+    var showsUnfiled: Bool {
+        didSet { defaults.set(showsUnfiled, forKey: Self.showsUnfiledKey) }
+    }
+    /// Whether the sidebar's Folders section is expanded.
+    var showsFolders: Bool {
+        didSet { defaults.set(showsFolders, forKey: Self.showsFoldersKey) }
+    }
+    /// Whether the sidebar's Recently Deleted section is expanded.
+    var showsRecentlyDeleted: Bool {
+        didSet { defaults.set(showsRecentlyDeleted, forKey: Self.showsRecentlyDeletedKey) }
+    }
     /// How transcripts in folders and outside them are ordered.
     var sort: LibrarySort {
         didSet { defaults.set(sort.rawValue, forKey: Self.librarySortKey) }
     }
+    /// Transient sidebar filter, reset on launch so nothing stays hidden by surprise.
+    var filter: LibraryFilter = .all
+    var searchQuery = ""
 
     /// The window's content width: each sidebar folds when the window has no
     /// room for it beside the page at its own width, the inspector first, and
@@ -268,6 +291,11 @@ final class WindowLayout {
         openFolders = Set(
             (defaults.stringArray(forKey: Self.openFoldersKey) ?? [])
                 .compactMap(UUID.init(uuidString:)))
+        showsPinned = defaults.object(forKey: Self.showsPinnedKey) as? Bool ?? true
+        showsUnfiled = defaults.object(forKey: Self.showsUnfiledKey) as? Bool ?? true
+        showsFolders = defaults.object(forKey: Self.showsFoldersKey) as? Bool ?? true
+        showsRecentlyDeleted =
+            defaults.object(forKey: Self.showsRecentlyDeletedKey) as? Bool ?? true
         sort =
             defaults.string(forKey: Self.librarySortKey)
             .flatMap(LibrarySort.init(rawValue:)) ?? .newestFirst
@@ -291,7 +319,7 @@ nonisolated enum LibrarySort: String, Sendable {
     case name
 
     /// Whether `first` appears before `second` in the sidebar.
-    func areInIncreasingOrder(_ first: Entry, _ second: Entry) -> Bool {
+    func areInIncreasingOrder(_ first: LibraryItem, _ second: LibraryItem) -> Bool {
         switch self {
         case .newestFirst:
             if first.added != second.added { return first.added > second.added }
@@ -305,7 +333,28 @@ nonisolated enum LibrarySort: String, Sendable {
         return first.id.uuidString < second.id.uuidString
     }
 
-    func sorted(_ entries: [Entry]) -> [Entry] {
-        entries.sorted(by: areInIncreasingOrder)
+    func sorted(_ items: [LibraryItem]) -> [LibraryItem] {
+        items.sorted(by: areInIncreasingOrder)
+    }
+}
+
+/// Filters what the sidebar lists without changing saved transcript assignments.
+nonisolated enum LibraryFilter: Hashable, Sendable {
+    case all
+    case pinned
+    case unreviewed
+    case flair(TranscriptFlair.Kind)
+    case tag(String)
+    case color(FolderColor)
+
+    var title: String {
+        switch self {
+        case .all: String(localized: "All Transcripts")
+        case .pinned: String(localized: "Pinned")
+        case .unreviewed: String(localized: "Unreviewed")
+        case .flair(let kind): kind.title
+        case .tag(let title): title
+        case .color(let color): color.title
+        }
     }
 }

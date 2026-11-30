@@ -42,25 +42,40 @@ Find Terms (`TermFinder`) reads the chosen documents itself, through `Documents`
   extensions (`AppModel+Transcription`, `+Editing`, `+Library`, ...) add
   behaviour, never stored state.
 * `WindowLayout`, on `AppModel`, keeps how the reader left the window across
-  launches: the library and the inspector, their widths, the folders open, and
-  how transcripts are sorted. It also decides what the window shows: the
-  reader's choices folded to the window's width (`windowWidth`), each sidebar
-  by what it needs at its own width, the inspector first, opened and closed
-  without animation; a sidebar the reader opens where it does not fit shows
-  alone and narrower. The split view gets that and nothing back, since SwiftUI
-  writes AppKit's state back through the same binding as a reader's action:
-  the choices change only through the sidebars' buttons and View menu commands
-  (`LibraryToggle`, `InspectorToggle`, `SidebarToggleCommands`), and a width
-  only as the reader drags its divider (`LibraryColumn`, `InspectorColumn`).
+  launches: the library and the inspector, their widths, the folders open,
+  which sidebar sections are expanded (`Pinned`, `Unfiled`, `Folders`,
+  `Recently Deleted`), and how transcripts are sorted. Transient library search
+  text and active flair or colour filters also live on `WindowLayout`. It
+  decides what the window shows: the reader's choices folded to the window's
+  width (`windowWidth`), each sidebar by what it needs at its own width, the
+  inspector first, opened and closed without animation; a sidebar the reader
+  opens where it does not fit shows alone and narrower. The split view gets
+  that and nothing back, since SwiftUI writes AppKit's state back through the
+  same binding as a reader's action: the choices change only through the
+  sidebars' buttons and View menu commands (`LibraryToggle`, `InspectorToggle`,
+  `SidebarToggleCommands`), and a width only as the reader drags its divider
+  (`LibraryColumn`, `InspectorColumn`).
   `AppModel+Pane` reopens the transcript left open.
 * `Entry` is a value: one recording, its settings, the segments the engine
   wrote, the paragraphs as corrected, and where the reader left it. Every
   change to an entry goes through `AppModel.updateEntry`, which writes it to
   disk; a new entry is written by the action that makes it (adding, retrying,
   duplicating or importing).
+* What the views that declare the window's structure read, by the rule
+  "Window structure reads no record" in `AGENTS.md`:
+  * `AppModel.library` (`LibraryFacts`) keeps a `LibraryItem` per record (name,
+    state, folder, pin, flairs, whether it has text or was edited) and
+    `hasWaiting`, derived from `entries` and `folders` and set only when a
+    value differs. The sidebar, the selection page and the File menu read it.
+  * `isBusy` is whether work is under way or paused, kept apart from `stage`,
+    whose progress changes at each tick.
+  * `undoable` is the set of transcripts with a step to take back, which
+    `canUndo(_:)` reads. `undoSteps`, which grows at each correction, is
+    unobserved, so only a transcript gaining its first step or losing its last
+    notifies. `AGENTS.md` gives the rules.
 * `Player` owns playback state (position, playing, speed) and is owned by
   `AppModel`. Views read it; `AppModel`, the player bar and the pause for
-  typing in `EntryView` change it.
+  typing in `EntryText` change it.
 * Views keep only presentation state (`@State`: hover, popovers, scroll
   frames). What must survive a view going away belongs to `AppModel`.
 * Text being typed lives in the paragraph's `NSTextView` until
@@ -115,11 +130,57 @@ one decision it makes for a recording.
 
 ## Editing and playback
 
+* The transcript page is four views, so that the text redraws alone. `EntryView`
+  resolves `model.entry(id)` so changes to other records stop there and hands
+  the record to `LoadedEntryView`. `LoadedEntryView` updates `PageSegments`
+  synchronously when its inputs change and builds `EntryPage.Facts`, which a
+  correction leaves equal. `EntryPage` owns the page structure, title, toolbar
+  (`EntryTools`), inspector (`EntryInspector`), focused values, dialogs,
+  `PageNavigationState`, `ParagraphCursor` and `TranscriptFind`. `EntryText`
+  below it reads the record again and draws progress, notices, Find, the text
+  and the player; it
+  owns the selection across paragraphs (`PageSelection`) as default `@State`
+  rather than state built in an initializer each update runs, and no view of the
+  structure reads its `isEmpty`, so making or ending one does not run
+  `EntryPage`. When the page was following playback, stopping following also runs
+  `EntryText`, the player bar and the Playback menu so Return to Playback lights.
+  `PageNavigationState`, which the text and the Playback menu read, and
+  `TranscriptFind`, which the text and the tools read, are objects of the page
+  that `EntryPage` does not read, so scrolling away from playback or searching
+  does not run it. The paragraph the reader works in, which Replay Passage, the
+  steps and the flags act from, is the page's `ParagraphCursor`, read only by
+  the edge of each row: a click into another paragraph that leaves following as
+  it was runs neither `EntryText` nor the list. It also keeps, for the text views, whether a click holds the
+  cursor where the reader put it and whether the row being edited was hidden
+  with the cursor in it, for the cursor that follows playback.
 * A paragraph is an `NSTextView` (`ParagraphEditor`) inside a lazy list
   (`TranscriptView`). Word times come from `WordLayout`, which places the
-  engine's timed words on the corrected text with a word diff (`Edits`). The
+  engine's timed words on the corrected text with a word diff (`Edits`). A
+  drag past the text in sight scrolls the page by AppKit's autoscroll, which
+  takes the player's height, a content inset SwiftUI gives the scroll view, as
+  the foot of the text (tried on macOS 26, not on 14 and 15). The lazy list
+  hides a row scrolled out of sight and takes it out of the window about a
+  screen further, while AppKit goes on tracking a drag in it, so
+  `WordTextView` asks the scroll view it was in at the press rather than its
+  own ancestors. The
   page has one selection, in the paragraph with the focus: a paragraph the
-  reader leaves drops its own (`WordTextView`).
+  reader leaves drops its own (`WordTextView`). A selection across paragraphs
+  is the page's (`PageSelection`), by place in the transcript, since rows
+  scrolled far away have no text view. It reads the paragraphs from the model,
+  once typing is handed over, and keeps those it was made on to tell, when
+  they change, whether it still stands. A drag is followed in `WordTextView`'s
+  `setSelectedRanges`, which AppKit documents as called in response to user
+  action and which, tried on macOS 26 alone, its tracking calls at each move
+  even outside the view; the paragraph under the pointer is found among the
+  text views the editors register with the page. Each of those text views
+  draws its part as a temporary attribute, told by the selection as it moves,
+  so a drag redraws no view of SwiftUI. A responder of the page
+  (`SelectionResponder`) holds the focus for the selection: Copy, Select All,
+  Escape and the arrows, and a local monitor that sees a press before the window
+  moves the focus, for Shift-click and the menu of a secondary click on the
+  selection. Select All selects the paragraph, then the whole transcript: in a
+  paragraph whose text is all selected, or while text is selected across
+  paragraphs, it selects the whole transcript through the page's selection.
 * Undo has two histories. Each paragraph's text view keeps its own
   `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
   model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo
@@ -128,8 +189,9 @@ one decision it makes for a recording.
   in the background.
 * The player bar, floating over the foot of the text, and `SpaceToPlay` drive
   `Player`. The bar's paragraph steps and the way back to playback
-  (`ParagraphSteps`) also reach the Playback menu as a focused value, with their
-  shortcuts. The paragraph under the pointer, by its time in the text or on the
+  (`ParagraphSteps`, given the id and `ParagraphSteps.Facts`, which read the
+  paragraphs when they act) also reach the Playback menu as a focused value,
+  with their shortcuts. The paragraph under the pointer, by its time in the text or on the
   bar's timeline (`PlayerTimeline`), belongs to the page (`ParagraphPointer`), which
   hands it to both; only what draws it reads it. The inspector beside
   the text (`EntryInspector`) holds the video, above a grouped form so that it takes the
@@ -154,7 +216,7 @@ Everything lives in `~/Library/Application Support/Polycop/`:
 
 | Folder | Content | Owner |
 |---|---|---|
-| `History/` | one JSON file per entry | `HistoryStore` |
+| `History/` | one JSON file per entry, plus `folders.json` and `folder-details.json` | `HistoryStore` |
 | `Glossaries/` | one text file per course, and its remembered corrections | `GlossaryStore`, `CourseCorrections` |
 | `Models/` | downloaded or imported weights | `ModelStore`, `ModelDownloader` |
 | `Snapshots/` | copies of `History/` and `Glossaries/` from before a new version opened them | `LibrarySnapshots` |
