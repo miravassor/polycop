@@ -5,7 +5,7 @@ import SwiftUI
 struct ShortcutHelpView: View {
     var body: some View {
         Form {
-            Section("Playback and correction") {
+            Section("Playback and Correction") {
                 shortcut("Play or pause, outside the text", "Space")
                 shortcut("Play or pause, anywhere", "⇧⌘Space")
                 shortcut("Play or pause, on the video", "Click")
@@ -29,7 +29,7 @@ struct ShortcutHelpView: View {
                 )
                 .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Search in the current transcript") {
+            Section("Search in the Current Transcript") {
                 shortcut("Find", "⌘F")
                 shortcut("Find and replace", "⌥⌘F")
                 shortcut("Next result", "⌘G")

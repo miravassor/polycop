@@ -42,6 +42,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Export… (⌘S) makes a new file each time and always asks where. The format and its options are set in the inspector, and a new transcript starts from the format chosen last. Subtitles (SRT) is a format of its own, for a model that times its sentences, rather than a file beside the text.
 * The page's tools are in the toolbar, in one group with no title beside them, so they fit above the text of a split screen window. The window is named after the open transcript in the Window menu.
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
+* Section headers are in title case, as macOS 26 writes them, in the Keyboard Shortcuts window too.
 * The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches.
 * Renamed: Import Transcript and Audio is now Import Transcript and Recording, Leave out hesitations is now Remove filler words, and "Word following" is now "Word timings".
 * Correcting a long transcript, and clicking from one paragraph to another, are faster.
