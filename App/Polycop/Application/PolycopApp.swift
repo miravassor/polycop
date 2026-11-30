@@ -91,7 +91,7 @@ struct PolycopApp: App {
         // The library, the text at its reading width with its margins, and the
         // inspector, side by side on first launch; macOS keeps the size after.
         .defaultSize(
-            width: ContentView.idealLibraryWidth
+            width: ContentView.idealLibraryWidth + ContentView.libraryInset
                 + EntryView.readingWidth(textSize: ReadingSettings.defaultTextSize)
                 + 2 * Spacing.page
                 + EntryView.idealInspectorWidth,
@@ -110,11 +110,10 @@ struct PolycopApp: App {
             PlaybackCommands(reading: model.reading)
             // Show and hide the library, with Control-Command-S, and the
             // inspector, with Control-Command-I.
-            SidebarCommands()
+            SidebarToggleCommands()
             CommandGroup(after: .sidebar) {
                 LibraryFilterAndSortMenu(model: model)
             }
-            InspectorCommands()
             CompareCommand()
             CommandGroup(after: .help) {
                 Button("Keyboard Shortcuts…") { openWindow(id: "shortcuts") }

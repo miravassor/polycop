@@ -87,51 +87,23 @@ extension EntryInspector.Facts {
 struct InspectorColumn: ViewModifier {
     let layout: WindowLayout
 
+    private var maxWidth: CGFloat { layout.maxInspectorColumnWidth }
+
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {
-                layout.inspectorWidth = max($0, EntryView.inspectorWidths.lowerBound)
+                layout.recordInspectorWidth($0)
             }
             .inspectorColumnWidth(
-                min: EntryView.inspectorWidths.lowerBound, ideal: layout.inspectorWidth,
-                max: EntryView.inspectorWidths.upperBound
+                min: EntryView.inspectorWidths.lowerBound,
+                ideal: min(CGFloat(layout.inspectorWidth), maxWidth),
+                max: maxWidth
             )
-    }
-}
-
-/// The inspector's button, at the trailing edge of the toolbar above it, the
-/// mirror of the library's button at the leading edge. On macOS 26 it has the
-/// toolbar's glass only while the inspector is hidden, as the library's has
-/// while the library is: over the inspector's own glass it has none. Each
-/// page declares it, rather than the inspector's content, where its glass
-/// followed the inspector late. Branched here rather than inside the toolbar,
-/// where an availability check needs macOS 14.5.
-struct InspectorToggle: ViewModifier {
-    @Binding var isShown: Bool
-
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.toolbar {
-                ToolbarSpacer(.flexible)
-                ToolbarItem { button }
-                    .sharedBackgroundVisibility(isShown ? .hidden : .automatic)
-            }
-        } else {
-            content.toolbar {
-                Spacer()
-                button
-            }
-        }
-    }
-
-    private var button: some View {
-        Button {
-            isShown.toggle()
-        } label: {
-            Label("Inspector", systemImage: "sidebar.trailing")
-        }
-        .help(isShown ? "Hide the inspector" : "Show the inspector")
+            // Dragged past its minimum, its divider would shut it behind the
+            // layout, which SwiftUI would not open again: only its button and
+            // command hide it.
+            .interactiveDismissDisabled()
     }
 }

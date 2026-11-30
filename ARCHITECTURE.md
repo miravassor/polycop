@@ -45,7 +45,16 @@ Find Terms (`TermFinder`) reads the chosen documents itself, through `Documents`
   launches: the library and the inspector, their widths, the folders open,
   which sidebar sections are expanded (`Pinned`, `Unfiled`, `Folders`,
   `Recently Deleted`), and how transcripts are sorted. Transient library search
-  text and active flair or colour filters also live on `WindowLayout`.
+  text and active flair or colour filters also live on `WindowLayout`. It
+  decides what the window shows: the reader's choices folded to the window's
+  width (`windowWidth`), each sidebar by what it needs at its own width, the
+  inspector first, opened and closed without animation; a sidebar the reader
+  opens where it does not fit shows alone and narrower. The split view gets
+  that and nothing back, since SwiftUI writes AppKit's state back through the
+  same binding as a reader's action: the choices change only through the
+  sidebars' buttons and View menu commands (`LibraryToggle`, `InspectorToggle`,
+  `SidebarToggleCommands`), and a width only as the reader drags its divider
+  (`LibraryColumn`, `InspectorColumn`).
   `AppModel+Pane` reopens the transcript left open.
 * `Entry` is a value: one recording, its settings, the segments the engine
   wrote, the paragraphs as corrected, and where the reader left it. Every

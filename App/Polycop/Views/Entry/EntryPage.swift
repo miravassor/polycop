@@ -69,8 +69,8 @@ struct EntryPage: View {
         .libraryWarnings(model)
         .navigationTitle(facts.name)
         .toolbar { pageTools }
-        .modifier(InspectorToggle(isShown: Bindable(model.layout).showsInspector))
-        .inspector(isPresented: Bindable(model.layout).showsInspector) { inspector }
+        .modifier(InspectorToggle(layout: model.layout))
+        .inspector(isPresented: .constant(model.layout.isInspectorShown)) { inspector }
         // The Playback menu's steps and File menu transcript commands, which
         // work with the inspector and sidebar hidden.
         .focusedSceneValue(\.paragraphSteps, steps)

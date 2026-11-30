@@ -28,30 +28,42 @@ struct ContentView: View {
         _selection = State(initialValue: model.pane == .new ? [] : [model.pane])
     }
 
-    /// Room for the library, the page with its player and the inspector, so
-    /// that nothing is cut; hiding the inspector narrows it.
-    private var minimumWidth: CGFloat {
-        guard layout.showsInspector, selectedEntryCount <= 1 else { return 860 }
-        // At its widest: macOS squeezes a column below its minimum otherwise.
-        let library = layout.showsLibrary ? Self.libraryWidths.upperBound : 0
-        return max(860, library + PlayerBar.narrowest + 2 * Spacing.page + layout.inspectorWidth)
-    }
-    /// The library shown or hidden.
+    /// The narrowest page: the player bar and the page margins around it. A
+    /// window narrower than its sidebars folds the inspector first, then the
+    /// library, so split screen can reach half of any display.
+    static let pageMinimumWidth: CGFloat = PlayerBar.narrowest + 2 * Spacing.page
+    /// The library shown or hidden, as the layout decides; what SwiftUI
+    /// writes back changes nothing (`WindowLayout.isLibraryShown`).
     private var columns: Binding<NavigationSplitViewVisibility> {
-        Binding(
-            get: { layout.showsLibrary ? .automatic : .detailOnly },
-            set: { layout.showsLibrary = $0 != .detailOnly })
+        .constant(layout.isLibraryShown ? .automatic : .detailOnly)
     }
-    /// The library's widths: by default about as wide as the inspector, so
-    /// the text sits between two balanced columns.
-    static let libraryWidths: ClosedRange<CGFloat> = 220...340
-    static let idealLibraryWidth: CGFloat = 300
+    /// The margin macOS 26 leaves outside the floating sidebar platter, which
+    /// the inspector on the trailing edge does not have.
+    static var libraryInset: CGFloat {
+        if #available(macOS 26, *) { PlayerBar.foot } else { 0 }
+    }
+    /// The library's widths, up to the inspector's widest with the floating
+    /// sidebar's leading margin included.
+    static var libraryWidths: ClosedRange<CGFloat> {
+        220...(EntryView.inspectorWidths.upperBound - libraryInset)
+    }
+    /// The inspector's ideal width with the floating sidebar's leading margin
+    /// included, so that both side columns first take the same room from the
+    /// window's edges and keep the middle page centred.
+    static var idealLibraryWidth: CGFloat {
+        EntryView.idealInspectorWidth - libraryInset
+    }
 
     var body: some View {
         // For RedrawTests, in the test host only.
         let _ = Redraws.count(.window, in: model)
         applyingSheets(to: applyingDialogs(to: splitContent))
-            .minimumSize(width: minimumWidth, height: 600)
+            .minimumSize(width: Self.pageMinimumWidth, height: 600)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                layout.windowWidth = Double($0)
+            }
             .disabled(model.isShuttingDown)
             .dropDestination(for: URL.self) { urls, _ in
                 guard !model.isShuttingDown else { return false }
@@ -61,53 +73,19 @@ struct ContentView: View {
     }
 
     private var splitContent: some View {
-        NavigationSplitView(columnVisibility: columns) {
-            LibrarySidebar(
-                model: model,
-                selection: $selection,
-                removing: $removing,
-                moving: $moving,
-                destinationFolder: $destinationFolder,
-                tagging: $tagging,
-                renamedEntry: $renamedEntry,
-                entryName: $entryName,
-                reverting: $reverting
-            )
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                if Self.libraryWidths.contains($0) { layout.libraryWidth = $0 }
+        Group {
+            // Nothing until the window's width is known, which its first
+            // layout tells: a split view drawn before would open the inspector
+            // of a window too narrow for it, over the page, until its next
+            // update. SwiftUI draws the library on a split view's first frame
+            // whatever it is told, within the room the page leaves it.
+            if layout.hasMeasuredWindow {
+                splitView
+            } else {
+                Color.clear
             }
-            .navigationSplitViewColumnWidth(
-                min: Self.libraryWidths.lowerBound, ideal: layout.libraryWidth,
-                max: Self.libraryWidths.upperBound
-            )
-        } detail: {
-            Group {
-                if selectedEntryCount > 1 {
-                    SelectionView(
-                        model: model, selection: selection,
-                        move: { ids in
-                            destinationFolder = nil
-                            moving = ids
-                        },
-                        remove: { removing = $0 },
-                        tag: { tagging = $0 }
-                    )
-                    .libraryWarnings(model)
-                } else if let page = UnavailableRecordPage(model: model) {
-                    page.libraryWarnings(model)
-                } else if case .entry(let id) = model.pane {
-                    EntryView(model: model, id: id)
-                        .id(id)
-                } else {
-                    NewTranscriptionView(model: model)
-                }
-            }
-            // The detail column asks for a minimum of its own: the player
-            // under the text, and the page's margins.
-            .minimumSize(width: PlayerBar.narrowest + 2 * Spacing.page, height: 450)
         }
+        .focusedSceneValue(\.windowLayout, layout)
         .onChange(of: selection) { _, chosen in
             // Several rows are a selection to act on, not a page to show, so
             // the window only follows a single one.
@@ -160,6 +138,51 @@ struct ContentView: View {
             Text("Folders organize your library. Audio files stay where they are.")
         }
         .modifier(RenameAlert(renamed: $renamedEntry, name: $entryName, model: model))
+    }
+
+    private var splitView: some View {
+        NavigationSplitView(columnVisibility: columns) {
+            LibrarySidebar(
+                model: model,
+                selection: $selection,
+                removing: $removing,
+                moving: $moving,
+                destinationFolder: $destinationFolder,
+                tagging: $tagging,
+                renamedEntry: $renamedEntry,
+                entryName: $entryName,
+                reverting: $reverting
+            )
+            // Inside the column's width: outside it, the toolbar's modifiers
+            // leave the library at the split view's own narrowest width.
+            .modifier(LibraryToggle(layout: layout))
+            .modifier(LibraryColumn(layout: layout))
+        } detail: {
+            Group {
+                if selectedEntryCount > 1 {
+                    SelectionView(
+                        model: model, selection: selection,
+                        move: { ids in
+                            destinationFolder = nil
+                            moving = ids
+                        },
+                        remove: { removing = $0 },
+                        tag: { tagging = $0 }
+                    )
+                    .libraryWarnings(model)
+                } else if let page = UnavailableRecordPage(model: model) {
+                    page.libraryWarnings(model)
+                } else if case .entry(let id) = model.pane {
+                    EntryView(model: model, id: id)
+                        .id(id)
+                } else {
+                    NewTranscriptionView(model: model)
+                }
+            }
+            // The detail column asks for a minimum of its own: the player
+            // under the text, and the page's margins.
+            .minimumSize(width: Self.pageMinimumWidth, height: 450)
+        }
     }
 
     private func applyingDialogs(to content: some View) -> some View {

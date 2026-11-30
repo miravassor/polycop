@@ -5,7 +5,8 @@ import SwiftUI
 
 // The shapes the app repeats beyond the system's own: what floats at the foot
 // of a page, a page's main action, notices, and the edge of a text editor,
-// with a control's corners; and the spacing and text of each role.
+// with a control's corners; and the spacing and text of each role. The
+// sidebars' buttons are in `SidebarButtons.swift`.
 
 /// The space each role takes. A small gap inside a row is the stack's own,
 /// with no number.

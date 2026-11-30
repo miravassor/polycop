@@ -123,9 +123,10 @@ extension AppScene {
                 // Through the application, whose monitors see it first, as the page's does.
                 if let click { NSApp.sendEvent(click) }
             }),
-        AppScene(name: "library") { stage in
-            arrangeLibrary(stage)
-        },
+        AppScene(
+            name: "library",
+            arrange: { stage in arrangeLibrary(stage) },
+            act: { window in makeRoomForLibrary(in: window) }),
         AppScene(name: "library-collapsed") { stage in
             arrangeLibrary(stage)
             if let extra = stage.model.duplicate(stage.second),
@@ -148,13 +149,27 @@ extension AppScene {
             stage.model.layout.openFolders = Set(
                 stage.model.folders.filter { $0.name == "Biology" }.map(\.id)
             )
+        } act: { window in
+            makeRoomForLibrary(in: window)
         },
         AppScene(name: "library-filtered") { stage in
             arrangeLibrary(stage)
             stage.model.layout.filter = .unreviewed
             stage.model.layout.openFolders = []
+        } act: { window in
+            makeRoomForLibrary(in: window)
         },
     ]
+
+    /// A window with room for the library beside the page at its own width:
+    /// the smallest folds it, and would show no library.
+    private static func makeRoomForLibrary(in window: NSWindow) {
+        let minimum =
+            ContentView.idealLibraryWidth + ContentView.libraryInset + ContentView.pageMinimumWidth
+        if (window.contentView?.frame.width ?? 0) < minimum {
+            window.setContentSize(NSSize(width: minimum, height: 600))
+        }
+    }
 
     private static func arrangeLibrary(_ stage: Stage) {
         stage.finish(stage.first)

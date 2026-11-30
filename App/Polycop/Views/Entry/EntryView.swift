@@ -11,7 +11,7 @@ struct EntryView: View {
     /// Resizable as the library is: from the narrowest that keeps every label
     /// whole to room for a larger picture.
     static let inspectorWidths: ClosedRange<CGFloat> = 360...520
-    static let idealInspectorWidth: CGFloat = 380
+    static let idealInspectorWidth: CGFloat = 360
 
     /// About 75 characters a line, times included, at a text size.
     static func readingWidth(textSize: Double) -> CGFloat { 40 * textSize + 160 }

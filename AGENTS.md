@@ -164,6 +164,12 @@ Every page speaks the same visual language. The shared pieces live in
   timeline, since no system slider magnifies its marks under the pointer or opens a
   passage on a double click, and the fold of an inspector's section, since the form's own
   hangs its arrow outside the titles.
+* The sidebars' buttons and their View menu commands are the app's own (`LibraryToggle`,
+  `InspectorToggle`, `SidebarToggleCommands`), in the system's place, with its symbols,
+  words and shortcuts. The system's reach a column through AppKit, which SwiftUI reports
+  back as it reports the window folding one, so the reader's choice could not be told
+  from a fold. The sidebars open and close without sliding, folds included: while the
+  inspector slides, SwiftUI ignores the next change to it.
 * Text editors: `editorBorder()`, with the corners of a control.
 * Warnings and failures: a `Notice`, `.warning` or `.failure`, each with one symbol
   and colour; a notice with a symbol of its own is a `Label` with `notice(_:)`. Colour
