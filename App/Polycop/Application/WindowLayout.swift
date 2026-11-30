@@ -80,9 +80,11 @@ final class WindowLayout {
     /// The window's content width: each sidebar folds when the window has no
     /// room for it beside the page at its own width, the inspector first, and
     /// comes back when it has. The fold is decided here rather than left to the
-    /// split view: SwiftUI's lets the window overflow instead of folding, and
-    /// reports a column it folds as it reports the reader's press, so the
-    /// reader's choice could not be told from a fold.
+    /// split view: SwiftUI's lets the page overflow the window instead of
+    /// folding, even with the page's minimum given through
+    /// `navigationSplitViewColumnWidth(min:)` and the library free to collapse
+    /// on a resize; and it reports a column it folds as it reports the
+    /// reader's press, so the reader's choice could not be told from a fold.
     var windowWidth: Double = .infinity {
         didSet {
             if !hasMeasuredWindow, windowWidth.isFinite { hasMeasuredWindow = true }
