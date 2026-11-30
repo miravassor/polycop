@@ -60,6 +60,7 @@ private func readBack(_ data: Data) throws -> NSAttributedString {
 
     func font(of text: String) throws -> NSFont {
         let range = (document.string as NSString).range(of: text)
+        try #require(range.location != NSNotFound)
         return try #require(
             document.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
     }
@@ -69,7 +70,8 @@ private func readBack(_ data: Data) throws -> NSAttributedString {
     let time = try font(of: "00:00:00")
     #expect(time.familyName == "Times New Roman")
     #expect(time.fontDescriptor.symbolicTraits.contains(.bold))
-    #expect(try font(of: "cours").pointSize > 11)
+    let title = try #require(document.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+    #expect(title.pointSize == 16.5)
     await model.finishWrites()
 }
 

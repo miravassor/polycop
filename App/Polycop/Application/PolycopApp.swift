@@ -293,6 +293,10 @@ private struct WordExportSettings: View {
     }
 }
 
+#Preview {
+    Form { WordExportSettings() }.formStyle(.grouped).frame(width: 420)
+}
+
 /// How playback helps correcting: a step back on resume, a pause while typing
 /// and a resume once typing stops. Following is chosen in the Text and
 /// Playback menus.
