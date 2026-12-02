@@ -10,13 +10,10 @@ struct PolycopApp: App {
     @Environment(\.openWindow) private var openWindow
 
     init() {
-        // Leftovers of a run that did not quit normally, removed once at launch
-        // and before the model reads the folders. Not in the model itself: tests
-        // and previews create models while files are being written. Skipped
-        // while another copy runs, since its downloads and playback copies are
-        // in those folders, such as the test host's. A test run and a second
-        // copy leave them to the copy that has the library.
-        if !Self.isHostingTests, !Self.isSecondCopy, !Self.isAnotherCopyRunning {
+        Self.claimLibraryOwnership()
+        // Clean up after a crash. Only the copy that owns the library does it:
+        // another running copy, or the test host, may still be writing there.
+        if !Self.isHostingTests, !Self.isSecondCopy, Self.otherCopies.isEmpty {
             ModelStore.sweep()
             Player.sweep()
         }
@@ -36,20 +33,34 @@ struct PolycopApp: App {
     /// Whether another copy of the app has the user's library. Each copy
     /// writes what it read at launch, so a second one would write over the
     /// first one's changes: it opens nothing and hands over instead.
-    static let isSecondCopy = !isHostingTests && (!HistoryStore.claim() || isOlderCopyRunning)
+    private(set) static var isSecondCopy = false
+    private static var ownershipClaimed = false
+    private static var ownFolder: URL?
+
+    private static func claimLibraryOwnership() {
+        guard !ownershipClaimed else { return }
+        ownershipClaimed = true
+        isSecondCopy = !isHostingTests && (!HistoryStore.claim() || isOlderCopyRunning)
+        if isHostingTests || isSecondCopy {
+            ownFolder = URL.temporaryDirectory.appending(path: "Polycop \(UUID().uuidString)")
+        }
+    }
+
+    static var otherCopies: [NSRunningApplication] {
+        guard let identifier = Bundle.main.bundleIdentifier else { return [] }
+        let current = NSRunningApplication.current.processIdentifier
+        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .filter { $0.processIdentifier != current }
+    }
 
     /// Whether a copy of an earlier build is open. Builds before the library
     /// lock, such as 0.3.2, open the library without taking it, so the lock
     /// alone does not see them.
     private static var isOlderCopyRunning: Bool {
-        guard let identifier = Bundle.main.bundleIdentifier else { return false }
-        let current = NSRunningApplication.current.processIdentifier
         let own = build(of: Bundle.main)
-        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .contains { other in
-                other.processIdentifier != current
-                    && (other.bundleURL.flatMap(Bundle.init(url:)).map(build(of:)) ?? own) < own
-            }
+        return otherCopies.contains { other in
+            (other.bundleURL.flatMap(Bundle.init(url:)).map(build(of:)) ?? own) < own
+        }
     }
 
     private static func build(of bundle: Bundle) -> Int {
@@ -60,25 +71,16 @@ struct PolycopApp: App {
     /// one of their own, since opening the user's marks what was waiting or
     /// running as stopped, and glossaries and playback copies of their own
     /// beside it. Models are only read, so they stay the user's.
-    static let library = ownFolder?.appending(path: "History") ?? HistoryStore.directory
-    static let glossaries = ownFolder?.appending(path: "Glossaries") ?? GlossaryStore.directory
-    static let playbackCopies = ownFolder?.appending(path: "Replay") ?? Player.copies
+    static var library: URL { ownFolder?.appending(path: "History") ?? HistoryStore.directory }
+    static var glossaries: URL {
+        ownFolder?.appending(path: "Glossaries") ?? GlossaryStore.directory
+    }
+    static var playbackCopies: URL { ownFolder?.appending(path: "Replay") ?? Player.copies }
 
     /// The preferences the window and the model read and write: the user's, or
     /// for a test run settings in memory, since a view's `@AppStorage` writes
     /// to the user's unless its scene names another store.
     static let settings = MemoryDefaults.forThisRun
-
-    private static let ownFolder =
-        isHostingTests || isSecondCopy
-        ? URL.temporaryDirectory.appending(path: "Polycop \(UUID().uuidString)") : nil
-
-    private static var isAnotherCopyRunning: Bool {
-        guard let identifier = Bundle.main.bundleIdentifier else { return false }
-        let current = NSRunningApplication.current.processIdentifier
-        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .contains { $0.processIdentifier != current }
-    }
 
     var body: some Scene {
         // One transcript window, not a group: a second one would load its own copy of the
@@ -185,11 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// open copy coming forward is the answer.
     private func handOver() {
         let current = NSRunningApplication.current
-        let open = NSRunningApplication.runningApplications(
-            withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
-        )
-        .first { $0.processIdentifier != current.processIdentifier }
-        if let open {
+        if let open = PolycopApp.otherCopies.first {
             // Cooperative activation: this copy gives way, then asks for the
             // open one to come forward.
             NSApp.yieldActivation(to: open)
