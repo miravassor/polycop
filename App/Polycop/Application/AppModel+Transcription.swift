@@ -17,10 +17,6 @@ extension AppModel {
     /// settings can still change.
     func transcribe(_ files: [URL]) {
         guard !files.isEmpty, !isShuttingDown else { return }
-        guard files.allSatisfy({ $0.isFileURL }) else {
-            failure = String(localized: "Choose audio or video files stored on this Mac.")
-            return
-        }
         // Whether a file holds audio is left to ffmpeg, but one the app cannot
         // even open would become a library entry bound to fail.
         let (files, leftOut) = Self.recordings(among: files)

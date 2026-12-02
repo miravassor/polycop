@@ -144,32 +144,41 @@ extension AppModel {
         if let lost { failure = lostGlossary(lost) }
     }
 
-    /// The chosen files that can be added as recordings, and a line for each
-    /// of the others saying why it was left out. A folder dropped from the
-    /// Finder is a file URL too, and a file on a volume gone or without access
-    /// cannot be read.
+    /// The recordings the chosen files stand for, and a line for each of the
+    /// others saying why it was left out: a file gone or unreadable in the
+    /// words decoding uses at Start. A Finder alias or a symbolic link stands
+    /// for the file it points to; a folder dropped from the Finder is a file
+    /// URL too.
     static func recordings(among files: [URL]) -> (recordings: [URL], leftOut: [String]) {
         var recordings: [URL] = []
         var leftOut: [String] = []
         for file in files {
-            let name = file.lastPathComponent
             do {
-                let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
-                if values.isRegularFile == true {
-                    recordings.append(file)
-                } else if values.isDirectory == true {
+                let recording = try URL(resolvingAliasFileAt: file)
+                let values = try recording.resourceValues(forKeys: [
+                    .isDirectoryKey, .isRegularFileKey, .isReadableKey,
+                ])
+                if values.isDirectory == true {
+                    let name = file.lastPathComponent
                     leftOut.append(
                         String(localized: "\(name) is a folder: choose the recordings inside it."))
+                } else if values.isRegularFile == true, values.isReadable == true {
+                    recordings.append(recording)
                 } else {
+                    // A web link has none of these values.
                     leftOut.append(
-                        String(
-                            localized:
-                                "\(name) is a link or a special file: choose the recording itself."
-                        ))
+                        AudioError.unreadable(file, detail: "Expected a readable file")
+                            .localizedDescription)
                 }
+            } catch let error as CocoaError
+                where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+            {
+                // An alias whose file is gone throws the second.
+                leftOut.append(AudioError.missing(file).localizedDescription)
             } catch {
-                let reason = (error as NSError).localizedFailureReason ?? error.localizedDescription
-                leftOut.append(String(localized: "\(name) could not be read: \(reason)"))
+                leftOut.append(
+                    AudioError.unreadable(file, detail: error.localizedDescription)
+                        .localizedDescription)
             }
         }
         return (recordings, leftOut)
