@@ -28,9 +28,10 @@ nonisolated enum UpdateCheck {
         var version: String { tag.hasPrefix("v") ? String(tag.dropFirst()) : tag }
     }
 
-    enum Failure: LocalizedError {
+    enum Failure: LocalizedError, Equatable {
         case noRelease
         case unavailable(Int)
+        case invalidResponse
         case unexpectedPage
 
         var errorDescription: String? {
@@ -39,6 +40,8 @@ nonisolated enum UpdateCheck {
                 String(localized: "No version of Polycop has been published yet.")
             case .unavailable(let code):
                 String(localized: "The release page could not be reached (code \(code)).")
+            case .invalidResponse:
+                String(localized: "The answer could not be read.")
             case .unexpectedPage:
                 String(localized: "The answer did not point to the Polycop release page.")
             }
@@ -46,11 +49,15 @@ nonisolated enum UpdateCheck {
     }
 
     /// An ephemeral session keeps no cookie or cache between checks.
-    static func latest(from url: URL = latestRelease) async throws -> Release {
-        let session = URLSession(configuration: .ephemeral)
+    static func latest(
+        from url: URL = latestRelease,
+        configuration: URLSessionConfiguration = ModelDownloader.configuration
+    ) async throws -> Release {
+        let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request(for: url))
-        switch (response as? HTTPURLResponse)?.statusCode ?? 200 {
+        guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
+        switch http.statusCode {
         case 200..<300: return try release(from: data)
         case 404: throw Failure.noRelease
         case let code: throw Failure.unavailable(code)

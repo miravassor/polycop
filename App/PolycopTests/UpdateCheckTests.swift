@@ -123,3 +123,32 @@ func onlyAReleasePageOnGitHubIsAccepted(page: String) {
     #expect(UpdatePrompt.step(atLaunch: false, defaults: undecided, now: now) == .wait)
     #expect(UpdatePrompt.step(atLaunch: true, defaults: undecided, now: now) == .ask)
 }
+
+@Test func nonHTTPResponseIsRejectedByUpdateCheck() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [NonHTTPURLProtocol.self]
+
+    await #expect(throws: UpdateCheck.Failure.invalidResponse) {
+        try await UpdateCheck.latest(
+            from: try #require(URL(string: "https://example.invalid/latest")),
+            configuration: configuration
+        )
+    }
+}
+
+private final class NonHTTPURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let response = URLResponse(
+            url: url, mimeType: "application/json", expectedContentLength: 2,
+            textEncodingName: "utf-8")
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("{}".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
