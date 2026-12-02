@@ -1,9 +1,10 @@
 # Security
 
 Polycop runs locally. It reaches the network only to download models from the
-catalog, each verified by size and SHA-256 before use, and to read the latest
-release from GitHub, when the user asks or once a day if they allow it. Both
-requests carry the app's name and no cookie, not the Mac's version or
+catalog, each verified by size and SHA-256 before use, to read the latest
+release from GitHub when the user asks or once a day if they allow it, and to
+fetch a verified update disk image when the user chooses to install it. All of
+those requests carry the app's name and no cookie, not the Mac's version or
 languages.
 
 Releases are built by the repository's workflow, which can only read the
@@ -33,13 +34,24 @@ identifier.
 
 ### Trust boundaries and guards
 
-* **Network.** Only `ModelDownloader` and `UpdateCheck` open a `URLSession`, an
-  ephemeral one. A model comes from a commit pinned in `ModelCatalog`. Its
-  download stops once it passes the expected size, and it is installed only
-  if its SHA-256 matches. The update check asks GitHub by the repository's
-  number, and accepts only a release page on `https://github.com`. The bundled
-  `ffmpeg` is built without network support and allowed only local files and
-  pipes (`-protocol_whitelist file,pipe`).
+* **Network.** Only `ModelDownloader`, `UpdateCheck` and `UpdateInstaller` open a
+  `URLSession`, an ephemeral one with cookies, disk cache and stored credentials
+  disabled. A model comes from a commit pinned in `ModelCatalog`. Its download
+  stops once it passes the expected size, and it is installed only if its
+  SHA-256 matches. `UpdateCheck` asks GitHub by the repository's number
+  (`1374799774`), accepts only a release page and `.dmg` download asset on
+  `https://github.com`, and checks GitHub's artifact attestations endpoint
+  over TLS to `api.github.com` for an `slsa.dev/provenance/v1` statement from
+  `.github/workflows/release.yml` on the tag push before any disk image is
+  fetched. `UpdateInstaller` allows HTTPS redirects only to `github.com` or
+  `*.githubusercontent.com` (reapplying `User-Agent: Polycop` and
+  `Accept-Language: en`), stops if the download passes the expected size,
+  checks exact size and SHA-256, strips any `com.apple.quarantine` attribute,
+  and validates the staged bundle's deep strict code signature
+  (`SecStaticCodeCheckValidityWithErrors`), bundle identifier and newer version
+  before a detached helper moves the old copy to the Trash and swaps the new
+  one into place on quit. The bundled `ffmpeg` is built without network support
+  and allowed only local files and pipes (`-protocol_whitelist file,pipe`).
 * **Native engines (`whisper.cpp`, `audio.cpp`).** Only catalog weights reach
   them, checked by size and SHA-256 at import and again before each load. A
   model file placed in the models folder by hand is listed as unverified and

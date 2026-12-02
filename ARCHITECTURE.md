@@ -30,9 +30,10 @@ call an engine or the decoder; stores and engines never know about views or
 `AppModel`. `Output/` and `Glossary/Terms` are pure and hold no state, which is
 why most tests live there.
 
-Two parts sit beside `AppModel` rather than under it. The update check
-(`UpdatePrompt`, `UpdateCheck`) is started from the app's menu and settings, and
-Find Terms (`TermFinder`) reads the chosen documents itself, through `Documents`.
+Two parts sit beside `AppModel` rather than under it. The updater (`Updater`,
+`UpdateCheck`, `UpdateInstaller`) runs from the main window's launch task, the
+app menu, Settings and activation, and Find Terms (`TermFinder`) reads the
+chosen documents itself, through `Documents`.
 
 ## State
 
@@ -247,7 +248,27 @@ change (see `AGENTS.md`).
   downloaded at pinned versions with checked digests.
 * ffmpeg, an LGPL helper inside the app bundle, built by
   `Tools/build-ffmpeg.sh`.
-* The network, only for model downloads and the update check.
+* The network, only for model downloads, release checks and user-requested updates.
+
+## Updates
+
+1. `Updater` asks `UpdateSchedule` at launch (from the main window `.task`) and
+   when the app becomes active whether an automatic check is due or needs the
+   second-launch opt-in. A quiet banner (`UpdateNoticeBar`) shows in the window;
+   Check for Updates opens `UpdateSheet`.
+2. Before downloading `Polycop-<version>.dmg`, `Updater` resolves its expected
+   SHA-256 and checks `UpdateCheck.checkAttestation` against GitHub's artifact
+   attestations API for `.github/workflows/release.yml` on repository `1374799774`.
+3. `UpdateInstaller` streams the `.dmg` through an ephemeral delegate session
+   preserving fixed headers on GitHub redirects, verifies exact size and
+   SHA-256, mounts it read-only, copies `Polycop.app` into a staging directory
+   via `ditto`, strips `com.apple.quarantine`, and verifies its deep strict code
+   signature (`SecStaticCodeCheckValidityWithErrors`), bundle identifier and
+   newer version.
+4. When the app location can be replaced, quitting spawns a detached shell
+   helper from `AppDelegate.applicationWillTerminate(_:)` that waits for the
+   process to exit, swaps the staged copy into place, moves the old bundle to
+   the Trash and opens the new one. Otherwise the sheet offers Show in Finder.
 
 ## Tests
 

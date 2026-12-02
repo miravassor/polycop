@@ -6,6 +6,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Added
 
+* Update Polycop from inside the app: when the daily check finds a new version, a quiet banner in the window offers the list of changes and Update and Restart, verifying the disk image's build attestation, checksum and code signature before moving the old copy to the Trash on quit.
 * The font and size of Word exports, in Settings: Helvetica, Arial, Times New Roman, Georgia or Verdana, from 8 to 18 points.
 * Automatic, in the Language menu for Whisper and Qwen3-ASR: the model detects the language. Where the language is not known, Remove filler words starts off, since some filler sounds are words in other languages.
 * A class recorded as a video, such as a Zoom or Teams recording in MP4 or MOV, shows its picture beside the transcript and plays with the same player and shortcuts. A click on the picture plays or pauses. A video that macOS cannot play, such as WebM or MKV, still plays its sound.
