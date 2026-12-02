@@ -44,6 +44,8 @@ final class WordTextView: NSTextView {
     // all on by default. A typed apostrophe would then differ from the
     // engine's, which Find, Replace All and course corrections look for, and
     // spelling correction would rewrite the names a lecture is full of.
+    // Writing Tools, which rewrite a passage in one go, stay off until they
+    // are designed with the words' times.
     override init(frame: NSRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         turnOffSubstitutions()
@@ -64,6 +66,9 @@ final class WordTextView: NSTextView {
         isAutomaticDashSubstitutionEnabled = false
         isAutomaticSpellingCorrectionEnabled = false
         isAutomaticTextReplacementEnabled = false
+        if #available(macOS 15, *) {
+            writingToolsBehavior = .none
+        }
     }
 
     /// Option-click without the mouse: plays from the word at the text cursor.

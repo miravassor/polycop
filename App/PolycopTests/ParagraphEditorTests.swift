@@ -170,6 +170,16 @@ private final class FocusableControl: NSControl {
     }
 }
 
+/// Writing Tools stay off the paragraphs until they are designed with the
+/// words' times.
+@MainActor
+@Test func writingToolsStayOffTheParagraphs() {
+    guard #available(macOS 15, *) else { return }
+    for view in [WordTextView(), WordTextView(frame: .zero, textContainer: NSTextContainer())] {
+        #expect(view.writingToolsBehavior == .none)
+    }
+}
+
 /// An accent typed with a dead key is not a correction until its letter
 /// follows, so no pause hands it to the model on its own.
 @MainActor
