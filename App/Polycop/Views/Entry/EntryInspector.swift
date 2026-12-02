@@ -57,12 +57,13 @@ struct EntryInspector: View {
             let recording = model.recording(of: entry)
             let size = await Player.pictureSize(of: recording)
             // SwiftUI cancels this task when the page moves to another recording
-            // or closes: the player and the picture are no longer this one's.
+            // or closes, some time after the model has: the model checks the
+            // page again before opening the player.
             guard !Task.isCancelled else { return }
             source = recording
             picture = size
             // The picture shows where the reader left off, before playing.
-            if size != nil { model.player.prepare(recording, at: facts.resume) }
+            if size != nil { model.prepare(recording, of: facts.id, at: facts.resume) }
         }
     }
 }
