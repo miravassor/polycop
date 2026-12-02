@@ -21,59 +21,51 @@ identifier.
 
 ### Assets
 
-* The user's transcripts, corrections and glossaries in
-  `~/Library/Application Support/Polycop/` (`History/`, `Glossaries/` and
-  `Snapshots/`, created mode `0700`).
+* The user's transcripts, corrections and glossaries, in
+  `~/Library/Application Support/Polycop/`. Its folders are created readable by
+  the user alone (mode `0700`).
 * Recordings, which often hold someone else's words. They stay where the user
-  keeps them and are never copied into the library.
-* The rest of the user's files: Polycop is not sandboxed, so it runs with the
-  user's account permissions.
-* The integrity of model weights and published releases.
+  keeps them. One that AVFoundation cannot play is decoded to a copy in the
+  temporary folder, never in the library.
+* The rest of the user's files. Polycop is not sandboxed, so it can reach what
+  the user's account can.
+* The integrity of model weights and of published releases.
 
 ### Trust boundaries and guards
 
-* **Network:** Only `ModelDownloader` and `UpdateCheck` open a `URLSession`.
-  Model downloads fetch pinned commits in `ModelCatalog`, abort if the stream
-  exceeds the expected size, and pass SHA-256 verification before installation
-  and size and SHA-256 verification before every native load. Release checks
-  query GitHub by numeric repository ID and accept only an `https://github.com`
-  release tag URL. Both use ephemeral sessions with fixed `User-Agent: Polycop`
-  and `Accept-Language: en` headers and no cookies. The bundled `ffmpeg`
-  helper is built with `--disable-network` and invoked with
-  `-protocol_whitelist file,pipe`.
-* **Native C and C++ engines (`whisper.cpp`, `audio.cpp`):** Only catalog model
-  weights that pass size and SHA-256 verification reach the native parsers
-  (`ModelStore.install` on import, `ModelStore.verify` before every load). Any
-  `.bin` or `.gguf` file not in the catalog placed in the models folder by hand
-  is listed as unverified so the user can delete it, and is never loaded. The
-  bundled Silero VAD weights ship inside the app bundle and are checked against
-  their pinned SHA-256 in `ModelTests`. Recordings reach the engines only as
-  decoded 16 kHz mono PCM floats, capped at four hours. In the build,
-  `audio.cpp` and `ffmpeg` compile from pinned sources (Git commit for
-  `audio.cpp` with its network model manager disabled; tarball SHA-256 and the
-  FFmpeg release signing key for `ffmpeg`), while `whisper.cpp` is consumed as
-  upstream's prebuilt binary XCFramework pinned by SHA-256 checksum in
+* **Network.** Only `ModelDownloader` and `UpdateCheck` open a `URLSession`, an
+  ephemeral one. A model comes from a commit pinned in `ModelCatalog`. Its
+  download stops once it passes the expected size, and it is installed only
+  if its SHA-256 matches. The update check asks GitHub by the repository's
+  number, and accepts only a release page on `https://github.com`. The bundled
+  `ffmpeg` is built without network support and allowed only local files and
+  pipes (`-protocol_whitelist file,pipe`).
+* **Native engines (`whisper.cpp`, `audio.cpp`).** Only catalog weights reach
+  them, checked by size and SHA-256 at import and again before each load. A
+  model file placed in the models folder by hand is listed as unverified and
+  never loaded. The silence detector's weights ship in the app, and
+  `ModelTests` checks their SHA-256. Recordings reach the engines only as
+  decoded samples, at most four hours long. `audio.cpp` and `ffmpeg` are built
+  from pinned sources: a Git commit for `audio.cpp`, with its model downloader
+  turned off, and a tarball checked by SHA-256 and by FFmpeg's signing key.
+  `whisper.cpp` is upstream's prebuilt framework, pinned by SHA-256 in
   `Packages/WhisperFramework/Package.swift`.
-* **Media and document inputs:** Recordings are decoded by the bundled `ffmpeg`
-  helper process (not sandboxed, built with `--disable-everything` and only the
-  needed audio codecs, with its diagnostic log capped at 4 MB) and played by
-  `AVFoundation`. Imported transcripts are parsed in Swift (`TranscriptImport`)
-  with a 5 MB file and text limit, a 50,000-cue limit and monotonic timestamp
-  checks within four hours; `.docx` imports use `NSAttributedString` with an
-  explicit `.officeOpenXML` document type. Glossary documents (`Documents`)
-  enforce file, page and text limits (50 MB file, 2,000 PDF pages, 5 MB for
-  plain text, RTF or Word sources and for extracted text) and are read through
-  `PDFKit` and `NSAttributedString` with explicit `.rtf` or `.officeOpenXML`
-  document types, refusing HTML sniffing.
-* **Logging:** `Log` writes diagnostics only to the local macOS unified log.
-  No transcript text is logged, and user file paths and engine or decoder error
-  details are marked private so the system redacts them.
+* **Recordings and documents.** The bundled `ffmpeg` decodes recordings in a
+  process of its own. It is not sandboxed, holds only the audio codecs needed,
+  and its error log stops at 4 MB. AVFoundation plays them. Imported
+  transcripts are read in Swift: at most 5 MB, 50,000 cues and four hours,
+  with times that only move forward. Glossary documents are read through
+  PDFKit and `NSAttributedString`, with the document type always given, so
+  HTML is never guessed. They stop at 50 MB, 2,000 PDF pages and 5 MB of text.
+* **Logging.** Diagnostics go only to the Mac's own unified log. No transcript
+  text is logged. File paths and error details are marked private, so macOS
+  hides them.
 
 ### Out of scope
 
-* Local attackers or malware running under the same macOS user account.
-* Encryption at rest for transcripts, glossaries or recordings: macOS user
-  accounts and FileVault cover those.
+* An attacker or malware already running as the same macOS user.
+* Encryption at rest of transcripts, glossaries or recordings. The user's
+  account and FileVault cover them.
 
 ## Reporting
 
