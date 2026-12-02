@@ -116,19 +116,24 @@ nonisolated enum UpdateSchedule {
     }
 
     static let interval: TimeInterval = 24 * 60 * 60
+    static let refusalRetryDelay: TimeInterval = 60 * 60
+
+    static func nextCheck(after now: Date) -> Date {
+        now.addingTimeInterval(interval)
+    }
 
     /// GitHub refuses unauthenticated requests beyond 60 an hour from one
     /// address, which a campus network can reach: a refused check is tried
     /// again an hour later rather than the next day.
-    static func lastCheck(afterRefusalAt now: Date) -> Date {
-        now.addingTimeInterval(60 * 60 - interval)
+    static func nextCheck(afterRefusalAt now: Date) -> Date {
+        now.addingTimeInterval(refusalRetryDelay)
     }
 
-    static func decision(allowed: Bool?, launches: Int, lastCheck: Date?, now: Date) -> Decision {
+    static func decision(allowed: Bool?, launches: Int, nextCheck: Date?, now: Date) -> Decision {
         guard let allowed else { return launches >= 2 ? .ask : .wait }
         guard allowed else { return .wait }
-        guard let lastCheck else { return .check }
-        return now.timeIntervalSince(lastCheck) >= interval ? .check : .wait
+        guard let nextCheck else { return .check }
+        return now >= nextCheck ? .check : .wait
     }
 }
 
@@ -136,7 +141,7 @@ nonisolated enum UpdateSchedule {
 enum UpdatePrompt {
     static let automaticKey = "checksForUpdatesAutomatically"
     private static let launchesKey = "launchCount"
-    private static let lastCheckKey = "lastUpdateCheck"
+    static let nextCheckKey = "nextUpdateCheck"
     private static let skippedKey = "skippedVersion"
     private static var isChecking = false
 
@@ -154,7 +159,8 @@ enum UpdatePrompt {
             defer { isChecking = false }
             do {
                 let release = try await UpdateCheck.latest()
-                UserDefaults.standard.set(Date.now, forKey: lastCheckKey)
+                UserDefaults.standard.set(
+                    UpdateSchedule.nextCheck(after: .now), forKey: nextCheckKey)
                 if UpdateCheck.isNewer(release.version, than: current) {
                     offer(release, current: current, allowsSkipping: false)
                 } else {
@@ -174,40 +180,42 @@ enum UpdatePrompt {
     /// automatic check never interrupts or blocks anything.
     static func checkAutomaticallyIfDue(atLaunch: Bool, defaults: UserDefaults = .standard) {
         guard !PolycopApp.isHostingTests else { return }
-        switch step(atLaunch: atLaunch, defaults: defaults) {
+        switch takeScheduledCheck(atLaunch: atLaunch, defaults: defaults) {
         case .wait:
             return
         case .ask:
             let allowed = askToCheckAutomatically()
             defaults.set(allowed, forKey: automaticKey)
             guard allowed else { return }
-            defaults.set(Date.now, forKey: lastCheckKey)
+            defaults.set(UpdateSchedule.nextCheck(after: .now), forKey: nextCheckKey)
             checkQuietly(defaults)
         case .check:
             checkQuietly(defaults)
         }
     }
 
-    /// What the automatic check does now. Launches are counted only at
-    /// launch, and the question is asked only then. A check counts from the
+    static func recordLaunch(in defaults: UserDefaults) {
+        let launches = defaults.integer(forKey: launchesKey) + 1
+        defaults.set(launches, forKey: launchesKey)
+    }
+
+    /// Claims the next automatic check slot when due. A check counts from the
     /// moment it starts, so one that fails waits a day like one that worked
     /// instead of asking GitHub again at every launch.
-    static func step(atLaunch: Bool, defaults: UserDefaults, now: Date = .now)
+    static func takeScheduledCheck(atLaunch: Bool, defaults: UserDefaults, now: Date = .now)
         -> UpdateSchedule.Decision
     {
-        var launches = defaults.integer(forKey: launchesKey)
-        if atLaunch {
-            launches += 1
-            defaults.set(launches, forKey: launchesKey)
-        }
+        if atLaunch { recordLaunch(in: defaults) }
         let decision = UpdateSchedule.decision(
-            allowed: defaults.object(forKey: automaticKey) as? Bool, launches: launches,
-            lastCheck: defaults.object(forKey: lastCheckKey) as? Date, now: now)
+            allowed: defaults.object(forKey: automaticKey) as? Bool,
+            launches: defaults.integer(forKey: launchesKey),
+            nextCheck: defaults.object(forKey: nextCheckKey) as? Date,
+            now: now)
         switch decision {
         case .ask where !atLaunch:
             return .wait
         case .check:
-            defaults.set(now, forKey: lastCheckKey)
+            defaults.set(UpdateSchedule.nextCheck(after: now), forKey: nextCheckKey)
         default:
             break
         }
@@ -231,7 +239,8 @@ enum UpdatePrompt {
             } catch UpdateCheck.Failure.unavailable(let code) where code == 403 || code == 429 {
                 Log.updates.info(
                     "the automatic update check was refused (\(code, privacy: .public))")
-                defaults.set(UpdateSchedule.lastCheck(afterRefusalAt: .now), forKey: lastCheckKey)
+                defaults.set(
+                    UpdateSchedule.nextCheck(afterRefusalAt: .now), forKey: nextCheckKey)
             } catch {
                 Log.updates.info("the automatic update check failed: \(error, privacy: .private)")
             }
