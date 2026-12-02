@@ -55,10 +55,14 @@ struct EntryInspector: View {
         .task(id: facts.recording) {
             guard let entry = model.entry(facts.id) else { return }
             let recording = model.recording(of: entry)
+            let size = await Player.pictureSize(of: recording)
+            // SwiftUI cancels this task when the page moves to another recording
+            // or closes: the player and the picture are no longer this one's.
+            guard !Task.isCancelled else { return }
             source = recording
-            picture = await Player.pictureSize(of: recording)
+            picture = size
             // The picture shows where the reader left off, before playing.
-            if picture != nil { model.player.prepare(recording, at: facts.resume) }
+            if size != nil { model.player.prepare(recording, at: facts.resume) }
         }
     }
 }
