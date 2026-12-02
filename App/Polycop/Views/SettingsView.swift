@@ -6,6 +6,7 @@ import SwiftUI
 /// rather than with the recordings added next.
 struct SettingsView: View {
     @Bindable var model: AppModel
+    let updater: Updater
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -30,7 +31,7 @@ struct SettingsView: View {
                 WordExportSettings()
             }
             Section("Updates") {
-                UpdateSettings()
+                UpdateSettings(updater: updater)
             }
             Section("Keyboard") {
                 Button("Keyboard Shortcuts…") { openWindow(id: "shortcuts") }
@@ -49,14 +50,15 @@ struct SettingsView: View {
 
 /// The automatic update check, off until the user allows it.
 private struct UpdateSettings: View {
-    @AppStorage(UpdatePrompt.automaticKey) private var checksAutomatically = false
+    let updater: Updater
+    @AppStorage(UpdateSchedule.automaticKey) private var checksAutomatically = false
 
     var body: some View {
         Toggle(isOn: $checksAutomatically) {
             Text("Check for updates automatically")
             Text("Asks GitHub once a day whether a newer version is out.")
         }
-        Button("Check Now") { UpdatePrompt.checkForUpdates() }
+        Button("Check Now") { updater.checkForUpdates() }
     }
 }
 

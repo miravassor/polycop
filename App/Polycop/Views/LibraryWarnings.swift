@@ -20,6 +20,7 @@ private struct LibraryWarnings: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            UpdateNoticeBar()
             if let failure = model.storageFailure {
                 Banner("Changes could not be stored.", text: failure) {
                     Button("Retry Saving") { Task { await model.retrySavingHistory() } }

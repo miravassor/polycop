@@ -114,25 +114,27 @@ func onlyAReleasePageOnGitHubIsAccepted(page: String) {
 @Test func theAutomaticCheckCountsWhenItStartsAndRunsWhenTheAppComesForward() {
     let now = Date.now
     let allowed = MemoryDefaults()
-    allowed.set(true, forKey: UpdatePrompt.automaticKey)
+    allowed.set(true, forKey: UpdateSchedule.automaticKey)
 
-    #expect(UpdatePrompt.takeScheduledCheck(atLaunch: true, defaults: allowed, now: now) == .check)
     #expect(
-        allowed.object(forKey: UpdatePrompt.nextCheckKey) as? Date
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: allowed, now: now) == .check)
+    #expect(
+        allowed.object(forKey: UpdateSchedule.nextCheckKey) as? Date
             == UpdateSchedule.nextCheck(after: now))
     #expect(
-        UpdatePrompt.takeScheduledCheck(atLaunch: true, defaults: allowed, now: now + 60) == .wait)
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: allowed, now: now + 60)
+            == .wait)
     #expect(
-        UpdatePrompt.takeScheduledCheck(
+        UpdateSchedule.takeScheduledCheck(
             atLaunch: false, defaults: allowed, now: now + UpdateSchedule.interval) == .check)
 
     let undecided = MemoryDefaults()
     #expect(
-        UpdatePrompt.takeScheduledCheck(atLaunch: true, defaults: undecided, now: now) == .wait)
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: undecided, now: now) == .wait)
     #expect(
-        UpdatePrompt.takeScheduledCheck(atLaunch: false, defaults: undecided, now: now) == .wait)
+        UpdateSchedule.takeScheduledCheck(atLaunch: false, defaults: undecided, now: now) == .wait)
     #expect(
-        UpdatePrompt.takeScheduledCheck(atLaunch: true, defaults: undecided, now: now) == .ask)
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: undecided, now: now) == .ask)
 }
 
 @Test func nonHTTPResponseIsRejectedByUpdateCheck() async throws {

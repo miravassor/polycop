@@ -7,6 +7,7 @@ import SwiftUI
 struct PolycopApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model: AppModel
+    @State private var updater: Updater
     @Environment(\.openWindow) private var openWindow
 
     init() {
@@ -26,6 +27,7 @@ struct PolycopApp: App {
             initialValue: AppModel(
                 history: Self.library, glossaries: Self.glossaries,
                 playbackCopies: Self.playbackCopies, defaults: Self.settings))
+        _updater = State(initialValue: Updater(defaults: Self.settings))
     }
 
     static var isHostingTests: Bool { TestHost.isRunning }
@@ -87,7 +89,12 @@ struct PolycopApp: App {
         // weights, which the memory budget for small machines does not allow.
         Window("Polycop", id: "main") {
             ContentView(model: model)
-                .onAppear { delegate.model = model }
+                .environment(updater)
+                .onAppear {
+                    delegate.model = model
+                    delegate.updater = updater
+                }
+                .task { updater.checkOnLaunch() }
         }
         .defaultAppStorage(Self.settings)
         // The library, the text at its reading width with its margins, and the
@@ -106,7 +113,7 @@ struct PolycopApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates…") { UpdatePrompt.checkForUpdates() }
+                Button("Check for Updates…") { updater.checkForUpdates() }
             }
             FileCommands(model: model)
             PlaybackCommands(reading: model.reading)
@@ -132,7 +139,7 @@ struct PolycopApp: App {
         // Preferences that are not part of a recording's settings: they apply
         // at once rather than with the recordings added next.
         Settings {
-            SettingsView(model: model)
+            SettingsView(model: model, updater: updater)
         }
         .defaultAppStorage(Self.settings)
     }

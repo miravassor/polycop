@@ -133,6 +133,10 @@ nonisolated enum UpdateSchedule {
         case wait
     }
 
+    static let automaticKey = "checksForUpdatesAutomatically"
+    static let launchesKey = "launchCount"
+    static let nextCheckKey = "nextUpdateCheck"
+    static let skippedKey = "skippedVersion"
     static let interval: TimeInterval = 24 * 60 * 60
     static let refusalRetryDelay: TimeInterval = 60 * 60
 
@@ -153,64 +157,6 @@ nonisolated enum UpdateSchedule {
         guard let nextCheck else { return .check }
         return now >= nextCheck ? .check : .wait
     }
-}
-
-/// Runs the checks and answers them in alerts, one check at a time.
-enum UpdatePrompt {
-    static let automaticKey = "checksForUpdatesAutomatically"
-    private static let launchesKey = "launchCount"
-    static let nextCheckKey = "nextUpdateCheck"
-    private static let skippedKey = "skippedVersion"
-    private static var isChecking = false
-
-    private static var currentVersion: String {
-        Bundle.main.shortVersion ?? "0"
-    }
-
-    /// The Check for Updates command. It always answers, including when the
-    /// check fails.
-    static func checkForUpdates() {
-        guard !isChecking else { return }
-        isChecking = true
-        let current = currentVersion
-        Task {
-            defer { isChecking = false }
-            do {
-                let release = try await UpdateCheck.latest()
-                UserDefaults.standard.set(
-                    UpdateSchedule.nextCheck(after: .now), forKey: nextCheckKey)
-                if UpdateCheck.isNewer(release.version, than: current) {
-                    offer(release, current: current, allowsSkipping: false)
-                } else {
-                    tell(
-                        String(localized: "Polycop is up to date"),
-                        String(localized: "Version \(current) is the latest."))
-                }
-            } catch {
-                Log.updates.error("the update check failed: \(error, privacy: .private)")
-                tell(String(localized: "Could not check for updates"), error.localizedDescription)
-            }
-        }
-    }
-
-    /// Called after launch, and whenever the app comes forward, so a copy left
-    /// open for days still checks once a day. A failure is only logged: the
-    /// automatic check never interrupts or blocks anything.
-    static func checkAutomaticallyIfDue(atLaunch: Bool, defaults: UserDefaults = .standard) {
-        guard !PolycopApp.isHostingTests else { return }
-        switch takeScheduledCheck(atLaunch: atLaunch, defaults: defaults) {
-        case .wait:
-            return
-        case .ask:
-            let allowed = askToCheckAutomatically()
-            defaults.set(allowed, forKey: automaticKey)
-            guard allowed else { return }
-            defaults.set(UpdateSchedule.nextCheck(after: .now), forKey: nextCheckKey)
-            checkQuietly(defaults)
-        case .check:
-            checkQuietly(defaults)
-        }
-    }
 
     static func recordLaunch(in defaults: UserDefaults) {
         let launches = defaults.integer(forKey: launchesKey) + 1
@@ -221,10 +167,10 @@ enum UpdatePrompt {
     /// moment it starts, so one that fails waits a day like one that worked
     /// instead of asking GitHub again at every launch.
     static func takeScheduledCheck(atLaunch: Bool, defaults: UserDefaults, now: Date = .now)
-        -> UpdateSchedule.Decision
+        -> Decision
     {
         if atLaunch { recordLaunch(in: defaults) }
-        let decision = UpdateSchedule.decision(
+        let decision = decision(
             allowed: defaults.object(forKey: automaticKey) as? Bool,
             launches: defaults.integer(forKey: launchesKey),
             nextCheck: defaults.object(forKey: nextCheckKey) as? Date,
@@ -233,86 +179,10 @@ enum UpdatePrompt {
         case .ask where !atLaunch:
             return .wait
         case .check:
-            defaults.set(UpdateSchedule.nextCheck(after: now), forKey: nextCheckKey)
+            defaults.set(nextCheck(after: now), forKey: nextCheckKey)
         default:
             break
         }
         return decision
-    }
-
-    private static func checkQuietly(_ defaults: UserDefaults) {
-        guard !isChecking else { return }
-        isChecking = true
-        let current = currentVersion
-        Task {
-            defer { isChecking = false }
-            do {
-                let release = try await UpdateCheck.latest()
-                guard UpdateCheck.isNewer(release.version, than: current),
-                    release.version != defaults.string(forKey: skippedKey)
-                else { return }
-                if offer(release, current: current, allowsSkipping: true) == .skip {
-                    defaults.set(release.version, forKey: skippedKey)
-                }
-            } catch UpdateCheck.Failure.unavailable(let code) where code == 403 || code == 429 {
-                Log.updates.info(
-                    "the automatic update check was refused (\(code, privacy: .public))")
-                defaults.set(
-                    UpdateSchedule.nextCheck(afterRefusalAt: .now), forKey: nextCheckKey)
-            } catch {
-                Log.updates.info("the automatic update check failed: \(error, privacy: .private)")
-            }
-        }
-    }
-
-    private static func askToCheckAutomatically() -> Bool {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Check for updates automatically?")
-        alert.informativeText = String(
-            localized:
-                "Polycop can ask GitHub once a day whether a newer version is out. The request names only the app, and GitHub sees the network address it comes from, as any website does. You can change this in Settings."
-        )
-        // Neither button answers Return: the question appears by itself,
-        // possibly while the user is typing.
-        alert.addButton(withTitle: String(localized: "Check Automatically")).keyEquivalent = ""
-        alert.addButton(withTitle: String(localized: "Don't Check"))
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    private enum Choice {
-        case download
-        case skip
-        case later
-    }
-
-    @discardableResult
-    private static func offer(
-        _ release: UpdateCheck.Release, current: String, allowsSkipping: Bool
-    ) -> Choice {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Polycop \(release.version) is available")
-        alert.informativeText = String(
-            localized:
-                "You have version \(current). The release page has the download and the list of changes."
-        )
-        alert.addButton(withTitle: String(localized: "Download"))
-        alert.addButton(withTitle: String(localized: "Later"))
-        if allowsSkipping { alert.addButton(withTitle: String(localized: "Skip This Version")) }
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            NSWorkspace.shared.open(release.page)
-            return .download
-        case .alertThirdButtonReturn:
-            return .skip
-        default:
-            return .later
-        }
-    }
-
-    private static func tell(_ title: String, _ detail: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        alert.runModal()
     }
 }

@@ -8,6 +8,7 @@ import SwiftUI
 /// crash a user would see on quitting after a transcription.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
+    var updater: Updater?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         if PolycopApp.isSecondCopy { handOver() }
@@ -27,22 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-    /// Whether the check after launch has run, before which coming forward
-    /// checks nothing.
-    private var hasCheckedAtLaunch = false
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        // Late enough that the window is on screen before any question.
-        Task {
-            try? await Task.sleep(for: .seconds(5))
-            UpdatePrompt.checkAutomaticallyIfDue(atLaunch: true)
-            hasCheckedAtLaunch = true
-        }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        updater?.checkIfDueOnActivate()
     }
 
-    func applicationDidBecomeActive(_ notification: Notification) {
-        guard hasCheckedAtLaunch else { return }
-        UpdatePrompt.checkAutomaticallyIfDue(atLaunch: false)
+    func applicationWillTerminate(_ notification: Notification) {
+        updater?.launchPendingInstallIfNeeded()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -67,7 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             alert.addButton(withTitle: String(localized: "Cancel"))
             alert.addButton(withTitle: String(localized: "Quit Anyway"))
-            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+            guard alert.runModal() == .alertSecondButtonReturn else {
+                updater?.handleTerminationCancelled()
+                return .terminateCancel
+            }
         }
         Task {
             await model.shutDown()
@@ -83,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 alert.addButton(withTitle: String(localized: "Quit Without Saving"))
                 guard alert.runModal() == .alertSecondButtonReturn else {
                     model.cancelTermination()
+                    updater?.handleTerminationCancelled()
                     NSApp.reply(toApplicationShouldTerminate: false)
                     return
                 }
