@@ -8,24 +8,43 @@ import os
 /// Check for Updates, or once a day if they allowed it. The request names
 /// the app and nothing else: not the Mac, its languages or the library.
 nonisolated enum UpdateCheck {
+    static let repositoryID = 1_374_799_774
+    static let releaseWorkflowPath = ".github/workflows/release.yml"
+
     // The repository's number rather than its name, which a rename or a
     // transfer would change and someone else could then claim. A literal, so
     // the URL is always valid.
     // swift-format-ignore: NeverForceUnwrap
     static let latestRelease = URL(
-        string: "https://api.github.com/repositories/1374799774/releases/latest")!
+        string: "https://api.github.com/repositories/\(repositoryID)/releases/latest")!
 
-    struct Release: Decodable, Equatable {
+    struct Asset: Equatable, Sendable {
+        let name: String
+        let size: Int64
+        let sha256: String?
+        let downloadURL: URL
+        let checksumURL: URL?
+    }
+
+    struct Release: Equatable, Sendable {
         let tag: String
         let page: URL
+        let body: String
+        let asset: Asset?
 
-        enum CodingKeys: String, CodingKey {
-            case tag = "tag_name"
-            case page = "html_url"
+        init(tag: String, page: URL, body: String = "", asset: Asset? = nil) {
+            self.tag = tag
+            self.page = page
+            self.body = body
+            self.asset = asset
         }
 
         /// The tag without its leading "v", as in "0.2.0".
         var version: String { tag.hasPrefix("v") ? String(tag.dropFirst()) : tag }
+
+        /// Release notes with Windows line endings normalized and the CI
+        /// "### Files" footer removed so the sheet shows only what changed.
+        var notes: String { UpdateCheck.trimmedNotes(body) }
     }
 
     enum Failure: LocalizedError, Equatable {
@@ -33,6 +52,8 @@ nonisolated enum UpdateCheck {
         case unavailable(Int)
         case invalidResponse
         case unexpectedPage
+        case noAttestation
+        case missingChecksum
 
         var errorDescription: String? {
             switch self {
@@ -44,6 +65,10 @@ nonisolated enum UpdateCheck {
                 String(localized: "The answer could not be read.")
             case .unexpectedPage:
                 String(localized: "The answer did not point to the Polycop release page.")
+            case .noAttestation:
+                String(localized: "The update has no valid build provenance attestation.")
+            case .missingChecksum:
+                String(localized: "The release checksum could not be read.")
             }
         }
     }
@@ -77,14 +102,7 @@ nonisolated enum UpdateCheck {
     /// Only a release page on GitHub is ever opened from the answer, under
     /// whatever name the repository has by then.
     static func release(from data: Data) throws -> Release {
-        let release = try JSONDecoder().decode(Release.self, from: data)
-        let parts = release.page.path().split(separator: "/")
-        guard release.page.scheme == "https", release.page.host() == "github.com",
-            parts.count == 5, parts[2] == "releases", parts[3] == "tag"
-        else {
-            throw Failure.unexpectedPage
-        }
-        return release
+        try decodeRelease(from: data)
     }
 
     /// Compares dotted version numbers, so "0.10.0" comes after "0.9.1". A
