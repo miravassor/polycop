@@ -4,6 +4,7 @@ import AppKit
 import Darwin
 import Foundation
 import Security
+import os
 
 nonisolated extension UpdateInstaller {
     struct BundleExpectation: Sendable {
@@ -195,16 +196,28 @@ nonisolated extension UpdateInstaller {
     @discardableResult
     private static func runTool(_ executable: String, arguments: [String]) -> Int32 {
         let process = Process()
+        let errorPipe = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errorPipe
         do {
             try process.run()
             process.waitUntilExit()
+            if process.terminationStatus != 0 {
+                let stderr = String(
+                    decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self
+                )
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                Log.updates.error(
+                    "\(executable, privacy: .public) exited \(process.terminationStatus): \(stderr, privacy: .private)"
+                )
+            }
             return process.terminationStatus
         } catch {
+            Log.updates.error(
+                "\(executable, privacy: .public) could not run: \(error, privacy: .private)")
             return -1
         }
     }
