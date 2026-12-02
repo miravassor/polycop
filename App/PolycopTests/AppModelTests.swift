@@ -218,6 +218,38 @@ extension LoadingAModel {
     #expect(!model.canRepairRepeats(of: looped))
 }
 
+/// A folder or a file that cannot be read, chosen with recordings, is left
+/// out, and the window names each one on a line of its own, with why.
+@MainActor
+@Test func whatIsLeftOutOfTheRecordingsChosenIsNamed() throws {
+    let folder = try recordings("lecture.wav")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let notes = folder.appending(path: "Notes")
+    try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: false)
+    let gone = folder.appending(path: "gone.wav")
+    let model = AppModel(history: folder.appending(path: "history"))
+
+    model.transcribe([notes, folder.appending(path: "lecture.wav"), gone])
+
+    #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav"])
+    let lines = try #require(model.failure).split(separator: "\n")
+    #expect(lines.count == 2)
+    #expect(lines.first?.hasPrefix("Notes ") == true)
+    #expect(lines.last?.hasPrefix("gone.wav ") == true)
+    // In the words macOS gives, whatever its language.
+    let missing = try #require(
+        #expect(throws: CocoaError.self) {
+            try gone.resourceValues(forKeys: [.isRegularFileKey])
+        })
+    let reason = try #require((missing as NSError).localizedFailureReason)
+    #expect(lines.last?.hasSuffix(reason) == true)
+
+    model.transcribe([notes])
+
+    #expect(model.entries.count == 1)
+    #expect(model.failure?.hasPrefix("Notes ") == true)
+}
+
 /// A revert is a step that can be taken back, so the repair, which rebuilds
 /// the paragraphs, waits until it cannot.
 @MainActor
