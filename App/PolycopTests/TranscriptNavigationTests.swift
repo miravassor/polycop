@@ -107,6 +107,24 @@ import Testing
         #expect(TranscriptNavigation.paragraph(steppingBackAt: 5, starts: []) == nil)
     }
 
+    /// A step counts from the paragraph playing while the recording is open,
+    /// from the one the reader works in when it is closed.
+    @Test func aStepCountsFromThePlayingParagraphOrTheActiveOne() {
+        let starts: [TimeInterval] = [0, 40, 90]
+        #expect(TranscriptNavigation.paragraph(steppingBy: 1, at: 60, from: 0, starts: starts) == 2)
+        #expect(
+            TranscriptNavigation.paragraph(steppingBy: 1, at: nil, from: 0, starts: starts) == 1)
+        #expect(
+            TranscriptNavigation.paragraph(steppingBy: -1, at: nil, from: 2, starts: starts) == 1)
+        // Back while one plays: its start first, as a step back does.
+        #expect(
+            TranscriptNavigation.paragraph(steppingBy: -1, at: 60, from: 0, starts: starts) == 1)
+        // Before the first paragraph opens, and with no paragraph chosen: the first.
+        #expect(
+            TranscriptNavigation.paragraph(steppingBy: 1, at: nil, from: nil, starts: starts) == 0)
+        #expect(TranscriptNavigation.paragraph(steppingBy: 1, at: 5, from: nil, starts: []) == nil)
+    }
+
     /// Coming back always has somewhere to go, even before the first paragraph
     /// opens, where nothing is playing yet.
     @Test func returningGoesToThePlayingParagraphOrTheFirst() {

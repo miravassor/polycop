@@ -3,7 +3,8 @@
 import Foundation
 
 /// Which paragraph plays at a time of the recording, and which one a step,
-/// a replay or a return to playback reaches.
+/// a replay or a return to playback reaches: the player bar, the Playback
+/// menu and the media keys go by the same paragraph.
 nonisolated enum TranscriptNavigation {
     /// The paragraph playing at `position`, with the half second of slack a jump takes.
     static func paragraph(playingAt position: TimeInterval, starts: [TimeInterval]) -> Int? {
@@ -45,5 +46,22 @@ nonisolated enum TranscriptNavigation {
         guard count > 0 else { return nil }
         guard let current else { return 0 }
         return min(max(0, current + offset), count - 1)
+    }
+
+    /// The paragraph a step of `offset` plays: counted from the one playing at
+    /// `position` while the recording is open, or from `active`, the one the
+    /// reader works in, when it is closed. A step back while one plays first
+    /// goes to its start.
+    static func paragraph(
+        steppingBy offset: Int, at position: TimeInterval?, from active: Int?,
+        starts: [TimeInterval]
+    ) -> Int? {
+        guard let position else {
+            return paragraph(from: active, offset: offset, count: starts.count)
+        }
+        if offset < 0 { return paragraph(steppingBackAt: position, starts: starts) }
+        return paragraph(
+            from: paragraph(playingAt: position, starts: starts), offset: offset,
+            count: starts.count)
     }
 }

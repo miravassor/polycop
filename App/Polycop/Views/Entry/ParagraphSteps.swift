@@ -62,23 +62,10 @@ struct ParagraphSteps {
     /// Plays the next or previous paragraph, counted from the one playing. A
     /// step back while one plays first goes to its start.
     func step(by offset: Int) {
-        guard let entry = model.entry(facts.id) else { return }
-        let starts = entry.paragraphs.map(\.seconds)
-        let player = model.player
-        let next =
-            if offset < 0, player.isOpen {
-                TranscriptNavigation.paragraph(steppingBackAt: player.position, starts: starts)
-            } else {
-                TranscriptNavigation.paragraph(
-                    from: player.isOpen
-                        ? TranscriptNavigation.paragraph(playingAt: player.position, starts: starts)
-                        : cursor.paragraph,
-                    offset: offset, count: starts.count)
-            }
-        guard let next else { return }
+        guard let next = model.stepParagraph(of: facts.id, by: offset, from: cursor.paragraph)
+        else { return }
         cursor.activate(next)
         state.jump = next
-        model.replay(entry.id, from: starts[next])
     }
 }
 
