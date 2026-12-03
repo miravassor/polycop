@@ -62,6 +62,22 @@ Each update is its own pull request.
 7. Read the draft and publish it. Check for Updates finds a release only once it
    is published.
 
+## Compatibility
+
+* **Older libraries always open.** Every release reads every record an earlier
+  release wrote. The rules that keep this true are in `AGENTS.md`, "Things that
+  break silently", and `RecordFormatTests` checks them.
+* **Going back is best effort.** From 0.5.0 on, a record that needs a later
+  version is listed as unavailable and left untouched. An earlier version may
+  drop what it does not know.
+* **Snapshots.** At each version change, before the new version opens the
+  library, `LibrarySnapshots` copies `History/` and `Glossaries/` into
+  `Snapshots/` and keeps the last two. Restoring one is done by hand, as
+  [README.md](README.md) explains.
+* **Versioning.** Before 1.0, a minor version (`0.Y.0`) may add stored fields or
+  raise the record format, and still reads every older library. From 1.0 on, a
+  change to the stored format is first tried on a copy of a real library.
+
 ## Guidelines
 
 The conventions, and what a pull request needs before it is merged, are in

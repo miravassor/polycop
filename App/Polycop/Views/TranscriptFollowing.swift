@@ -138,6 +138,17 @@ nonisolated enum TranscriptNavigation {
         return position - starts[current] > 3 ? current : max(0, current - 1)
     }
 
+    /// The paragraph Replay Passage replays: while the recording plays, the one
+    /// being heard, which the reader asks to hear again, wherever they clicked
+    /// before; otherwise the one they work in, as after a click to correct it.
+    /// `playing` is the position while the recording plays, nil otherwise.
+    static func paragraph(replayingAt playing: TimeInterval?, active: Int?, starts: [TimeInterval])
+        -> Int?
+    {
+        guard let playing else { return active }
+        return paragraph(playingAt: playing, starts: starts) ?? active
+    }
+
     /// The paragraph `offset` places away, kept inside the transcript. With no
     /// current paragraph, as before the first one, both directions start at
     /// the first one.
