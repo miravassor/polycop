@@ -55,8 +55,10 @@ identifier.
   without a Developer ID team identifier, trust in the update comes from the
   digest and GitHub's attestation rather than the signing certificate), plus
   bundle identifier and newer version, then re-verifies those checks at quit
-  before a detached helper moves the old copy to the Trash and swaps the new
-  one into place. The bundled `ffmpeg` is built without network support
+  before a detached helper moves the staged copy beside the app, renames the old
+  copy to a versioned backup sibling, renames the new copy into place and moves
+  the old sibling to the Trash last. The bundled `ffmpeg` is built without
+  network support
   and allowed only local files and pipes (`-protocol_whitelist file,pipe`).
 * **Native engines (`whisper.cpp`, `audio.cpp`).** Only catalog weights reach
   them, checked by size and SHA-256 at import and again before each load. A
