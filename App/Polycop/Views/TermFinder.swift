@@ -112,14 +112,12 @@ struct TermFinder: View {
                     Button {
                         files.removeAll { $0 == file }
                     } label: {
-                        Label(
-                            "Remove \(file.lastPathComponent)", systemImage: "xmark.circle.fill"
-                        )
-                        .labelStyle(.iconOnly)
+                        Label("Remove Document", systemImage: "xmark.circle.fill")
+                            .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help("Remove \(file.lastPathComponent)")
+                    .help("Take the document out of the list")
                 }
             }
         } header: {
