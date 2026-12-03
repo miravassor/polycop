@@ -62,6 +62,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
+* The play symbol over a video sits optically centred inside its circle.
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.
 * Selecting text by dragging until the page scrolls its paragraph far out of sight no longer leaves a grey selection there, nor loses the selection and the cursor when you drag back to it.
 * Dragging to select text above the top of the text or onto the player now scrolls the page for as long as you hold, where it stopped after about a screen.
