@@ -283,7 +283,8 @@ extension LoadingAModel {
 
 /// A folder adds the audio and video it holds at every level, in the Finder's
 /// order, so that Week 2 comes before Week 2 extra and Week 10, and a link
-/// inside adds the recording it points to. Its other files pass in silence, as
+/// inside adds the recording it points to, once if the folder holds it too.
+/// Its other files pass in silence, as
 /// do hidden files and the inside of a package; one it holds that the app may
 /// not read is named.
 @MainActor
@@ -311,6 +312,9 @@ extension LoadingAModel {
         at: course.appending(path: "Week 3"), withIntermediateDirectories: false)
     try manager.createSymbolicLink(
         at: course.appending(path: "Week 3/talk.wav"), withDestinationURL: talk)
+    try manager.createSymbolicLink(
+        at: course.appending(path: "Week 2/again.wav"),
+        withDestinationURL: course.appending(path: "Week 2/lecture.wav"))
     let model = AppModel(history: URL.temporaryDirectory.appending(path: UUID().uuidString))
     defer { try? manager.removeItem(at: model.history) }
 

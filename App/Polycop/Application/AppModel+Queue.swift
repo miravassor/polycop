@@ -212,7 +212,8 @@ extension AppModel {
     /// are passed over in silence. Hidden files and the inside of packages are
     /// skipped. A link stands for the file it points to, as when chosen on its
     /// own, but a link to a folder is not followed, so that a folder linking to
-    /// one that holds it still ends.
+    /// one that holds it still ends. A link beside the file it points to adds
+    /// that recording once, where the Finder shows it first.
     private static func recordings(in folder: URL, leftOut: inout [String]) -> [URL] {
         let keys: Set<URLResourceKey> = [
             .isAliasFileKey, .isRegularFileKey, .isReadableKey, .contentTypeKey,
@@ -239,7 +240,9 @@ extension AppModel {
             guard var values = try? place.resourceValues(forKeys: keys) else { continue }
             var recording = place
             if values.isAliasFile == true {
-                guard let target = try? URL(resolvingAliasFileAt: place),
+                // Not chosen itself, so it mounts no volume, which could hold
+                // the window.
+                guard let target = try? URL(resolvingAliasFileAt: place, options: .withoutMounting),
                     let targetValues = try? target.resourceValues(forKeys: keys)
                 else { continue }
                 (recording, values) = (target, targetValues)
@@ -257,12 +260,16 @@ extension AppModel {
         leftOut += unreadable
         // Name by name, as the Finder sorts, so that a folder comes before
         // the ones whose names it starts.
-        return held.sorted { first, second in
+        let sorted = held.sorted { first, second in
             for (one, other) in zip(first.place.pathComponents, second.place.pathComponents)
             where one != other {
                 return one.localizedStandardCompare(other) == .orderedAscending
             }
             return first.place.pathComponents.count < second.place.pathComponents.count
-        }.map(\.recording)
+        }
+        var seen: Set<String> = []
+        return sorted.map(\.recording).filter {
+            seen.insert($0.resolvingSymlinksInPath().path).inserted
+        }
     }
 }
