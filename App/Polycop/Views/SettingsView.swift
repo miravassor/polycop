@@ -50,11 +50,10 @@ struct SettingsView: View {
 
 /// The automatic update check, off until the user allows it.
 private struct UpdateSettings: View {
-    let updater: Updater
-    @AppStorage(UpdateSchedule.automaticKey) private var checksAutomatically = false
+    @Bindable var updater: Updater
 
     var body: some View {
-        Toggle(isOn: $checksAutomatically) {
+        Toggle(isOn: $updater.automaticChecksEnabled) {
             Text("Check for updates automatically")
             Text("Asks GitHub once a day whether a newer version is out.")
         }

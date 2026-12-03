@@ -25,6 +25,7 @@ final class Updater {
 
     private(set) var availableRelease: UpdateCheck.Release?
     private(set) var asksToEnableAutomaticChecks = false
+    private(set) var checksAutomatically: Bool
     var isSheetPresented = false {
         didSet {
             guard !isSheetPresented, !isInstalling, !isStagedReady else { return }
@@ -55,9 +56,15 @@ final class Updater {
         self.defaults = defaults
         self.environment = environment
         self.isHostingTests = isHostingTests
+        self.checksAutomatically = defaults.bool(forKey: UpdateSchedule.automaticKey)
     }
 
     var currentVersion: String { environment.currentVersion }
+
+    var automaticChecksEnabled: Bool {
+        get { checksAutomatically }
+        set { allowAutomaticChecks(newValue) }
+    }
 
     var showsAvailableNotice: Bool {
         guard !asksToEnableAutomaticChecks, !isNoticeDismissed else { return false }
@@ -73,7 +80,7 @@ final class Updater {
     }
 
     func checkOnLaunch() {
-        guard !isHostingTests else { return }
+        guard !isHostingTests, !hasCheckedAtLaunch else { return }
         hasCheckedAtLaunch = true
         runScheduledCheck(atLaunch: true)
     }
@@ -84,6 +91,7 @@ final class Updater {
     }
 
     func allowAutomaticChecks(_ allowed: Bool) {
+        checksAutomatically = allowed
         defaults.set(allowed, forKey: UpdateSchedule.automaticKey)
         asksToEnableAutomaticChecks = false
         guard allowed else { return }

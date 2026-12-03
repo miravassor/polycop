@@ -121,15 +121,22 @@ nonisolated extension UpdateCheck {
             from: checksumURL, expectedName: asset.name, configuration: configuration)
     }
 
+    /// Downloads and parses a `.sha256` sidecar file, blocking untrusted
+    /// redirects and stripping OS headers on redirects. `allowsTestHosts` is for
+    /// loopback tests only.
     static func fetchChecksum(
         from url: URL,
         expectedName: String,
-        configuration: URLSessionConfiguration = ModelDownloader.configuration
+        configuration: URLSessionConfiguration = ModelDownloader.configuration,
+        allowsTestHosts: Bool = false
     ) async throws -> String {
+        let delegate = ChecksumRedirectDelegate(allowsTestHosts: allowsTestHosts)
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for: request(for: url))
+        let (data, response) = try await session.data(
+            for: ModelDownloader.request(for: url), delegate: delegate)
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
+        if (300..<400).contains(http.statusCode) { throw Failure.unexpectedPage }
         guard (200..<300).contains(http.statusCode) else {
             throw Failure.unavailable(http.statusCode)
         }
@@ -298,6 +305,30 @@ nonisolated extension UpdateCheck {
         enum CodingKeys: String, CodingKey {
             case repositoryId = "repository_id"
             case eventName = "event_name"
+        }
+    }
+
+    private final class ChecksumRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+        private let allowsTestHosts: Bool
+
+        init(allowsTestHosts: Bool) {
+            self.allowsTestHosts = allowsTestHosts
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard let target = request.url,
+                UpdateInstaller.isTrustedDownloadURL(target, allowsTestHosts: allowsTestHosts)
+            else {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(ModelDownloader.request(for: target))
         }
     }
 }
