@@ -28,6 +28,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Changed
 
+* Writing Tools are off in a transcript's paragraphs for now.
 * New Transcription no longer shows a Language row for MOSS and Voxtral, which detect the language themselves, and a recording waiting its turn no longer names a language its model ignores.
 * Warnings and failures are centred, closer to their icon, and take less room. On a transcript each sits in a capsule above the text, and several warnings gather into one capsule that opens their list, so the text stays in place.
 * A failure has the same red symbol wherever it shows, in the library too.
@@ -64,17 +65,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Fixed
 
 * A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
+* The play symbol over a video sits optically centred inside its circle.
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.
 * Selecting text by dragging until the page scrolls its paragraph far out of sight no longer leaves a grey selection there, nor loses the selection and the cursor when you drag back to it.
 * Dragging to select text above the top of the text or onto the player now scrolls the page for as long as you hold, where it stopped after about a screen.
 * Hiding the library no longer puts the cursor in the text, where the next Space typed instead of playing.
 * A transcript's text no longer opens or shifts a little too high, with the first time out of view, when the window or the scroll bar changes its width, unless the cursor is in a paragraph that has to stay in view.
 * Pasting too much text into Find Terms no longer freezes the window: the text is refused as it arrives, and Find Terms says why.
+* Find Terms leaves out common English words and slide headings such as "The", "This", "However", "Lecture" and "Slide", as it already did in French.
 * Deleting a course keeps it, and says why, when its remembered corrections cannot go to the Trash, rather than leaving them to the next course given its name.
 * The Glossaries window closes even when a glossary cannot be saved: the text is kept, and Retry Saving in the library writes it.
 * A glossary whose file cannot be read, such as one grown too large in another application, is named in the Glossaries window rather than missing from the list without a word.
 * A failed import shows why in the import window only, no longer on the New Transcription page behind it as well.
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
+* A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 
 ## 0.4.0 (2026-10-03)
 
