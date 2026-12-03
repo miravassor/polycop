@@ -91,6 +91,7 @@ extension Updater {
             guard self.activeJob == job else { return }
             Log.updates.error("the update installation failed: \(error, privacy: .private)")
             phase = .failed(error.localizedDescription)
+            isSheetPresented = true
         }
     }
 

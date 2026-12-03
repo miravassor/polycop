@@ -92,8 +92,13 @@ final class Updater {
 
     func openAvailableUpdate() {
         guard !isAwaitingTermination else { return }
-        if !isInstalling, !isStagedReady, let release = availableRelease {
-            phase = .updateAvailable(release)
+        if let release = availableRelease {
+            switch phase {
+            case .idle, .upToDate, .updateAvailable:
+                phase = .updateAvailable(release)
+            default:
+                break
+            }
         }
         isSheetPresented = true
     }

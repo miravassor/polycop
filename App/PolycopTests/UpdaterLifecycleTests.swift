@@ -275,3 +275,68 @@ private func stagedReadyUpdater(
     updater.isSheetPresented = false
     #expect(updater.phase == .updateAvailable(release))
 }
+
+@MainActor
+@Test func installFailureAfterHidingSheetReopensSheetWithError() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let started = AsyncStream<Void>.makeStream()
+    let failDownload = AsyncStream<Void>.makeStream()
+    let env = makeTestEnvironment(
+        fetchLatest: { release },
+        download: { _, _ in
+            started.continuation.yield()
+            for await _ in failDownload.stream { break }
+            throw UpdateError.checksumMismatch
+        })
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease == release }
+    updater.startInstall()
+    for await _ in started.stream { break }
+
+    updater.isSheetPresented = false
+    failDownload.continuation.yield()
+    let expectedFailure = Updater.Phase.failed(UpdateError.checksumMismatch.localizedDescription)
+    try await waitUntil { updater.phase == expectedFailure }
+
+    #expect(updater.isSheetPresented)
+    updater.openAvailableUpdate()
+    #expect(updater.phase == expectedFailure)
+}
+
+@MainActor
+@Test func openAvailableUpdateDoesNotOverwriteInteractiveCheckInProgress() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let defaults = MemoryDefaults()
+    defaults.set(true, forKey: UpdateSchedule.automaticKey)
+    let calls = OSAllocatedUnfairLock(initialState: 0)
+    let secondStarted = AsyncStream<Void>.makeStream()
+    let finishSecond = AsyncStream<Void>.makeStream()
+
+    let env = makeTestEnvironment(fetchLatest: {
+        let count = calls.withLock {
+            $0 += 1
+            return $0
+        }
+        if count == 1 { return release }
+        secondStarted.continuation.yield()
+        for await _ in finishSecond.stream { break }
+        return release
+    })
+    let updater = Updater(defaults: defaults, environment: env, isHostingTests: false)
+
+    updater.checkOnLaunch()
+    try await waitUntil { updater.availableRelease == release }
+
+    updater.checkForUpdates()
+    for await _ in secondStarted.stream { break }
+    updater.isSheetPresented = false
+
+    updater.openAvailableUpdate()
+    #expect(updater.isSheetPresented)
+    #expect(updater.phase == .checking)
+
+    finishSecond.continuation.yield()
+    try await waitUntil { updater.phase == .updateAvailable(release) }
+}
