@@ -51,13 +51,14 @@ struct SettingsView: View {
 /// The automatic update check, off until the user allows it.
 private struct UpdateSettings: View {
     @Bindable var updater: Updater
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Toggle(isOn: $updater.automaticChecksEnabled) {
             Text("Check for updates automatically")
             Text("Asks GitHub once a day whether a newer version is out.")
         }
-        Button("Check Now") { updater.checkForUpdates() }
+        Button("Check Now") { updater.checkForUpdates { openWindow(id: "main") } }
     }
 }
 

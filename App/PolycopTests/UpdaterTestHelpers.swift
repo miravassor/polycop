@@ -53,6 +53,7 @@ func makeTestEnvironment(
         cancelSwap: { _ in },
         reveal: { _ in },
         openURL: { _ in },
+        activateApp: {},
         requestTerminate: {},
         currentVersion: "0.4.0")
 }

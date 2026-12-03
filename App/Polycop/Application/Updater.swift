@@ -111,7 +111,9 @@ final class Updater {
         isSheetPresented = true
     }
 
-    func checkForUpdates() {
+    func checkForUpdates(openMainWindow: (() -> Void)? = nil) {
+        openMainWindow?()
+        environment.activateApp()
         isSheetPresented = true
         if isInstalling || isStagedReady { return }
         startInteractiveCheck()

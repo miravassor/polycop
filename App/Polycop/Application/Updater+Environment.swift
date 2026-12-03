@@ -30,6 +30,7 @@ extension Updater {
         var cancelSwap: @Sendable (Int32) -> Void
         var reveal: @MainActor @Sendable (UpdateInstaller.StagedUpdate) -> Void
         var openURL: @MainActor @Sendable (URL) -> Void
+        var activateApp: @MainActor @Sendable () -> Void
         var requestTerminate: @MainActor @Sendable () -> Void
         var currentVersion: String
 
@@ -71,6 +72,7 @@ extension Updater {
             },
             reveal: { UpdateInstaller.reveal($0) },
             openURL: { NSWorkspace.shared.open($0) },
+            activateApp: { NSApplication.shared.activate() },
             requestTerminate: { NSApplication.shared.terminate(nil) },
             currentVersion: Bundle.main.shortVersion ?? "0")
     }

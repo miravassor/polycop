@@ -113,7 +113,9 @@ struct PolycopApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates…") { updater.checkForUpdates() }
+                Button("Check for Updates…") {
+                    updater.checkForUpdates { openWindow(id: "main") }
+                }
             }
             FileCommands(model: model)
             PlaybackCommands(reading: model.reading)
