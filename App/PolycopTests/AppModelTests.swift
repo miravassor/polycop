@@ -259,7 +259,8 @@ extension LoadingAModel {
 }
 
 /// A Finder alias or a symbolic link adds the recording it points to, which
-/// decoding can read, rather than the link itself.
+/// decoding can read, rather than the link itself: once in one choice, again in
+/// the next.
 @MainActor
 @Test func aLinkToARecordingAddsTheRecording() throws {
     let folder = try recordings("lecture.wav")
@@ -275,18 +276,22 @@ extension LoadingAModel {
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: lecture)
     let model = AppModel(history: folder.appending(path: "history"))
 
-    model.transcribe([alias, link])
+    model.transcribe([alias, link, lecture])
 
     #expect(model.failure == nil)
+    #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav"])
+
+    model.transcribe([link])
+
     #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav", "lecture.wav"])
 }
 
 /// A folder adds the audio and video it holds at every level, in the Finder's
-/// order, so that Week 2 comes before Week 2 extra and Week 10, and a link
-/// inside adds the recording it points to, once if the folder holds it too.
-/// Its other files pass in silence, as
-/// do hidden files and the inside of a package; one it holds that the app may
-/// not read is named.
+/// order, so that Week 2 comes before Week 2 extra and Week 10. A link inside
+/// adds the recording it points to, and a recording the folder holds is added
+/// once, however many times the choice reaches it. Its other files pass in
+/// silence, as do hidden files and the inside of a package; one it holds that
+/// the app may not read is named.
 @MainActor
 @Test func aFolderAddsTheRecordingsItHoldsAtEveryLevel() throws {
     let course = try recordings("locked.wav")
@@ -318,7 +323,7 @@ extension LoadingAModel {
     let model = AppModel(history: URL.temporaryDirectory.appending(path: UUID().uuidString))
     defer { try? manager.removeItem(at: model.history) }
 
-    model.transcribe([course])
+    model.transcribe([course, course.appending(path: "Week 10/lecture.wav")])
 
     let added = model.entries.sorted { $0.added < $1.added }.map {
         $0.recording.resolvingSymlinksInPath()

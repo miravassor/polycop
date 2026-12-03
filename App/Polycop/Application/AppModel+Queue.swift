@@ -153,7 +153,9 @@ extension AppModel {
     /// others saying why it was left out: a file gone or unreadable in the
     /// words decoding uses at Start. A Finder alias or a symbolic link stands
     /// for the file it points to, and a folder for the recordings it holds. A
-    /// package, such as a document saved as a folder, is one file.
+    /// package, such as a document saved as a folder, is one file. Each
+    /// recording is added once, where it first shows: one choice has one set
+    /// of settings, so a second copy would only transcribe it twice.
     static func recordings(among files: [URL]) -> (recordings: [URL], leftOut: [String]) {
         var recordings: [URL] = []
         var leftOut: [String] = []
@@ -195,7 +197,9 @@ extension AppModel {
         if hasWebLinks {
             leftOut.append(String(localized: "Choose audio or video files stored on this Mac."))
         }
-        return (recordings, leftOut)
+        var seen: Set<String> = []
+        let once = recordings.filter { seen.insert($0.resolvingSymlinksInPath().path).inserted }
+        return (once, leftOut)
     }
 
     /// The line saying why a file is left out. Its detail, which the line
@@ -212,8 +216,7 @@ extension AppModel {
     /// are passed over in silence. Hidden files and the inside of packages are
     /// skipped. A link stands for the file it points to, as when chosen on its
     /// own, but a link to a folder is not followed, so that a folder linking to
-    /// one that holds it still ends. A link beside the file it points to adds
-    /// that recording once, where the Finder shows it first.
+    /// one that holds it still ends.
     private static func recordings(in folder: URL, leftOut: inout [String]) -> [URL] {
         let keys: Set<URLResourceKey> = [
             .isAliasFileKey, .isRegularFileKey, .isReadableKey, .contentTypeKey,
@@ -267,9 +270,6 @@ extension AppModel {
             }
             return first.place.pathComponents.count < second.place.pathComponents.count
         }
-        var seen: Set<String> = []
-        return sorted.map(\.recording).filter {
-            seen.insert($0.resolvingSymlinksInPath().path).inserted
-        }
+        return sorted.map(\.recording)
     }
 }
