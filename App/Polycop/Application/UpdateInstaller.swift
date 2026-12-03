@@ -164,6 +164,34 @@ nonisolated enum UpdateInstaller {
         }
     }
 
+    /// Removes temporary update downloads and unmounted staging leftovers from
+    /// an earlier crashed run. `PolycopUpdate-*` folders may hold a copy shown
+    /// in Finder, so only stale ones are swept.
+    static func sweep(
+        in folder: URL = FileManager.default.temporaryDirectory,
+        olderThan cutoff: Date = Date.now.addingTimeInterval(-24 * 60 * 60)
+    ) {
+        let manager = FileManager.default
+        guard
+            let entries = try? manager.contentsOfDirectory(
+                atPath: folder.path(percentEncoded: false))
+        else { return }
+        for name in entries {
+            let item = folder.appending(path: name)
+            if name.hasPrefix("Polycop-update-"), name.hasSuffix(".dmg") {
+                try? manager.removeItem(at: item)
+            } else if name.hasPrefix("polycop-mount-") {
+                let isVolume = (try? item.resourceValues(forKeys: [.isVolumeKey]).isVolume) ?? false
+                if !isVolume { try? manager.removeItem(at: item) }
+            } else if name.hasPrefix("PolycopUpdate-") {
+                let modified =
+                    (try? item.resourceValues(forKeys: [.contentModificationDateKey])
+                        .contentModificationDate) ?? .distantFuture
+                if modified < cutoff { try? manager.removeItem(at: item) }
+            }
+        }
+    }
+
     private static func verifyChecksum(file: URL, expectedSHA256: String) async throws {
         try Task.checkCancellation()
         let cancelled = OSAllocatedUnfairLock(initialState: false)

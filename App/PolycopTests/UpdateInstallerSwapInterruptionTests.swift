@@ -48,6 +48,23 @@ func failingMoveAtAnyStepRollsBackToOriginalPolycop(step: Int) async throws {
     #expect(allEntries == ["Polycop.app"])
 }
 
+@Test func failingFirstMoveCleansUpPartialSiblingAndKeepsOriginalPolycop() async throws {
+    let fixture = try await SwapFixture.make()
+    defer { fixture.cleanup() }
+    let env = try fixture.makeMoveShimEnvironment(mode: "partial-fail", targetStep: 1)
+
+    let pid = try UpdateInstaller.launchSwapHelper(
+        plan: fixture.plan, environment: env)
+    await waitForChildExit(pid)
+
+    let apps = visiblePolycopBundles(in: fixture.appsDir)
+    #expect(apps.map(\.name) == ["Polycop.app"])
+    #expect(apps.map(\.version) == ["0.4.0"])
+    let allEntries = try FileManager.default.contentsOfDirectory(
+        atPath: fixture.appsDir.path(percentEncoded: false))
+    #expect(allEntries == ["Polycop.app"])
+}
+
 @Test func swapHelperIgnoresTermAndHupSignalsAndFinishesSwap() async throws {
     let fixture = try await SwapFixture.make()
     defer { fixture.cleanup() }
@@ -121,6 +138,10 @@ private struct SwapFixture {
                         exit 137
                         ;;
                     fail)
+                        exit 1
+                        ;;
+                    partial-fail)
+                        mkdir -p "$2"
                         exit 1
                         ;;
                     signal)

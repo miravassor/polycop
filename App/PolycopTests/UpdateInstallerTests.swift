@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CryptoKit
+import Darwin
 import Foundation
 import Network
 import Testing
@@ -160,6 +161,50 @@ func downloadRejectsWrongSizeWithoutLeavingTempFile(delta: Int) async throws {
 
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
     #expect(UpdateInstaller.installability(for: appURL) == .cannotReplace(.noWritePermission))
+}
+
+@Test func removeQuarantineClearsHiddenFilesInsideBundle() throws {
+    let root = URL.temporaryDirectory.appending(path: "quarantine-\(UUID().uuidString)")
+    let hidden = root.appending(path: "Contents/.hidden-resource")
+    try FileManager.default.createDirectory(
+        at: hidden.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try Data("data".utf8).write(to: hidden)
+
+    let value = Array("0081;00000000;Safari;".utf8)
+    let hiddenPath = hidden.path(percentEncoded: false)
+    try #require(setxattr(hiddenPath, "com.apple.quarantine", value, value.count, 0, 0) == 0)
+    #expect(getxattr(hiddenPath, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) > 0)
+
+    UpdateInstaller.removeQuarantine(at: root)
+    #expect(getxattr(hiddenPath, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) == -1)
+}
+
+@Test func sweepRemovesLeftoverDownloadsAndStaleStagingWithoutTouchingFreshCopy() throws {
+    let folder = URL.temporaryDirectory.appending(path: "sweep-\(UUID().uuidString)")
+    let manager = FileManager.default
+    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: folder) }
+
+    let dmg = folder.appending(path: "Polycop-update-old.dmg")
+    let mount = folder.appending(path: "polycop-mount-old")
+    let staleStage = folder.appending(path: "PolycopUpdate-stale")
+    let freshStage = folder.appending(path: "PolycopUpdate-fresh")
+    let unrelated = folder.appending(path: "keep.txt")
+    try Data("dmg".utf8).write(to: dmg)
+    try manager.createDirectory(at: mount, withIntermediateDirectories: true)
+    try manager.createDirectory(at: staleStage, withIntermediateDirectories: true)
+    try manager.createDirectory(at: freshStage, withIntermediateDirectories: true)
+    try Data("keep".utf8).write(to: unrelated)
+    try manager.setAttributes(
+        [.modificationDate: Date.now.addingTimeInterval(-48 * 60 * 60)],
+        ofItemAtPath: staleStage.path(percentEncoded: false))
+
+    UpdateInstaller.sweep(in: folder)
+
+    let remaining = try manager.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+        .sorted()
+    #expect(remaining == ["PolycopUpdate-fresh", "keep.txt"])
 }
 
 private func sha256Hex(_ data: Data) -> String {

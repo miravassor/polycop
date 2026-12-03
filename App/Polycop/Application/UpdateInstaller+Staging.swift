@@ -213,11 +213,13 @@ nonisolated extension UpdateInstaller {
         return version
     }
 
-    private static func removeQuarantine(at root: URL) {
+    /// Strips `com.apple.quarantine` from the bundle and every nested item,
+    /// hidden files included. Internal so unit tests can verify hidden files.
+    static func removeQuarantine(at root: URL) {
         _ = removexattr(root.path(percentEncoded: false), "com.apple.quarantine", XATTR_NOFOLLOW)
         guard
             let enumerator = FileManager.default.enumerator(
-                at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+                at: root, includingPropertiesForKeys: nil, options: [])
         else { return }
         for case let item as URL in enumerator {
             _ = removexattr(
@@ -236,12 +238,15 @@ nonisolated extension UpdateInstaller {
         process.standardError = errorPipe
         do {
             try process.run()
+            try? errorPipe.fileHandleForWriting.close()
+            // Drain stderr before waiting so a chatty tool cannot block on the
+            // 64 kB pipe buffer while we wait for it to exit.
+            let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+            try? errorPipe.fileHandleForReading.close()
             process.waitUntilExit()
             if process.terminationStatus != 0 {
-                let stderr = String(
-                    decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self
-                )
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+                let stderr = String(decoding: errorData, as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 Log.updates.error(
                     "\(executable, privacy: .public) exited \(process.terminationStatus): \(stderr, privacy: .private)"
                 )
@@ -289,6 +294,7 @@ nonisolated extension UpdateInstaller {
         fi
 
         if ! mv "$STAGED" "$SIBLING"; then
+            rm -rf "$SIBLING" || true
             reopen_target
             exit 1
         fi

@@ -17,6 +17,7 @@ struct PolycopApp: App {
         if !Self.isHostingTests, !Self.isSecondCopy, Self.otherCopies.isEmpty {
             ModelStore.sweep()
             Player.sweep()
+            UpdateInstaller.sweep()
         }
         // In the library this run opens, so that a test run or a second copy
         // finds its own empty one and never copies the user's.
