@@ -6,16 +6,17 @@ import SwiftUI
 /// shortcut; the actions on the whole transcript in its More menu.
 ///
 /// A redrawn tool makes AppKit rebuild its toolbar item and menu, so these must
-/// not be redrawn when a correction changes only the text. The toolbar redoes
-/// this view at each update of the page whatever it is given, so every tool is
-/// a view of its own, given what it shows rather than the transcript. Actions
-/// read the transcript from the model when chosen.
+/// not be redrawn when a correction changes only the text. The page makes this
+/// view again at each of its updates, and SwiftUI runs its body only when what
+/// it is given changed: so it is given what the tools show rather than the
+/// transcript, and each tool is a view of its own, compared on its own when
+/// this body runs. Actions read the transcript from the model when chosen.
 struct EntryTools: View {
     let model: AppModel
     let id: Entry.ID
     let facts: Facts
     let page: PageNavigation
-    @Binding var find: TranscriptFind
+    let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
     @Binding var confirmingRevert: Bool
     @Binding var confirmingRemoval: Bool
@@ -38,18 +39,37 @@ struct EntryTools: View {
     }
 
     var body: some View {
+        // For RedrawTests, in the test host only.
+        let _ = Redraws.count(.tools, in: model)
         // One capsule of evenly spaced symbols: the menus show no arrow,
         // which would set one apart in a capsule of its own.
         if facts.hasText {
             CompareToggle(reading: model.reading)
             ReviewMenu(facts: facts, page: page)
-            FindToggle(find: $find)
+            FindToggle(find: find)
             TextMenu(
-                model: model, id: id, facts: facts, find: $find, isSearchFocused: isSearchFocused)
+                model: model, id: id, facts: facts, find: find, isSearchFocused: isSearchFocused)
         }
         EntryActionsMenu(
             model: model, id: id, facts: facts,
             confirmingRevert: $confirmingRevert, confirmingRemoval: $confirmingRemoval)
+    }
+}
+
+extension EntryTools.Facts {
+    init(
+        entry: Entry, hasRecording: Bool, hasTimedWords: Bool, hasExport: Bool,
+        model: AppModel
+    ) {
+        self.init(
+            paragraphCount: entry.paragraphs.count,
+            flagged: entry.reviewParagraphs.sorted(),
+            canUndo: model.canUndo(entry.id),
+            isEdited: entry.isEdited,
+            hasRecording: hasRecording,
+            hasTimedWords: hasTimedWords,
+            hasExport: hasExport,
+            isRunning: model.busyEntry == entry.id)
     }
 }
 
@@ -88,8 +108,8 @@ private struct ReviewMenu: View {
     private func step(forward: Bool) {
         let next =
             forward
-            ? facts.flagged.first { $0 > (page.activeParagraph ?? -1) } ?? facts.flagged.first
-            : facts.flagged.last { $0 < (page.activeParagraph ?? facts.paragraphCount) }
+            ? facts.flagged.first { $0 > (page.cursor.paragraph ?? -1) } ?? facts.flagged.first
+            : facts.flagged.last { $0 < (page.cursor.paragraph ?? facts.paragraphCount) }
                 ?? facts.flagged.last
         guard let next else { return }
         page.show(next)
@@ -99,7 +119,7 @@ private struct ReviewMenu: View {
 /// Pressed while the find bar shows, so a second click closes it; Command-F,
 /// in the Text menu, only ever opens it.
 private struct FindToggle: View {
-    @Binding var find: TranscriptFind
+    @Bindable var find: TranscriptFind
 
     var body: some View {
         Toggle(isOn: $find.isShown) {
@@ -114,7 +134,7 @@ private struct TextMenu: View {
     let model: AppModel
     let id: Entry.ID
     let facts: EntryTools.Facts
-    @Binding var find: TranscriptFind
+    let find: TranscriptFind
     var isSearchFocused: FocusState<Bool>.Binding
 
     var body: some View {
