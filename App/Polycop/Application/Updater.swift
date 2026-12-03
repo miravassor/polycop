@@ -25,7 +25,17 @@ final class Updater {
 
     private(set) var availableRelease: UpdateCheck.Release?
     private(set) var asksToEnableAutomaticChecks = false
-    var isSheetPresented = false
+    var isSheetPresented = false {
+        didSet {
+            guard !isSheetPresented, !isInstalling, !isStagedReady else { return }
+            switch phase {
+            case .upToDate, .failed:
+                phase = availableRelease.map(Phase.updateAvailable) ?? .idle
+            default:
+                break
+            }
+        }
+    }
     private(set) var phase: Phase = .idle
     private(set) var isNoticeDismissed = false
 
@@ -86,7 +96,7 @@ final class Updater {
     }
 
     func openAvailableUpdate() {
-        if case .idle = phase, let release = availableRelease {
+        if !isInstalling, !isStagedReady, let release = availableRelease {
             phase = .updateAvailable(release)
         }
         isSheetPresented = true
@@ -173,65 +183,6 @@ final class Updater {
 }
 
 extension Updater {
-    struct Environment: Sendable {
-        var fetchLatest: @Sendable () async throws -> UpdateCheck.Release
-        var resolveDigest: @Sendable (UpdateCheck.Asset) async throws -> String
-        var checkAttestation:
-            @Sendable (_ digest: String, _ tag: String, _ assetName: String) async throws -> Void
-        var download:
-            @Sendable (
-                _ request: UpdateInstaller.DownloadRequest,
-                _ onProgress: @escaping @Sendable (Double) -> Void
-            ) async throws -> URL
-        var stageAndVerify:
-            @Sendable (
-                _ dmg: URL,
-                _ expectedVersion: String,
-                _ currentVersion: String
-            ) async throws -> UpdateInstaller.StagedUpdate
-        var verifyStaged:
-            @Sendable (_ staged: UpdateInstaller.StagedUpdate, _ currentVersion: String) throws ->
-                Void
-        var installability: @Sendable () -> UpdateInstaller.Installability
-        var launchSwap: @Sendable (UpdateInstaller.StagedUpdate, _ relaunch: Bool) throws -> Void
-        var reveal: @MainActor @Sendable (UpdateInstaller.StagedUpdate) -> Void
-        var openURL: @MainActor @Sendable (URL) -> Void
-        var requestTerminate: @MainActor @Sendable () -> Void
-        var currentVersion: String
-
-        static let live = Environment(
-            fetchLatest: { try await UpdateCheck.latest() },
-            resolveDigest: { try await UpdateCheck.resolveDigest(for: $0) },
-            checkAttestation: { digest, tag, name in
-                try await UpdateCheck.checkAttestation(
-                    forDigest: digest, tag: tag, assetName: name)
-            },
-            download: { request, progress in
-                try await UpdateInstaller.download(request, onProgress: progress)
-            },
-            stageAndVerify: { dmg, expectedVersion, currentVersion in
-                try await UpdateInstaller.stageAndVerify(
-                    dmg: dmg,
-                    expectation: UpdateInstaller.BundleExpectation(
-                        currentVersion: currentVersion, expectedVersion: expectedVersion))
-            },
-            verifyStaged: { staged, currentVersion in
-                try UpdateInstaller.verifyStaged(
-                    staged,
-                    expectation: UpdateInstaller.BundleExpectation(
-                        currentVersion: currentVersion, expectedVersion: staged.version))
-            },
-            installability: { UpdateInstaller.installability() },
-            launchSwap: { staged, relaunch in
-                try UpdateInstaller.launchSwapHelper(
-                    plan: UpdateInstaller.SwapPlan(staged: staged, relaunch: relaunch))
-            },
-            reveal: { UpdateInstaller.reveal($0) },
-            openURL: { NSWorkspace.shared.open($0) },
-            requestTerminate: { NSApplication.shared.terminate(nil) },
-            currentVersion: Bundle.main.shortVersion ?? "0")
-    }
-
     private var isStagedReady: Bool {
         switch phase {
         case .readyToRestart, .stagedInFinder: true
@@ -264,7 +215,7 @@ extension Updater {
                 else { return }
                 availableRelease = release
                 isNoticeDismissed = false
-                if case .idle = phase { phase = .updateAvailable(release) }
+                if !isInstalling, !isStagedReady { phase = .updateAvailable(release) }
             } catch UpdateCheck.Failure.unavailable(let code) where code == 403 || code == 429 {
                 Log.updates.info(
                     "the automatic update check was refused (\(code, privacy: .public))")

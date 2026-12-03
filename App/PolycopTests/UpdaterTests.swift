@@ -242,6 +242,54 @@ import os
 }
 
 @MainActor
+@Test func quietUpdateAfterUpToDateOrFailedCheckOffersInstallInSheet() async throws {
+    let currentRelease = try sampleRelease(version: "0.4.0")
+    let newerRelease = try sampleRelease(version: "0.5.0")
+    let nextRelease = OSAllocatedUnfairLock(initialState: currentRelease)
+    let defaults = MemoryDefaults()
+    defaults.set(true, forKey: UpdateSchedule.automaticKey)
+
+    let updater = Updater(
+        defaults: defaults,
+        environment: makeTestEnvironment(fetchLatest: { nextRelease.withLock { $0 } }),
+        isHostingTests: false)
+
+    updater.checkForUpdates()
+    try await waitUntil { updater.phase == .upToDate(version: "0.4.0") }
+    updater.isSheetPresented = false
+
+    nextRelease.withLock { $0 = newerRelease }
+    defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+    updater.checkOnLaunch()
+    updater.checkIfDueOnActivate()
+    try await waitUntil { updater.availableRelease == newerRelease }
+
+    updater.openAvailableUpdate()
+    #expect(updater.isSheetPresented)
+    #expect(updater.phase == .updateAvailable(newerRelease))
+
+    let shouldFail = OSAllocatedUnfairLock(initialState: true)
+    let afterFailureUpdater = Updater(
+        defaults: MemoryDefaults(),
+        environment: makeTestEnvironment(fetchLatest: {
+            if shouldFail.withLock({ $0 }) { throw UpdateCheck.Failure.noRelease }
+            return newerRelease
+        }),
+        isHostingTests: false)
+    afterFailureUpdater.checkForUpdates()
+    try await waitUntil {
+        if case .failed = afterFailureUpdater.phase { true } else { false }
+    }
+    afterFailureUpdater.isSheetPresented = false
+    shouldFail.withLock { $0 = false }
+    afterFailureUpdater.allowAutomaticChecks(true)
+    try await waitUntil { afterFailureUpdater.availableRelease == newerRelease }
+
+    afterFailureUpdater.openAvailableUpdate()
+    #expect(afterFailureUpdater.phase == .updateAvailable(newerRelease))
+}
+
+@MainActor
 @Test func skippedVersionIsNotOfferedAgainQuietly() async throws {
     let release = try sampleRelease(version: "0.5.0")
     let defaults = MemoryDefaults()
