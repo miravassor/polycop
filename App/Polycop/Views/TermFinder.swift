@@ -79,8 +79,9 @@ struct TermFinder: View {
             .padding(Spacing.sheet)
         }
         .onDisappear { search?.cancel() }
-        // Keeps the nested sheet clear of the smallest window's toolbar and foot
-        // while showing all three sections without initial scrolling.
+        // Fits inside a half-screen window (735 by 600 on a 1470 pt screen),
+        // clear of the toolbar and foot while showing all three sections
+        // without initial scrolling.
         .frame(width: 640, height: 550)
         .fileImporter(
             isPresented: $choosing, allowedContentTypes: Documents.readable,

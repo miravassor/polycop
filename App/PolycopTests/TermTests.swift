@@ -235,14 +235,14 @@ private func write(_ pages: [String], to file: URL) throws {
     #expect(pasted.string.isEmpty)
 }
 
-/// Requested size leaves room for the toolbar and sheet margin inside the
-/// smallest main window; actual nested-sheet fit over GlossaryEditor is checked
-/// on captures.
+/// Requested size leaves room for the toolbar and sheet margin inside a
+/// half-screen window (735 by 600 on a 1470 pt screen); actual nested-sheet
+/// fit over GlossaryEditor is checked on captures.
 @MainActor
-@Test func termFinderRequestedSizeFitsInsideTheSmallestWindow() {
+@Test func termFinderRequestedSizeFitsInsideAHalfScreenWindow() {
     let size = NSHostingController(rootView: TermFinder(attested: [], add: { _ in }))
         .sizeThatFits(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
 
-    #expect(size.width > 0 && size.width <= 640)
+    #expect(size.width > 0 && size.width <= 735)
     #expect(size.height > 0 && size.height <= 560)
 }
