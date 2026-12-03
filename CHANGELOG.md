@@ -28,10 +28,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Changed
 
-* Locate Recording… now opens attached to the transcript's window, like the rest of the app's file choosers, and reports any error on that transcript.
 * Writing Tools are off in a transcript's paragraphs for now.
 * New Transcription no longer shows a Language row for MOSS and Voxtral, which detect the language themselves, and a recording waiting its turn no longer names a language its model ignores.
 * Warnings and failures are centred, closer to their icon, and take less room. On a transcript each sits in a capsule above the text, and several warnings gather into one capsule that opens their list, so the text stays in place.
+* Locate Recording… now opens attached to the transcript's window, like the rest of the app's file choosers, and reports any error on that transcript.
 * A failure has the same red symbol wherever it shows, in the library too.
 * A paragraph's flag lines up under its time, with the mark of a resumed transcription beside it.
 * The times a warning offers to listen from wrap rather than scroll sideways. Above the text, a long list stops at "and N more", which opens all of them.
