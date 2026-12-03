@@ -306,7 +306,10 @@ private struct Page {
             skipsSilence: false, subtitles: false)
         entry.state = .finished
         let model = AppModel(
-            history: folder.appending(path: "History"), defaults: MemoryDefaults())
+            history: folder.appending(path: "History"),
+            glossaries: folder.appending(path: "Glossaries"),
+            models: folder.appending(path: "Models"),
+            playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
 
         func height(for entry: Entry) -> CGFloat {
             let facts = TextChecks.Facts(
@@ -350,7 +353,10 @@ private struct Page {
             subtitles: false)
         try HistoryStore.write(entry, in: history)
         try HistoryStore.write(other, in: history)
-        let model = AppModel(history: history, defaults: MemoryDefaults())
+        let model = AppModel(
+            history: history, glossaries: folder.appending(path: "Glossaries"),
+            models: folder.appending(path: "Models"),
+            playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
         let stored = try #require(model.entry(entry.id))
         let facts = TextChecks.Facts(
             entry: stored, findings: stored.findings, textGaps: stored.textGaps,
