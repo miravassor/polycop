@@ -163,20 +163,5 @@
             "ruleName": "Function Body Length",
             "severity": "warning"
         }
-    },
-    {
-        "text": "        HStack(alignment: .top, spacing: 16) {",
-        "violation": {
-            "location": {
-                "line": 50,
-                "file": "App/Polycop/Views/TranscriptRow.swift",
-                "character": 46
-            },
-            "ruleIdentifier": "closure_body_length",
-            "reason": "Closure body should span 60 lines or less excluding comments and whitespace: currently spans 72 lines",
-            "ruleDescription": "Closure bodies should not span too many lines",
-            "ruleName": "Closure Body Length",
-            "severity": "warning"
-        }
     }
 ]

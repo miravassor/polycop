@@ -110,7 +110,7 @@ struct NewTranscriptionSettings: View {
                 .disabled(model.stage.isBusy)
         } label: {
             Label {
-                Text("Not on This Mac")
+                Text("Not on this Mac")
                 Text(
                     "\(formattedFileSize(chosen.bytes)) once, then offline. \(chosen.license) license."
                 )

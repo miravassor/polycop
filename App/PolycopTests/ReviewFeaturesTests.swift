@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import Observation
 import Testing
+import os
 
 @testable import Polycop
 
@@ -23,12 +25,41 @@ struct ReviewFeaturesTests {
         #expect(TranscriptSearch.matches(in: paragraphs, query: "absent").isEmpty)
     }
 
+    @Test func wholeWordSearchHandlesNonBMPLettersAndDecomposedAccents() {
+        func wholeMatches(in text: String, for query: String) -> [String] {
+            let paragraphs = [Transcript.Paragraph(start: 0, text: text)]
+            let string = text as NSString
+            return TranscriptSearch.matches(in: paragraphs, query: query, wholeWords: true)
+                .map { string.substring(with: $0.range) }
+        }
+
+        // Non-BMP letters and digits continue a word on either side, while emoji do not.
+        #expect(wholeMatches(in: "a\u{1D431}", for: "a").isEmpty)
+        #expect(wholeMatches(in: "\u{1D431}a", for: "a").isEmpty)
+        #expect(wholeMatches(in: "a\u{1D431}b", for: "a").isEmpty)
+        #expect(wholeMatches(in: "a\u{1D431}b", for: "\u{1D431}").isEmpty)
+        #expect(wholeMatches(in: "a \u{1D431} b", for: "\u{1D431}") == ["\u{1D431}"])
+        #expect(wholeMatches(in: "a\u{1D7CF}", for: "a").isEmpty)
+        #expect(wholeMatches(in: "\u{10400}a", for: "a").isEmpty)
+        #expect(wholeMatches(in: "a🧪 et 🧪a", for: "a") == ["a", "a"])
+
+        // Decomposed accents belong to their base letter, not as word breaks or stray letters.
+        #expect(wholeMatches(in: "cafe\u{0301}s", for: "cafe").isEmpty)
+        #expect(wholeMatches(in: "cafe\u{0301}.", for: "cafe") == ["cafe\u{0301}"])
+        #expect(wholeMatches(in: "e\u{0301}cole", for: "cole").isEmpty)
+        #expect(wholeMatches(in: " \u{0301}cafe", for: "cafe") == ["cafe"])
+
+        // A range that splits a composed letter or surrogate pair is not a whole word.
+        #expect(!TranscriptSearch.isWholeWord(NSRange(location: 0, length: 4), in: "cafe\u{0301}"))
+        #expect(!TranscriptSearch.isWholeWord(NSRange(location: 0, length: 1), in: "\u{1D431}"))
+    }
+
     @Test func findStepsRoundTheResultsAndKeepsItsPlaceAfterAnEdit() {
         var paragraphs = [
             Transcript.Paragraph(start: 0, text: "mot un, mot deux"),
             Transcript.Paragraph(start: 30_000, text: "mot trois"),
         ]
-        var find = TranscriptFind()
+        let find = TranscriptFind()
         find.query = "mot"
         find.refresh(in: paragraphs, startingOver: true)
         #expect(find.matches.count == 3)
@@ -69,7 +100,7 @@ struct ReviewFeaturesTests {
             Transcript.Paragraph(start: 0, text: "froid un, froid deux, froid trois"),
             Transcript.Paragraph(start: 30_000, text: "froid quatre"),
         ]
-        var find = TranscriptFind()
+        let find = TranscriptFind()
         find.query = "froid"
         find.refresh(in: paragraphs, startingOver: true)
         find.step(forward: true)
@@ -102,7 +133,7 @@ struct ReviewFeaturesTests {
             Transcript.Paragraph(start: 0, text: "freud et freud"),
             Transcript.Paragraph(start: 30_000, text: "encore freud"),
         ]
-        var find = TranscriptFind()
+        let find = TranscriptFind()
         find.query = "freud"
         find.refresh(in: paragraphs, startingOver: true)
         let first = try #require(find.current)
@@ -118,6 +149,34 @@ struct ReviewFeaturesTests {
         // The refresh that follows the edit changes nothing.
         find.refresh(in: paragraphs, startingOver: false)
         #expect(find.current?.paragraph == 1)
+    }
+
+    /// Find runs its search again at each correction: one that leaves the
+    /// results as they were tells nothing to the find bar and the text that
+    /// show them, one that moves a result does.
+    @Test func findTellsItsReadersOnlyOfResultsThatChanged() {
+        var paragraphs = [
+            Transcript.Paragraph(start: 0, text: "mot un, mot deux"),
+            Transcript.Paragraph(start: 30_000, text: "mot trois"),
+        ]
+        let find = TranscriptFind()
+        find.query = "mot"
+        find.refresh(in: paragraphs, startingOver: true)
+        func tells(_ edit: () -> Void) -> Bool {
+            let told = OSAllocatedUnfairLock(initialState: false)
+            withObservationTracking {
+                _ = find.matches
+                _ = find.current
+            } onChange: {
+                told.withLock { $0 = true }
+            }
+            edit()
+            find.refresh(in: paragraphs, startingOver: false)
+            return told.withLock { $0 }
+        }
+
+        #expect(!tells { paragraphs[1].text = "mot quatre" })
+        #expect(tells { paragraphs[1].text = "un mot quatre" })
     }
 
     @Test func reviewFlagsPersistWithoutChangingTextOrExports() async throws {
