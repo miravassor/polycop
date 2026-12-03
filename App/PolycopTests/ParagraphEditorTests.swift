@@ -178,8 +178,11 @@ private final class FocusableControl: NSControl {
     let view = ParagraphEditor.makeTextView()
     #expect(view.writingToolsBehavior == .none)
     // The one standard item holds the commands in its submenu.
-    for item in NSMenuItem.writingToolsItems.flatMap({ [$0] + ($0.submenu?.items ?? []) })
-    where item.action == #selector(NSResponder.showWritingTools(_:)) {
+    let commands = NSMenuItem.writingToolsItems.flatMap { [$0] + ($0.submenu?.items ?? []) }
+        .filter { $0.action == #selector(NSResponder.showWritingTools(_:)) }
+    // Where Writing Tools can run, there are commands to check.
+    #expect(!commands.isEmpty || !NSWritingToolsCoordinator.isWritingToolsAvailable)
+    for item in commands {
         #expect(!view.validateMenuItem(item), "\(item.title)")
     }
 }

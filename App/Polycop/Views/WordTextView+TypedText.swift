@@ -20,8 +20,7 @@ extension WordTextView {
     }
 
     /// AppKit adds Writing Tools to the Edit menu, and the view enables their
-    /// items whatever its `writingToolsBehavior`, which only takes them out of
-    /// the context menu.
+    /// commands whatever its `writingToolsBehavior`.
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if #available(macOS 15.2, *), item.action == #selector(showWritingTools(_:)),
             writingToolsBehavior == .none
