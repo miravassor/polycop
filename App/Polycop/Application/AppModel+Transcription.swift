@@ -17,18 +17,11 @@ extension AppModel {
     /// settings can still change.
     func transcribe(_ files: [URL]) {
         guard !files.isEmpty, !isShuttingDown else { return }
-        guard files.allSatisfy({ $0.isFileURL }) else {
-            failure = String(localized: "Choose audio or video files stored on this Mac.")
-            return
-        }
-        // A folder dropped from the Finder is a file URL too. Whether it holds
-        // audio is left to ffmpeg, but a recording the app cannot even open
-        // should not become a library entry that is bound to fail.
-        let files = files.filter {
-            (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-        }
+        // Whether a file holds audio is left to ffmpeg, but one the app cannot
+        // even open would become a library entry bound to fail.
+        let (files, leftOut) = Self.recordings(among: files)
         guard !files.isEmpty else {
-            failure = String(localized: "Choose audio or video files, not folders.")
+            failure = leftOut.joined(separator: "\n")
             return
         }
         // A user with no model installed should not have to choose one first.
@@ -65,7 +58,9 @@ extension AppModel {
         // to all of them until Start.
         openNewTranscription()
         // Said last: showing the entry clears what the window was reporting.
-        if let lost { failure = lostGlossary(lost) }
+        var notes = leftOut
+        if let lost { notes.append(lostGlossary(lost)) }
+        if !notes.isEmpty { failure = notes.joined(separator: "\n") }
     }
 
     /// Starts the recordings that are waiting, oldest first. Nothing starts on

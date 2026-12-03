@@ -170,6 +170,23 @@ private final class FocusableControl: NSControl {
     }
 }
 
+/// Writing Tools stay off the paragraphs: out of the context menu, and dimmed
+/// in the Edit menu, where AppKit adds them.
+@MainActor
+@Test func writingToolsStayOffTheParagraphs() {
+    guard #available(macOS 15.2, *) else { return }
+    let view = ParagraphEditor.makeTextView()
+    #expect(view.writingToolsBehavior == .none)
+    // The one standard item holds the commands in its submenu.
+    let commands = NSMenuItem.writingToolsItems.flatMap { [$0] + ($0.submenu?.items ?? []) }
+        .filter { $0.action == #selector(NSResponder.showWritingTools(_:)) }
+    // Where Writing Tools can run, there are commands to check.
+    #expect(!commands.isEmpty || !NSWritingToolsCoordinator.isWritingToolsAvailable)
+    for item in commands {
+        #expect(!view.validateMenuItem(item), "\(item.title)")
+    }
+}
+
 /// An accent typed with a dead key is not a correction until its letter
 /// follows, so no pause hands it to the model on its own.
 @MainActor
