@@ -295,7 +295,7 @@ private struct Page {
 
     /// Clean transcripts emit no notice view and add no stack gap; a missing
     /// recording renders its notice above the text.
-    @Test func cleanNoticesAddNoSpaceAndMissingRecordingRenders() throws {
+    @Test func cleanNoticesAddNoSpaceAndMissingRecordingRenders() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -309,11 +309,12 @@ private struct Page {
             history: folder.appending(path: "History"), defaults: MemoryDefaults())
 
         func height(for entry: Entry) -> CGFloat {
+            let facts = TextChecks.Facts(
+                entry: entry, findings: entry.findings, textGaps: entry.textGaps,
+                canRebuild: false, isRunning: false, model: model)
             let stack = VStack(alignment: .leading, spacing: Spacing.block) {
                 Group {
-                    EntryNotices(
-                        entry: entry, findings: entry.findings, canRebuild: false, model: model,
-                        isRunning: false, engine: nil)
+                    EntryNotices(checks: facts, hasRecording: entry.hasRecording, model: model)
                 }
                 .frame(maxWidth: .infinity)
                 Color.clear.frame(width: 100, height: 20)
@@ -328,6 +329,7 @@ private struct Page {
         try FileManager.default.removeItem(at: recording)
 
         #expect(height(for: entry) > 20 + Spacing.block)
+        await model.shutDown()
     }
 
     /// An importer error stays on this transcript and clears once the recording
@@ -350,9 +352,10 @@ private struct Page {
         try HistoryStore.write(other, in: history)
         let model = AppModel(history: history, defaults: MemoryDefaults())
         let stored = try #require(model.entry(entry.id))
-        let notices = EntryNotices(
-            entry: stored, findings: stored.findings, canRebuild: false, model: model,
-            isRunning: false, engine: nil)
+        let facts = TextChecks.Facts(
+            entry: stored, findings: stored.findings, textGaps: stored.textGaps,
+            canRebuild: false, isRunning: false, model: model)
+        let notices = EntryNotices(checks: facts, hasRecording: stored.hasRecording, model: model)
 
         notices.applyLocatedRecording(.failure(PanelFailure()))
 
@@ -376,5 +379,6 @@ private struct Page {
         #expect(
             model.entry(entry.id)?.location.resolvingSymlinksInPath()
                 == relocated.resolvingSymlinksInPath())
+        await model.shutDown()
     }
 }
