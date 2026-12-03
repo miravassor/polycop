@@ -116,27 +116,37 @@ struct EntryFindBar: View {
                 .onExitCommand { find.close() }
             Text(position)
                 .font(.caption).foregroundStyle(.secondary).fixedSize()
-            iconButton("Previous search result", symbol: "chevron.up") { navigate(false) }
-                .keyboardShortcut("g", modifiers: [.command, .shift])
-                .disabled(find.matches.isEmpty)
-            iconButton("Next search result", symbol: "chevron.down") { navigate(true) }
-                .keyboardShortcut("g")
-                .disabled(find.matches.isEmpty)
+            iconButton(
+                "Find Previous", help: "Go back to the result before (Shift-Command-G)",
+                symbol: "chevron.up"
+            ) { navigate(false) }
+            .keyboardShortcut("g", modifiers: [.command, .shift])
+            .disabled(find.matches.isEmpty)
+            iconButton(
+                "Find Next", help: "Go on to the result after (Command-G)", symbol: "chevron.down"
+            ) { navigate(true) }
+            .keyboardShortcut("g")
+            .disabled(find.matches.isEmpty)
             Toggle("Replace", isOn: $find.isReplacing)
                 .toggleStyle(.checkbox)
-            iconButton("Close search", symbol: "xmark") { find.close() }
+            iconButton(
+                "Close Find Bar", help: "Clear the search and hide the bar", symbol: "xmark"
+            ) { find.close() }
         }
     }
 
+    /// VoiceOver reads the title, as a menu would name the action; the help is
+    /// both the tooltip and VoiceOver's hint, so it says what happens instead.
     private func iconButton(
-        _ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void
+        _ title: LocalizedStringKey, help: LocalizedStringKey, symbol: String,
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .labelStyle(.iconOnly)
         }
         .buttonStyle(.borderless)
-        .help(title)
+        .help(help)
     }
 
     /// Where the reader is among the results, or how many there are while
@@ -226,8 +236,8 @@ private struct EntryFindBarPreview: View {
             model: model, entry: entry, isRunning: false, find: find, isFocused: $isFocused,
             navigate: { find.step(forward: $0) }
         )
+        .frame(width: PlayerBar.narrowest)
         .padding(Spacing.sheet)
-        .frame(width: 560)
     }
 }
 
