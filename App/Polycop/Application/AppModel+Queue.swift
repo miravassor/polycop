@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import UniformTypeIdentifiers
 
 /// What the Start step of the New transcription page offers, from what waits
 /// and what runs.
@@ -144,11 +145,14 @@ extension AppModel {
         if let lost { failure = lostGlossary(lost) }
     }
 
+    /// What New Transcription takes as a recording: what its Open panel offers,
+    /// and what it keeps of a folder.
+    nonisolated static let recordingTypes: [UTType] = [.audio, .movie]
+
     /// The recordings the chosen files stand for, and a line for each of the
     /// others saying why it was left out: a file gone or unreadable in the
     /// words decoding uses at Start. A Finder alias or a symbolic link stands
-    /// for the file it points to; a folder dropped from the Finder is a file
-    /// URL too.
+    /// for the file it points to, and a folder for the recordings it holds.
     static func recordings(among files: [URL]) -> (recordings: [URL], leftOut: [String]) {
         var recordings: [URL] = []
         var leftOut: [String] = []
@@ -159,9 +163,14 @@ extension AppModel {
                     .isDirectoryKey, .isRegularFileKey, .isReadableKey,
                 ])
                 if values.isDirectory == true {
-                    let name = file.lastPathComponent
-                    leftOut.append(
-                        String(localized: "\(name) is a folder: choose the recordings inside it."))
+                    let reported = leftOut.count
+                    let held = Self.recordings(in: recording, leftOut: &leftOut)
+                    // A folder that could not be read has said so already.
+                    if held.isEmpty, leftOut.count == reported {
+                        let name = file.lastPathComponent
+                        leftOut.append(String(localized: "\(name) holds no audio or video."))
+                    }
+                    recordings += held
                 } else if values.isRegularFile == true, values.isReadable == true {
                     recordings.append(recording)
                 } else {
@@ -182,5 +191,51 @@ extension AppModel {
             }
         }
         return (recordings, leftOut)
+    }
+
+    /// The audio and video files a folder holds, at every level, in the
+    /// Finder's order, with a line for each of them, or each folder inside,
+    /// that cannot be read. Its other files are not what was chosen, so they are
+    /// passed over in silence. Hidden files and the inside of packages are
+    /// skipped, and links are not followed, so that a folder linking to one
+    /// that holds it still ends.
+    private static func recordings(in folder: URL, leftOut: inout [String]) -> [URL] {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isReadableKey, .contentTypeKey]
+        var unreadable: [String] = []
+        guard
+            let files = FileManager.default.enumerator(
+                at: folder, includingPropertiesForKeys: Array(keys),
+                options: [.skipsHiddenFiles, .skipsPackageDescendants],
+                errorHandler: { url, error in
+                    unreadable.append(
+                        AudioError.unreadable(url, detail: error.localizedDescription)
+                            .localizedDescription)
+                    return true
+                })
+        else {
+            leftOut.append(
+                AudioError.unreadable(folder, detail: "No enumerator").localizedDescription)
+            return []
+        }
+        var held: [URL] = []
+        for case let file as URL in files {
+            // A file gone since the folder was listed is no recording to add.
+            guard let values = try? file.resourceValues(forKeys: keys),
+                values.isRegularFile == true, let type = values.contentType,
+                recordingTypes.contains(where: type.conforms(to:))
+            else { continue }
+            if values.isReadable == true {
+                held.append(file)
+            } else {
+                unreadable.append(
+                    AudioError.unreadable(file, detail: "Expected a readable file")
+                        .localizedDescription)
+            }
+        }
+        leftOut += unreadable
+        return held.sorted {
+            $0.path(percentEncoded: false)
+                .localizedStandardCompare($1.path(percentEncoded: false)) == .orderedAscending
+        }
     }
 }

@@ -218,9 +218,9 @@ extension LoadingAModel {
     #expect(!model.canRepairRepeats(of: looped))
 }
 
-/// A folder, a file gone or one the app may not read, chosen with recordings,
-/// is left out, and the window names each one on a line of its own, with why,
-/// in the words decoding gives the same state at Start.
+/// A folder holding no recording, a file gone or one the app may not read,
+/// chosen with recordings, is left out, and the window names each one on a line
+/// of its own, with why, in the words decoding gives the same state at Start.
 @MainActor
 @Test func whatIsLeftOutOfTheRecordingsChosenIsNamed() throws {
     let folder = try recordings("lecture.wav", "locked.wav")
@@ -271,6 +271,37 @@ extension LoadingAModel {
 
     #expect(model.failure == nil)
     #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav", "lecture.wav"])
+}
+
+/// A folder adds the audio and video it holds at every level, in the Finder's
+/// order, so that Week 2 comes before Week 10. Its other files pass in
+/// silence, as do hidden files and the inside of a package; one it holds that
+/// the app may not read is named.
+@MainActor
+@Test func aFolderAddsTheRecordingsItHoldsAtEveryLevel() throws {
+    let course = try recordings("locked.wav")
+    defer { try? FileManager.default.removeItem(at: course) }
+    let manager = FileManager.default
+    let paths = ["Week 10/lecture.wav", "Week 2/lecture.wav", ".hidden.wav", "Tool.app/inside.wav"]
+    for path in paths {
+        let file = course.appending(path: path)
+        try manager.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.copyItem(at: clip, to: file)
+    }
+    try Data("slides".utf8).write(to: course.appending(path: "Week 2/slides.pdf"))
+    let locked = course.appending(path: "locked.wav")
+    try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    let model = AppModel(history: URL.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? manager.removeItem(at: model.history) }
+
+    model.transcribe([course])
+
+    let added = model.entries.sorted { $0.added < $1.added }.map {
+        "\($0.recording.deletingLastPathComponent().lastPathComponent)/\($0.recording.lastPathComponent)"
+    }
+    #expect(added == ["Week 2/lecture.wav", "Week 10/lecture.wav"])
+    #expect(model.failure == AudioError.unreadable(locked, detail: "").localizedDescription)
 }
 
 /// A revert is a step that can be taken back, so the repair, which rebuilds

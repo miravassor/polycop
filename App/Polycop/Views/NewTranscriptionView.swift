@@ -37,7 +37,7 @@ struct NewTranscriptionView: View {
             }
             .fileImporter(
                 isPresented: $importing,
-                allowedContentTypes: [.audio, .movie],
+                allowedContentTypes: AppModel.recordingTypes,
                 allowsMultipleSelection: true
             ) { result in
                 switch result {
