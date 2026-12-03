@@ -7,20 +7,34 @@ import Testing
 
 @testable import Polycop
 
-/// Hosts `EntryFindBar` with its own state and focus binding so that
+/// Hosts `EntryFindBar` with its own focus binding so that
 /// `NSHostingController` lays out and updates it as the transcript page does.
 private struct HostedFindBar: View {
     let model: AppModel
     let entry: Entry
     let isRunning: Bool
-    @State var find: TranscriptFind
+    let find: TranscriptFind
     @FocusState private var isFocused: Bool
 
     var body: some View {
         EntryFindBar(
-            model: model, entry: entry, isRunning: isRunning, find: $find,
+            model: model, entry: entry, isRunning: isRunning, find: find,
             isFocused: $isFocused, navigate: { find.step(forward: $0) })
     }
+}
+
+@MainActor
+private func makeFind(
+    query: String, paragraphs: [Transcript.Paragraph], isReplacing: Bool = false,
+    replacement: String = ""
+) -> TranscriptFind {
+    let find = TranscriptFind()
+    find.isShown = true
+    find.query = query
+    find.isReplacing = isReplacing
+    find.replacement = replacement
+    find.refresh(in: paragraphs, startingOver: true)
+    return find
 }
 
 @MainActor
@@ -55,28 +69,27 @@ private func textFields(in view: NSView) -> [NSTextField] {
         modelFile: ModelCatalog.recommended.id,
         glossary: Glossary(name: "Psychologie", text: ""),
         skipsSilence: false, subtitles: false)
-    let matches = [
-        TranscriptSearch.Match(paragraph: 0, range: NSRange(location: 0, length: 5)),
-        TranscriptSearch.Match(paragraph: 1, range: NSRange(location: 12, length: 5)),
+    let paragraphs = [
+        Transcript.Paragraph(start: 0, text: "Freud introduit la notion."),
+        Transcript.Paragraph(start: 30_000, text: "On relit Freud au chapitre deux."),
     ]
 
     let findOnly = host(
-        TranscriptFind(isShown: true, query: "Freud", matches: matches),
+        makeFind(query: "Freud", paragraphs: paragraphs),
         model: model, entry: entry)
     #expect(findOnly.view.frame.height > 0)
     #expect(textFields(in: findOnly.view).map(\.placeholderString) == ["Find in your text"])
     #expect(textFields(in: findOnly.view).map(\.stringValue) == ["Freud"])
 
     let withoutMatches = host(
-        TranscriptFind(isShown: true, query: "absent", matches: []),
+        makeFind(query: "absent", paragraphs: paragraphs),
         model: model, entry: entry)
     #expect(withoutMatches.view.frame.height > 0)
     #expect(textFields(in: withoutMatches.view).map(\.stringValue) == ["absent"])
 
     let replacing = host(
-        TranscriptFind(
-            isShown: true, query: "Freud", matches: matches,
-            isReplacing: true, replacement: "Froid"),
+        makeFind(
+            query: "Freud", paragraphs: paragraphs, isReplacing: true, replacement: "Froid"),
         model: model, entry: entry)
     #expect(replacing.view.frame.height > findOnly.view.frame.height)
     #expect(
@@ -86,7 +99,7 @@ private func textFields(in view: NSView) -> [NSTextField] {
     #expect(textFields(in: replacing.view).map(\.stringValue) == ["Freud", "Froid"])
 
     let replacingWithoutMatches = host(
-        TranscriptFind(isShown: true, query: "absent", matches: [], isReplacing: true),
+        makeFind(query: "absent", paragraphs: paragraphs, isReplacing: true),
         model: model, entry: entry, isRunning: true)
     #expect(replacingWithoutMatches.view.frame.height > withoutMatches.view.frame.height)
     #expect(textFields(in: replacingWithoutMatches.view).count == 2)
@@ -102,8 +115,7 @@ private func textFields(in view: NSView) -> [NSTextField] {
         Transcript.Paragraph(start: 0, text: "mot un, mot deux"),
         Transcript.Paragraph(start: 30_000, text: "mot trois"),
     ]
-    var find = TranscriptFind(isShown: true, query: "mot")
-    find.refresh(in: paragraphs, startingOver: true)
+    let find = makeFind(query: "mot", paragraphs: paragraphs)
     #expect(find.matches.count == 3)
 
     find.step(forward: true)

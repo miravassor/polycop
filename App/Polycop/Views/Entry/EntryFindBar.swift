@@ -189,13 +189,7 @@ struct EntryFindBar: View {
 private struct EntryFindBarPreview: View {
     // Constructed once for the preview, using isolated folders rather than the user's library.
     @State private var model: AppModel
-    @State private var find = TranscriptFind(
-        isShown: true, query: "Freud",
-        matches: [
-            TranscriptSearch.Match(paragraph: 0, range: NSRange(location: 0, length: 5)),
-            TranscriptSearch.Match(paragraph: 1, range: NSRange(location: 12, length: 5)),
-        ],
-        isReplacing: true, replacement: "Froid")
+    @State private var find: TranscriptFind
     @FocusState private var isFocused: Bool
     private let entry = Entry(
         recording: URL(filePath: "/tmp/lecture.m4a"),
@@ -212,11 +206,23 @@ private struct EntryFindBarPreview: View {
                 models: folder.appending(path: "Models"),
                 playbackCopies: folder.appending(path: "Copies"),
                 defaults: MemoryDefaults()))
+        let previewFind = TranscriptFind()
+        previewFind.isShown = true
+        previewFind.query = "Freud"
+        previewFind.isReplacing = true
+        previewFind.replacement = "Froid"
+        previewFind.refresh(
+            in: [
+                Transcript.Paragraph(start: 0, text: "Freud introduit la notion."),
+                Transcript.Paragraph(start: 30_000, text: "On relit Freud au chapitre deux."),
+            ],
+            startingOver: true)
+        _find = State(initialValue: previewFind)
     }
 
     var body: some View {
         EntryFindBar(
-            model: model, entry: entry, isRunning: false, find: $find, isFocused: $isFocused,
+            model: model, entry: entry, isRunning: false, find: find, isFocused: $isFocused,
             navigate: { find.step(forward: $0) }
         )
         .padding(Spacing.sheet)
