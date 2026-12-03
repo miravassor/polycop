@@ -6,24 +6,13 @@ import UniformTypeIdentifiers
 /// Imports an existing transcript alongside its recording so the student can
 /// listen and correct it in Polycop.
 struct TranscriptImportView: View {
-    /// File types accepted by `TranscriptImport.parse`: plain text, Word,
-    /// SRT, VTT and JSON. Every type registered for `docx`, `srt` and `vtt`
-    /// is included because macOS and installed apps can declare more than
-    /// one identifier for those extensions.
-    nonisolated static var transcriptTypes: [UTType] {
-        [.plainText, .json]
-            + ["docx", "srt", "vtt"].flatMap {
-                UTType.types(tag: $0, tagClass: .filenameExtension, conformingTo: .data)
-            }
-    }
-
     private enum FileKind {
         case transcript
         case recording
 
         var allowedContentTypes: [UTType] {
             switch self {
-            case .transcript: TranscriptImportView.transcriptTypes
+            case .transcript: TranscriptImport.readableTypes
             case .recording: [.audio, .movie]
             }
         }

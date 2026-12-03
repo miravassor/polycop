@@ -241,9 +241,9 @@ import UniformTypeIdentifiers
         await model.shutDown()
     }
 
-    @Test func transcriptTypesAcceptSupportedFormatsAndRejectCommonOthers() throws {
-        let allowed = TranscriptImportView.transcriptTypes
-        for suffix in ["txt", "docx", "srt", "vtt", "json"] {
+    @Test func readableTypesAcceptSupportedFormatsAndRejectCommonOthers() throws {
+        let allowed = TranscriptImport.readableTypes
+        for suffix in TranscriptImport.supportedExtensions {
             let type = try #require(UTType(filenameExtension: suffix))
             #expect(
                 allowed.contains { type.conforms(to: $0) },
