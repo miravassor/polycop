@@ -175,6 +175,10 @@ jobs:
             exit 1
           fi
 
+          # Clear any pre-existing preferences so a stale launchCount cannot
+          # satisfy the poll early or trigger the second-launch update alert.
+          defaults delete io.github.miravassor.Polycop 2>/dev/null || true
+
           touch "$marker"
           "$app" >"$log" 2>&1 &
           pid=$!
