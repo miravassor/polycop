@@ -94,13 +94,19 @@ func webVTTRejectsHeaderBlockContainingArrow(_ text: String) {
         ])
 }
 
-@Test func bareTimestampMatchingDoesNotBacktrackOnSpacesBeforeLineSeparator() throws {
-    let line = "00:01" + String(repeating: " ", count: 5_000) + "a\u{2028}b"
-    let text = "00:00 Début.\n" + line
+@Test func bareTimestampMatchingHandlesLineSeparatorsWithoutBacktracking() throws {
+    let padded = "00:01" + String(repeating: " ", count: 5_000) + "a\u{2028}b"
+    let text =
+        "00:00 Début.\n"
+        + padded + "\n"
+        + "00:01:02 Bonjour \u{2028}monde\n"
+        + "00:02:03 Suite \u{2029}fin"
     let parsed = try TranscriptImport.parse(Data(text.utf8), extension: "txt")
-    #expect(parsed.cues.count == 1)
-    #expect(parsed.cues[0].start == 0)
-    #expect(parsed.cues[0].text == "Début.\n" + line)
+    #expect(parsed.cues.map(\.start) == [0, 1, 62, 123])
+    #expect(
+        parsed.cues.map(\.text) == [
+            "Début.", "a\u{2028}b", "Bonjour \u{2028}monde", "Suite \u{2029}fin",
+        ])
 }
 
 @Test func mossParsesMultilineSpeakersAndRejectsUntimedGaps() throws {

@@ -74,9 +74,13 @@ nonisolated extension TranscriptImport {
         // write it ("00:03:30 Bonjour"), so text that opens on a time is not
         // read as one.
         var isBracketed: Bool?
-        // Possessive whitespace prevents quadratic backtracking when a line
-        // holds a Unicode line separator such as U+2028 after spaces.
-        let bareLine = /(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d++)?)(?:\s++(.*))?/
+        // Lines are already split on `\n`, so `.dotMatchesNewlines()` lets a
+        // bare timestamp line carry Unicode line separators (U+2028, U+2029)
+        // without failing `wholeMatch`; possessive quantifiers avoid
+        // backtracking.
+        let bareLine =
+            /([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?(?:[.,][0-9]++)?)(?:\s++(.*))?/
+            .dotMatchesNewlines()
         for line in text.components(separatedBy: "\n") {
             if isBracketed != true, let bare = line.wholeMatch(of: bareLine) {
                 isBracketed = false
