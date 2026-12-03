@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
+import Darwin
 import Foundation
 
 extension Updater {
@@ -24,7 +25,9 @@ extension Updater {
             @Sendable (_ staged: UpdateInstaller.StagedUpdate, _ currentVersion: String) throws ->
                 Void
         var installability: @Sendable () -> UpdateInstaller.Installability
-        var launchSwap: @Sendable (UpdateInstaller.StagedUpdate, _ relaunch: Bool) throws -> Void
+        var launchSwap: @Sendable (UpdateInstaller.StagedUpdate, _ relaunch: Bool) throws -> Int32
+        var isSwapRunning: @Sendable (Int32) -> Bool
+        var cancelSwap: @Sendable (Int32) -> Void
         var reveal: @MainActor @Sendable (UpdateInstaller.StagedUpdate) -> Void
         var openURL: @MainActor @Sendable (URL) -> Void
         var requestTerminate: @MainActor @Sendable () -> Void
@@ -56,6 +59,15 @@ extension Updater {
             launchSwap: { staged, relaunch in
                 try UpdateInstaller.launchSwapHelper(
                     plan: UpdateInstaller.SwapPlan(staged: staged, relaunch: relaunch))
+            },
+            isSwapRunning: { pid in
+                var status: Int32 = 0
+                return waitpid(pid, &status, WNOHANG) == 0
+            },
+            cancelSwap: { pid in
+                _ = kill(pid, SIGKILL)
+                var status: Int32 = 0
+                _ = waitpid(pid, &status, 0)
             },
             reveal: { UpdateInstaller.reveal($0) },
             openURL: { NSWorkspace.shared.open($0) },

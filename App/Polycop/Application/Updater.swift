@@ -46,6 +46,7 @@ final class Updater {
     @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedAtLaunch = false
     @ObservationIgnored private var relaunchOnQuit = false
+    @ObservationIgnored private var launchedSwapPID: Int32?
     @ObservationIgnored private var activeJob = 0
 
     init(
@@ -127,9 +128,8 @@ final class Updater {
     }
 
     func startInstall() {
-        if case .readyToRestart = phase {
-            relaunchOnQuit = true
-            environment.requestTerminate()
+        if case .readyToRestart(let staged) = phase {
+            beginSwapAndTerminate(staged)
             return
         }
         guard let release = availableRelease, !isInstalling else { return }
@@ -171,11 +171,14 @@ final class Updater {
     func launchPendingInstallIfNeeded() {
         guard case .readyToRestart(let staged) = phase else { return }
         let shouldRelaunch = relaunchOnQuit
+        let existingPID = launchedSwapPID
+        launchedSwapPID = nil
         relaunchOnQuit = false
         phase = .idle
+        if let existingPID, environment.isSwapRunning(existingPID) { return }
         do {
             try environment.verifyStaged(staged, currentVersion)
-            try environment.launchSwap(staged, shouldRelaunch)
+            _ = try environment.launchSwap(staged, shouldRelaunch)
         } catch {
             try? FileManager.default.removeItem(at: staged.stagingDirectory)
             Log.updates.error("the update swap did not run: \(error, privacy: .private)")
@@ -183,6 +186,10 @@ final class Updater {
     }
 
     func handleTerminationCancelled() {
+        if let pid = launchedSwapPID {
+            environment.cancelSwap(pid)
+            launchedSwapPID = nil
+        }
         relaunchOnQuit = false
         if case .readyToRestart = phase {
             isNoticeDismissed = false
@@ -310,17 +317,39 @@ extension Updater {
         case .canReplace:
             phase = .readyToRestart(staged)
             isNoticeDismissed = false
-            if isSheetPresented {
-                relaunchOnQuit = true
-                environment.requestTerminate()
-            }
+            if isSheetPresented { beginSwapAndTerminate(staged) }
         case .cannotReplace(let reason):
             phase = .stagedInFinder(staged, reason: reason)
             environment.reveal(staged)
         }
     }
 
+    private func beginSwapAndTerminate(_ staged: UpdateInstaller.StagedUpdate) {
+        do {
+            try environment.verifyStaged(staged, currentVersion)
+        } catch {
+            try? FileManager.default.removeItem(at: staged.stagingDirectory)
+            Log.updates.error("the staged update failed verification: \(error, privacy: .private)")
+            phase = .failed(error.localizedDescription)
+            isSheetPresented = true
+            return
+        }
+        do {
+            launchedSwapPID = try environment.launchSwap(staged, true)
+            relaunchOnQuit = true
+            environment.requestTerminate()
+        } catch {
+            Log.updates.error("the update helper could not start: \(error, privacy: .private)")
+            phase = .failed(error.localizedDescription)
+            isSheetPresented = true
+        }
+    }
+
     private func clearStagedIfAny() {
+        if let pid = launchedSwapPID {
+            environment.cancelSwap(pid)
+            launchedSwapPID = nil
+        }
         switch phase {
         case .readyToRestart(let staged), .stagedInFinder(let staged, _):
             try? FileManager.default.removeItem(at: staged.stagingDirectory)
