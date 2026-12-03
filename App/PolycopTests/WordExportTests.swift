@@ -36,6 +36,53 @@ private func readBack(_ data: Data) throws -> NSAttributedString {
     #expect(font.fontDescriptor.symbolicTraits.contains(.bold))
 }
 
+/// The font and size chosen in Settings, the times in its bold and the title larger.
+@MainActor
+@Test func aWordExportIsWrittenInTheChosenFontAndSize() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let history = folder.appending(path: "History")
+    var entry = Entry(
+        recording: folder.appending(path: "cours.wav"), modelFile: ModelCatalog.recommended.id,
+        glossary: nil, skipsSilence: false, subtitles: false)
+    entry.publish([Segment(start: 0, end: 2, text: "Bonjour.")], partial: false)
+    entry.state = .finished
+    try HistoryStore.write(entry, in: history)
+    let settings = MemoryDefaults()
+    settings.set("Times New Roman", forKey: WordDocument.fontKey)
+    settings.set(11.0, forKey: WordDocument.sizeKey)
+    let model = AppModel(history: history, defaults: settings)
+
+    model.setExport(.word, times: true, for: entry.id)
+    let destination = folder.appending(path: "cours.docx")
+    model.export(entry.id, to: destination)
+    let document = try readBack(try Data(contentsOf: destination))
+
+    func font(of text: String) throws -> NSFont {
+        let range = (document.string as NSString).range(of: text)
+        try #require(range.location != NSNotFound)
+        return try #require(
+            document.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+    }
+    let body = try font(of: "Bonjour.")
+    #expect(body.familyName == "Times New Roman")
+    #expect(body.pointSize == 11)
+    let time = try font(of: "00:00:00")
+    #expect(time.familyName == "Times New Roman")
+    #expect(time.fontDescriptor.symbolicTraits.contains(.bold))
+    let title = try #require(document.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+    #expect(title.pointSize == 16.5)
+    await model.finishWrites()
+}
+
+/// Every font offered is on the Mac, so none falls back to the system font.
+@MainActor
+@Test func everyWordExportFontIsInstalled() {
+    for name in WordDocument.fonts {
+        #expect(NSFont(name: name, size: 12)?.familyName == name)
+    }
+}
+
 /// Choosing Word writes a .docx, and the record keeps a layout that versions
 /// without Word export still read.
 @MainActor

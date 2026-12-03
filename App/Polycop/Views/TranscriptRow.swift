@@ -5,7 +5,8 @@ import SwiftUI
 /// One paragraph of the transcript. Compared by what it shows, not by its
 /// actions, so that typing redraws the paragraph being typed in rather than
 /// every one on screen. The page is rebuilt for each transcript, so the
-/// actions of a row that is not redrawn still belong to it.
+/// actions of a row that is not redrawn still belong to it; what they capture
+/// that can change on the page, the Follow choice, is compared too.
 struct TranscriptRow: View, Equatable {
     let index: Int
     let paragraph: Transcript.Paragraph
@@ -18,20 +19,24 @@ struct TranscriptRow: View, Equatable {
     let isPlaying: Bool
     /// The paragraph under the pointer, on this page.
     let pointer: ParagraphPointer
-    let isActive: Bool
+    /// The paragraph the reader works in, on this page.
+    let cursor: ParagraphCursor
     let isFlagged: Bool
     let isResumed: Bool
     let matches: [NSRange]
     let currentMatch: NSRange?
     let words: [Segment.Word]
     let showsUncertainWords: Bool
-    /// Whether the text cursor goes along with the word heard.
-    let cursorFollows: Bool
+    /// How the page follows playback, which `suspendForEditing` acts on.
+    /// Compared with the rest, so that a row keeps no action made for an
+    /// earlier choice; the cursor goes along with the word heard on `.cursor`.
+    let following: Following
     let timeColumnWidth: CGFloat
+    /// Text selected across paragraphs, whose part here the text draws.
+    let pageSelection: PageSelection
     let play: (TimeInterval) -> Void
     let edit: (Int, String) -> Void
     let typing: () -> Void
-    let activate: (Int) -> Void
     /// Called when the reader clicks or types in the text.
     let suspendForEditing: () -> Void
     let toggleReview: (Int) -> Void
@@ -41,12 +46,13 @@ struct TranscriptRow: View, Equatable {
             && lhs.player === rhs.player && lhs.isEditable == rhs.isEditable
             && lhs.isComparing == rhs.isComparing && lhs.size == rhs.size
             && lhs.isPlaying == rhs.isPlaying && lhs.pointer === rhs.pointer
-            && lhs.isActive == rhs.isActive && lhs.isFlagged == rhs.isFlagged
+            && lhs.cursor === rhs.cursor && lhs.isFlagged == rhs.isFlagged
             && lhs.isResumed == rhs.isResumed && lhs.matches == rhs.matches
             && lhs.currentMatch == rhs.currentMatch && lhs.words == rhs.words
             && lhs.showsUncertainWords == rhs.showsUncertainWords
-            && lhs.cursorFollows == rhs.cursorFollows
+            && lhs.following == rhs.following
             && lhs.timeColumnWidth == rhs.timeColumnWidth
+            && lhs.pageSelection === rhs.pageSelection
     }
 
     /// The flag and any other mark of a paragraph, under the digits of its
@@ -54,7 +60,7 @@ struct TranscriptRow: View, Equatable {
     private var marks: some View {
         HStack(spacing: 0) {
             Button {
-                activate(index)
+                cursor.activate(index)
                 toggleReview(index)
             } label: {
                 Image(systemName: isFlagged ? "flag.fill" : "flag")
@@ -77,13 +83,51 @@ struct TranscriptRow: View, Equatable {
         .padding(.leading, ParagraphTime.digitsStart)
     }
 
+    /// The paragraph's text, editable in place, apart from the body so that it stays short.
+    private var text: some View {
+        ParagraphText(
+            player: player, isCurrent: isPlaying,
+            words: WordLayout.place(words, in: paragraph.text),
+            cursorFollows: following == .cursor,
+            editor: ParagraphEditor(
+                text: paragraph.text,
+                original: written,
+                size: size,
+                isEditable: isEditable,
+                edit: { edit(index, $0) },
+                showsChanges: isComparing,
+                matches: matches,
+                currentMatch: currentMatch,
+                activate: {
+                    suspendForEditing()
+                    cursor.activate(index)
+                },
+                timedStart: words.isEmpty ? nil : paragraph.seconds,
+                showsUncertainWords: showsUncertainWords,
+                playFrom: { time in
+                    cursor.activate(index)
+                    play(time)
+                },
+                typing: typing,
+                paragraph: index,
+                pageSelection: pageSelection,
+                cursor: cursor
+            )
+        )
+        .padding(.horizontal, isComparing ? 8 : 0)
+        .padding(.vertical, isComparing ? 4 : 0)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .accessibilityLabel("Paragraph \(index + 1)")
+        .accessibilityHint("Corrections are stored automatically.")
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 ParagraphTime(
                     player: player, paragraph: paragraph, isCurrent: isPlaying,
                     play: {
-                        activate(index)
+                        cursor.activate(index)
                         play(paragraph.seconds)
                     },
                     hover: { pointer.point(at: $0 ? index : nil) }
@@ -95,7 +139,8 @@ struct TranscriptRow: View, Equatable {
             if isComparing {
                 ParagraphEditor(
                     text: written, original: paragraph.text,
-                    size: size, isEditable: false, isRemoved: true, edit: { _ in }
+                    size: size, isEditable: false, isRemoved: true, edit: { _ in },
+                    cursor: cursor
                 )
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -103,37 +148,7 @@ struct TranscriptRow: View, Equatable {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel("Original paragraph \(index + 1)")
             }
-            ParagraphText(
-                player: player, isCurrent: isPlaying,
-                words: WordLayout.place(words, in: paragraph.text),
-                cursorFollows: cursorFollows,
-                editor: ParagraphEditor(
-                    text: paragraph.text,
-                    original: written,
-                    size: size,
-                    isEditable: isEditable,
-                    edit: { edit(index, $0) },
-                    showsChanges: isComparing,
-                    matches: matches,
-                    currentMatch: currentMatch,
-                    activate: {
-                        suspendForEditing()
-                        activate(index)
-                    },
-                    timedStart: words.isEmpty ? nil : paragraph.seconds,
-                    showsUncertainWords: showsUncertainWords,
-                    playFrom: { time in
-                        activate(index)
-                        play(time)
-                    },
-                    typing: typing
-                )
-            )
-            .padding(.horizontal, isComparing ? 8 : 0)
-            .padding(.vertical, isComparing ? 4 : 0)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityLabel("Paragraph \(index + 1)")
-            .accessibilityHint("Corrections are stored automatically.")
+            text
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
@@ -148,11 +163,25 @@ struct TranscriptRow: View, Equatable {
             isPlaying ? Color.accentColor.opacity(0.08) : .clear,
             in: RoundedRectangle(cornerRadius: 6)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(isActive ? Color.primary.opacity(0.12) : .clear)
-                .allowsHitTesting(false)
-        }
+        .overlay { CursorEdge(cursor: cursor, selection: pageSelection, index: index) }
+    }
+}
+
+/// The edge of the paragraph the reader works in, on no row while text is
+/// selected across paragraphs. It reads the cursor itself, so a click into
+/// another paragraph redraws this and not the row.
+private struct CursorEdge: View {
+    let cursor: ParagraphCursor
+    let selection: PageSelection
+    let index: Int
+
+    var body: some View {
+        // For RedrawTests, in the test host only, which wait on it.
+        let _ = Redraws.countDraw(of: cursor)
+        let isActive = cursor.paragraph == index && selection.isEmpty
+        RoundedRectangle(cornerRadius: 6)
+            .strokeBorder(isActive ? Color.primary.opacity(0.12) : .clear)
+            .allowsHitTesting(false)
     }
 }
 
@@ -220,6 +249,8 @@ private struct PointedBackground: View {
     let index: Int
 
     var body: some View {
+        // For RedrawTests, in the test host only, which wait on it.
+        let _ = Redraws.countDraw(of: pointer)
         RoundedRectangle(cornerRadius: 6)
             .fill(pointer.paragraph == index ? Color.primary.opacity(0.06) : .clear)
     }
