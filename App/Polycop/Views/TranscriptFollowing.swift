@@ -103,7 +103,7 @@ struct Follow: View {
 }
 
 /// When following needs to scroll, which the page measures.
-extension TranscriptNavigation {
+nonisolated extension TranscriptNavigation {
     static func needsScroll(frame: CGRect?, height: CGFloat) -> Bool {
         guard let frame, height > 0 else { return true }
         // Long paragraphs only need their opening lines in view.
