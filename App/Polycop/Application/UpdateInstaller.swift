@@ -80,6 +80,7 @@ nonisolated enum UpdateInstaller {
         let expectedSize: Int64
         let expectedSHA256: String
         let configuration: URLSessionConfiguration
+        /// Allows `127.0.0.1` and `localhost` redirects during loopback tests only.
         let allowsTestHosts: Bool
 
         init(
@@ -119,12 +120,14 @@ nonisolated enum UpdateInstaller {
         return .canReplace
     }
 
+    /// Allows HTTPS downloads on GitHub release hosts. `allowsTestHosts` permits
+    /// loopback URLs for automated tests only.
     static func isTrustedDownloadURL(_ url: URL, allowsTestHosts: Bool = false) -> Bool {
         guard let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased() else {
             return false
         }
         if allowsTestHosts, scheme == "http" || scheme == "https",
-            host == "127.0.0.1" || host == "localhost" || host == "stub.invalid"
+            host == "127.0.0.1" || host == "localhost"
         {
             return true
         }

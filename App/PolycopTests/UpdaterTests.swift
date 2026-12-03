@@ -307,71 +307,58 @@ import os
     #expect(!updater.showsAvailableNotice)
 
     defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+    let fetchCount = OSAllocatedUnfairLock(initialState: 0)
     let relaunched = Updater(
         defaults: defaults,
-        environment: makeTestEnvironment(fetchLatest: { release }),
+        environment: makeTestEnvironment(fetchLatest: {
+            fetchCount.withLock { $0 += 1 }
+            return release
+        }),
         isHostingTests: false)
     relaunched.checkOnLaunch()
-    try await Task.sleep(for: .milliseconds(50))
+    try await waitUntil {
+        if fetchCount.withLock({ $0 >= 2 }) { return true }
+        defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+        relaunched.checkIfDueOnActivate()
+        return fetchCount.withLock { $0 >= 2 }
+    }
     #expect(relaunched.availableRelease == nil)
     #expect(!relaunched.showsAvailableNotice)
 }
 
-private func sampleRelease(version: String) throws -> UpdateCheck.Release {
-    let tag = "v\(version)"
-    let page = try #require(
-        URL(string: "https://github.com/miravassor/polycop/releases/tag/\(tag)"))
-    let download = try #require(
-        URL(
-            string:
-                "https://github.com/miravassor/polycop/releases/download/\(tag)/Polycop-\(version).dmg"
-        ))
-    return UpdateCheck.Release(
-        tag: tag,
-        page: page,
-        body: "### Added\n\n* In-app update.",
-        asset: UpdateCheck.Asset(
-            name: "Polycop-\(version).dmg",
-            size: 1024,
-            sha256: String(repeating: "a", count: 64),
-            downloadURL: download,
-            checksumURL: nil))
-}
+@MainActor
+@Test func checkOnLaunchCountsOnlyOncePerSession() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let defaults = MemoryDefaults()
+    let updater = Updater(
+        defaults: defaults,
+        environment: makeTestEnvironment(fetchLatest: { release }),
+        isHostingTests: false)
 
-private func makeTestEnvironment(
-    fetchLatest: @escaping @Sendable () async throws -> UpdateCheck.Release,
-    checkAttestation: @escaping @Sendable (String, String, String) async throws -> Void = {
-        _, _, _ in
-    },
-    download:
-        @escaping @Sendable (
-            UpdateInstaller.DownloadRequest, @escaping @Sendable (Double) -> Void
-        ) async throws -> URL = { _, _ in URL(filePath: "/tmp/test.dmg") },
-    staged: UpdateInstaller.StagedUpdate = UpdateInstaller.StagedUpdate(
-        appURL: URL(filePath: "/tmp/staged/Polycop.app"),
-        stagingDirectory: URL(filePath: "/tmp/staged"),
-        version: "0.5.0")
-) -> Updater.Environment {
-    Updater.Environment(
-        fetchLatest: fetchLatest,
-        resolveDigest: { $0.sha256 ?? String(repeating: "a", count: 64) },
-        checkAttestation: checkAttestation,
-        download: download,
-        stageAndVerify: { _, _, _ in staged },
-        verifyStaged: { _, _ in },
-        installability: { .canReplace },
-        launchSwap: { _, _ in },
-        reveal: { _ in },
-        openURL: { _ in },
-        requestTerminate: {},
-        currentVersion: "0.4.0")
+    updater.checkOnLaunch()
+    updater.checkOnLaunch()
+
+    #expect(defaults.integer(forKey: UpdateSchedule.launchesKey) == 1)
+    #expect(!updater.asksToEnableAutomaticChecks)
 }
 
 @MainActor
-private func waitUntil(_ condition: () -> Bool) async throws {
-    for _ in 0..<100 {
-        if condition() { return }
-        try await Task.sleep(for: .milliseconds(20))
-    }
-    Issue.record("condition was not met before timeout")
+@Test func enablingAutomaticChecksFromSettingsDismissesOptInNotice() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let defaults = MemoryDefaults()
+    defaults.set(1, forKey: UpdateSchedule.launchesKey)
+    let updater = Updater(
+        defaults: defaults,
+        environment: makeTestEnvironment(fetchLatest: { release }),
+        isHostingTests: false)
+
+    updater.checkOnLaunch()
+    #expect(updater.asksToEnableAutomaticChecks)
+    #expect(!updater.checksAutomatically)
+
+    updater.automaticChecksEnabled = true
+    #expect(!updater.asksToEnableAutomaticChecks)
+    #expect(updater.checksAutomatically)
+    #expect(defaults.bool(forKey: UpdateSchedule.automaticKey))
+    try await waitUntil { updater.availableRelease == release }
 }

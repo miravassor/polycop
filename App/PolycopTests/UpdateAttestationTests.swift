@@ -112,31 +112,51 @@ func untrustedAssetDownloadURLsAreIgnored(assetURL: String) throws {
     }
 }
 
-enum MismatchKind: CaseIterable, Sendable {
-    case outerRepository
-    case innerRepository
-    case workflowPath
-    case workflowRef
-    case digest
-    case eventName
+struct AttestationMismatch: CustomTestStringConvertible, Sendable {
+    let testDescription: String
+    let apply: @Sendable (inout ProvenanceSample) -> Void
+
+    static let all: [Self] = [
+        Self(testDescription: "outerRepository") { $0.outerRepositoryID = 999 },
+        Self(testDescription: "innerRepository") { $0.innerRepositoryID = "999" },
+        Self(testDescription: "workflowPath") { $0.workflowPath = ".github/workflows/other.yml" },
+        Self(testDescription: "workflowRef") { $0.workflowRef = "refs/tags/v0.4.0" },
+        Self(testDescription: "digest") { $0.digest = String(repeating: "e", count: 64) },
+        Self(testDescription: "eventName") { $0.eventName = "workflow_dispatch" },
+        Self(testDescription: "payloadType") { $0.payloadType = "application/json" },
+        Self(testDescription: "statementType") {
+            $0.statementType = "https://in-toto.io/Statement/v0.1"
+        },
+        Self(testDescription: "predicateType") {
+            $0.predicateType = "https://slsa.dev/provenance/v0.2"
+        },
+        Self(testDescription: "buildType") {
+            $0.buildType = "https://example.com/buildtypes/other/v1"
+        },
+        Self(testDescription: "subjectName") { $0.assetName = "OtherApp-0.5.0.dmg" },
+    ]
 }
 
-@Test(arguments: MismatchKind.allCases)
-func mismatchedAttestationIsRejected(kind: MismatchKind) {
+@Test(arguments: AttestationMismatch.all)
+func mismatchedAttestationIsRejected(kind: AttestationMismatch) {
     let expectedDigest = String(repeating: "d", count: 64)
     var sample = ProvenanceSample(digest: expectedDigest)
-    switch kind {
-    case .outerRepository: sample.outerRepositoryID = 999
-    case .innerRepository: sample.innerRepositoryID = "999"
-    case .workflowPath: sample.workflowPath = ".github/workflows/other.yml"
-    case .workflowRef: sample.workflowRef = "refs/tags/v0.4.0"
-    case .digest: sample.digest = String(repeating: "e", count: 64)
-    case .eventName: sample.eventName = "workflow_dispatch"
-    }
+    kind.apply(&sample)
     #expect(throws: UpdateCheck.Failure.noAttestation) {
         try UpdateCheck.verifyAttestation(
             data: provenanceJSON(sample), expectedDigest: expectedDigest, expectedTag: "v0.5.0",
             expectedAssetName: "Polycop-0.5.0.dmg")
+    }
+}
+
+@Test func checksumFetchRejectsUntrustedRedirect() async throws {
+    let server = try RedirectingServer(location: "https://example.com/Polycop-0.5.0.dmg.sha256")
+    defer { server.stop() }
+    let url = try await server.start()
+
+    await #expect(throws: UpdateCheck.Failure.unexpectedPage) {
+        _ = try await UpdateCheck.fetchChecksum(
+            from: url, expectedName: "Polycop-0.5.0.dmg", allowsTestHosts: true)
     }
 }
 
@@ -164,7 +184,7 @@ private func stubURL(host: String = "stub.invalid", path: String) throws -> URL 
     return try #require(components.url)
 }
 
-private struct ProvenanceSample {
+struct ProvenanceSample {
     var outerRepositoryID = UpdateCheck.repositoryID
     var innerRepositoryID = String(UpdateCheck.repositoryID)
     var digest = String(repeating: "c", count: 64)
@@ -172,12 +192,16 @@ private struct ProvenanceSample {
     var workflowPath = UpdateCheck.releaseWorkflowPath
     var workflowRef = "refs/tags/v0.5.0"
     var eventName = "push"
+    var payloadType = "application/vnd.in-toto+json"
+    var statementType = "https://in-toto.io/Statement/v1"
+    var predicateType = "https://slsa.dev/provenance/v1"
+    var buildType = "https://actions.github.io/buildtypes/workflow/v1"
 }
 
 private func provenanceJSON(_ sample: ProvenanceSample) -> Data {
     let statement: [String: Any] = [
-        "_type": "https://in-toto.io/Statement/v1",
-        "predicateType": "https://slsa.dev/provenance/v1",
+        "_type": sample.statementType,
+        "predicateType": sample.predicateType,
         "subject": [
             [
                 "name": sample.assetName,
@@ -186,7 +210,7 @@ private func provenanceJSON(_ sample: ProvenanceSample) -> Data {
         ],
         "predicate": [
             "buildDefinition": [
-                "buildType": "https://actions.github.io/buildtypes/workflow/v1",
+                "buildType": sample.buildType,
                 "externalParameters": [
                     "workflow": [
                         "ref": sample.workflowRef,
@@ -209,7 +233,7 @@ private func provenanceJSON(_ sample: ProvenanceSample) -> Data {
                 "repository_id": sample.outerRepositoryID,
                 "bundle": [
                     "dsseEnvelope": [
-                        "payloadType": "application/vnd.in-toto+json",
+                        "payloadType": sample.payloadType,
                         "payload": statementData.base64EncodedString(),
                     ]
                 ],

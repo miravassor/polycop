@@ -94,6 +94,19 @@ struct UpdateInstallerSwapTests {
                 expectation: UpdateInstaller.BundleExpectation(
                     currentVersion: "0.5.0", expectedVersion: "0.5.0", replacingAppURL: target))
         }
+
+        let mismatchedNewerApp = try buildSyntheticApp(
+            in: work.appending(path: "newer-mismatch"), bundleID: "io.github.miravassor.Polycop",
+            version: "0.7.0")
+        let mismatchedNewerDMG = try packDiskImage(
+            app: mismatchedNewerApp, in: work.appending(path: "dmg4"))
+
+        await #expect(throws: UpdateError.notNewerVersion) {
+            _ = try await UpdateInstaller.stageAndVerify(
+                dmg: mismatchedNewerDMG,
+                expectation: UpdateInstaller.BundleExpectation(
+                    currentVersion: "0.5.0", expectedVersion: "0.6.0", replacingAppURL: target))
+        }
     }
 
     @Test func readOnlyMountedDiskImageReportsCannotReplace() async throws {

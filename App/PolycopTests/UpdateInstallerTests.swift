@@ -166,7 +166,10 @@ private func sha256Hex(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 
-private final class RedirectingServer: @unchecked Sendable {
+/// Loopback redirect server for download and checksum tests. `location` is
+/// immutable, `listener` and `respond` execute only on `queue`, and `state` is
+/// guarded by `OSAllocatedUnfairLock`.
+final class RedirectingServer: @unchecked Sendable {
     private let location: String
     private let listener: NWListener
     private let queue = DispatchQueue(label: "RedirectingServer")
