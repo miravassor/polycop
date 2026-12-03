@@ -123,6 +123,24 @@ extension AppScene {
                 // Through the application, whose monitors see it first, as the page's does.
                 if let click { NSApp.sendEvent(click) }
             }),
+        // Find and Replace open on a word the text holds, its results counted.
+        AppScene(
+            name: "find-bar",
+            arrange: { stage in
+                stage.finish(stage.first)
+                stage.model.pane = .entry(stage.first)
+            },
+            act: { window in
+                let find = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: "f",
+                    charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)
+                if let find { _ = window.performKeyEquivalent(with: find) }
+                try await Task.sleep(for: .milliseconds(300))
+                (window.firstResponder as? NSTextView)?.insertText(
+                    "memory", replacementRange: NSRange(location: NSNotFound, length: 0))
+                buttons(titled: "Replace", in: window.contentView).first?.performClick(nil)
+            }),
         AppScene(
             name: "library",
             arrange: { stage in arrangeLibrary(stage) },
@@ -207,6 +225,13 @@ extension AppScene {
         stage.model.layout.sort = .name
         stage.model.layout.showsLibrary = true
         stage.model.pane = .entry(stage.second)
+    }
+
+    /// The buttons of a title, such as a checkbox, under a view.
+    private static func buttons(titled title: String, in view: NSView?) -> [NSButton] {
+        guard let view else { return [] }
+        let own = (view as? NSButton).flatMap { $0.title == title ? [$0] : nil } ?? []
+        return own + view.subviews.flatMap { buttons(titled: title, in: $0) }
     }
 
     /// The paragraphs on screen, from the top of the page down.
