@@ -180,7 +180,7 @@ struct WarningsSection: View {
 }
 
 /// Takes warnings off the text, or brings one back.
-private struct DismissalButton: View {
+struct DismissalButton: View {
     let title: LocalizedStringKey
     let symbol: String
     let isEnabled: Bool

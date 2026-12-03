@@ -86,13 +86,9 @@ private struct UpdateNoticeContent {
         Button(actionTitle) {
             if isReady { updater.startInstall() } else { updater.openAvailableUpdate() }
         }
-        Button {
+        DismissalButton(title: "Dismiss", symbol: "xmark", isEnabled: true) {
             updater.dismissNotice()
-        } label: {
-            Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly)
         }
-        .buttonStyle(.borderless)
-        .help("Dismiss")
     }
 }
 

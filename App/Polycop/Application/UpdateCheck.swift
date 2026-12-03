@@ -99,12 +99,6 @@ nonisolated enum UpdateCheck {
         return request
     }
 
-    /// Only a release page on GitHub is ever opened from the answer, under
-    /// whatever name the repository has by then.
-    static func release(from data: Data) throws -> Release {
-        try decodeRelease(from: data)
-    }
-
     /// Compares dotted version numbers, so "0.10.0" comes after "0.9.1". A
     /// missing component counts as zero, and a version with a suffix such as
     /// "-beta" comes before the same version without one.

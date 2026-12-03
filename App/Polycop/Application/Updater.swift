@@ -25,7 +25,7 @@ final class Updater {
 
     private(set) var availableRelease: UpdateCheck.Release?
     private(set) var asksToEnableAutomaticChecks = false
-    private(set) var checksAutomatically: Bool
+    private var automaticChecks: Bool
     var isSheetPresented = false {
         didSet {
             guard !isSheetPresented, !isInstalling, !isStagedReady else { return }
@@ -57,13 +57,13 @@ final class Updater {
         self.defaults = defaults
         self.environment = environment
         self.isHostingTests = isHostingTests
-        self.checksAutomatically = defaults.bool(forKey: UpdateSchedule.automaticKey)
+        self.automaticChecks = defaults.bool(forKey: UpdateSchedule.automaticKey)
     }
 
     var currentVersion: String { environment.currentVersion }
 
-    var automaticChecksEnabled: Bool {
-        get { checksAutomatically }
+    var checksAutomatically: Bool {
+        get { automaticChecks }
         set { allowAutomaticChecks(newValue) }
     }
 
@@ -92,7 +92,7 @@ final class Updater {
     }
 
     func allowAutomaticChecks(_ allowed: Bool) {
-        checksAutomatically = allowed
+        automaticChecks = allowed
         defaults.set(allowed, forKey: UpdateSchedule.automaticKey)
         asksToEnableAutomaticChecks = false
         guard allowed else { return }

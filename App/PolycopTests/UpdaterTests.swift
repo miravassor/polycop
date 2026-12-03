@@ -373,7 +373,7 @@ import os
     #expect(updater.asksToEnableAutomaticChecks)
     #expect(!updater.checksAutomatically)
 
-    updater.automaticChecksEnabled = true
+    updater.checksAutomatically = true
     #expect(!updater.asksToEnableAutomaticChecks)
     #expect(updater.checksAutomatically)
     #expect(defaults.bool(forKey: UpdateSchedule.automaticKey))

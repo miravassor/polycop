@@ -54,7 +54,7 @@ private struct UpdateSettings: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Toggle(isOn: $updater.automaticChecksEnabled) {
+        Toggle(isOn: $updater.checksAutomatically) {
             Text("Check for updates automatically")
             Text("Asks GitHub once a day whether a newer version is out.")
         }

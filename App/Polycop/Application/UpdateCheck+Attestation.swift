@@ -3,7 +3,9 @@
 import Foundation
 
 nonisolated extension UpdateCheck {
-    static func decodeRelease(from data: Data) throws -> Release {
+    /// Only a release page on GitHub is ever opened from the answer, under
+    /// whatever name the repository has by then.
+    static func release(from data: Data) throws -> Release {
         let raw = try JSONDecoder().decode(RawRelease.self, from: data)
         guard isTrustedGitHubURL(raw.page, expectedMiddle: ["releases", "tag", raw.tag], count: 5)
         else {
