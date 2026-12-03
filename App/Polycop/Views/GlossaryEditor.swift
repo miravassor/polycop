@@ -129,25 +129,25 @@ struct GlossaryEditor: View {
                     Button("New Course…") { naming = true }
                     Button("Import…") { importing = true }
                 } label: {
-                    Label("Add a course", systemImage: "plus")
+                    Label("Add Course", systemImage: "plus")
                         .labelStyle(.iconOnly)
                         .frame(width: 24, height: 20)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Add a course")
+                .help("Make a new course, or import a text file with one term per line")
                 Divider().frame(height: 16)
                 Button {
                     confirmingDeletion = true
                 } label: {
-                    Label("Move the course to the Trash", systemImage: "minus")
+                    Label("Move to Trash…", systemImage: "minus")
                         .labelStyle(.iconOnly)
                         .frame(width: 24, height: 20)
                 }
                 .buttonStyle(.borderless)
                 .disabled(selection == nil)
-                .help("Move the course to the Trash")
+                .help("Remove the selected course")
             }
             .padding(4)
         }
