@@ -12,12 +12,12 @@ struct UpdateInstallerSwapTests {
         let work = try makeWorkFolder()
         defer { try? FileManager.default.removeItem(at: work) }
 
-        let target = try buildSyntheticApp(
+        let target = try await buildSyntheticApp(
             in: work.appending(path: "dest"), bundleID: "io.github.miravassor.Polycop",
             version: "0.4.0"
         )
 
-        let tampered = try buildSyntheticApp(
+        let tampered = try await buildSyntheticApp(
             in: work.appending(path: "tampered"),
             bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0")
@@ -25,7 +25,7 @@ struct UpdateInstallerSwapTests {
         var exeData = try Data(contentsOf: exeURL)
         exeData[exeData.count / 2] ^= 0xFF
         try exeData.write(to: exeURL)
-        let tamperedDMG = try packDiskImage(app: tampered, in: work.appending(path: "dmg1"))
+        let tamperedDMG = try await packDiskImage(app: tampered, in: work.appending(path: "dmg1"))
 
         await #expect(throws: UpdateError.invalidSignature) {
             _ = try await UpdateInstaller.stageAndVerify(
@@ -34,13 +34,13 @@ struct UpdateInstallerSwapTests {
                     currentVersion: "0.4.0", expectedVersion: "0.5.0", replacingAppURL: target))
         }
 
-        let extraFileApp = try buildSyntheticApp(
+        let extraFileApp = try await buildSyntheticApp(
             in: work.appending(path: "extra"),
             bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0")
         try Data("rogue".utf8).write(
             to: extraFileApp.appending(path: "Contents/Resources/unsigned.txt"))
-        let extraDMG = try packDiskImage(app: extraFileApp, in: work.appending(path: "dmg2"))
+        let extraDMG = try await packDiskImage(app: extraFileApp, in: work.appending(path: "dmg2"))
 
         await #expect(throws: UpdateError.invalidSignature) {
             _ = try await UpdateInstaller.stageAndVerify(
@@ -54,14 +54,14 @@ struct UpdateInstallerSwapTests {
         let work = try makeWorkFolder()
         defer { try? FileManager.default.removeItem(at: work) }
 
-        let target = try buildSyntheticApp(
+        let target = try await buildSyntheticApp(
             in: work.appending(path: "dest"), bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0"
         )
 
-        let otherApp = try buildSyntheticApp(
+        let otherApp = try await buildSyntheticApp(
             in: work.appending(path: "other"), bundleID: "com.example.OtherApp", version: "0.6.0")
-        let otherDMG = try packDiskImage(app: otherApp, in: work.appending(path: "dmg1"))
+        let otherDMG = try await packDiskImage(app: otherApp, in: work.appending(path: "dmg1"))
 
         await #expect(throws: UpdateError.unexpectedBundleIdentifier) {
             _ = try await UpdateInstaller.stageAndVerify(
@@ -70,10 +70,10 @@ struct UpdateInstallerSwapTests {
                     currentVersion: "0.5.0", expectedVersion: "0.6.0", replacingAppURL: target))
         }
 
-        let olderApp = try buildSyntheticApp(
+        let olderApp = try await buildSyntheticApp(
             in: work.appending(path: "older"), bundleID: "io.github.miravassor.Polycop",
             version: "0.4.0")
-        let olderDMG = try packDiskImage(app: olderApp, in: work.appending(path: "dmg2"))
+        let olderDMG = try await packDiskImage(app: olderApp, in: work.appending(path: "dmg2"))
 
         await #expect(throws: UpdateError.notNewerVersion) {
             _ = try await UpdateInstaller.stageAndVerify(
@@ -82,11 +82,11 @@ struct UpdateInstallerSwapTests {
                     currentVersion: "0.5.0", expectedVersion: "0.4.0", replacingAppURL: target))
         }
 
-        let sameApp = try buildSyntheticApp(
+        let sameApp = try await buildSyntheticApp(
             in: work.appending(path: "same"), bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0"
         )
-        let sameDMG = try packDiskImage(app: sameApp, in: work.appending(path: "dmg3"))
+        let sameDMG = try await packDiskImage(app: sameApp, in: work.appending(path: "dmg3"))
 
         await #expect(throws: UpdateError.notNewerVersion) {
             _ = try await UpdateInstaller.stageAndVerify(
@@ -95,10 +95,10 @@ struct UpdateInstallerSwapTests {
                     currentVersion: "0.5.0", expectedVersion: "0.5.0", replacingAppURL: target))
         }
 
-        let mismatchedNewerApp = try buildSyntheticApp(
+        let mismatchedNewerApp = try await buildSyntheticApp(
             in: work.appending(path: "newer-mismatch"), bundleID: "io.github.miravassor.Polycop",
             version: "0.7.0")
-        let mismatchedNewerDMG = try packDiskImage(
+        let mismatchedNewerDMG = try await packDiskImage(
             app: mismatchedNewerApp, in: work.appending(path: "dmg4"))
 
         await #expect(throws: UpdateError.notNewerVersion) {
@@ -113,13 +113,13 @@ struct UpdateInstallerSwapTests {
         let work = try makeWorkFolder()
         defer { try? FileManager.default.removeItem(at: work) }
 
-        let app = try buildSyntheticApp(
+        let app = try await buildSyntheticApp(
             in: work.appending(path: "app"), bundleID: "io.github.miravassor.Polycop",
             version: "0.4.0")
-        let dmg = try packDiskImage(app: app, in: work.appending(path: "dmg"))
+        let dmg = try await packDiskImage(app: app, in: work.appending(path: "dmg"))
         let mountPoint = work.appending(path: "mnt")
         try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
-        let attach = runInstallerTool(
+        let attach = await runInstallerTool(
             "/usr/bin/hdiutil",
             [
                 "attach", "-nobrowse", "-readonly", "-noverify", "-noautoopen",
@@ -127,28 +127,27 @@ struct UpdateInstallerSwapTests {
                 dmg.path(percentEncoded: false),
             ])
         try #require(attach.status == 0, "hdiutil attach failed: \(attach.output)")
-        defer {
-            _ = runInstallerTool(
-                "/usr/bin/hdiutil", ["detach", mountPoint.path(percentEncoded: false)])
-        }
 
         let mountedApp = mountPoint.appending(path: "Polycop.app")
-        #expect(UpdateInstaller.installability(for: mountedApp) == .cannotReplace(.readOnlyVolume))
+        let installability = UpdateInstaller.installability(for: mountedApp)
+        _ = await runInstallerTool(
+            "/usr/bin/hdiutil", ["detach", mountPoint.path(percentEncoded: false)])
+        #expect(installability == .cannotReplace(.readOnlyVolume))
     }
 
     @Test func endToEndDownloadStageAndSwapReplacesAppAndTrashesOldCopy() async throws {
         let work = try makeWorkFolder()
         defer { try? FileManager.default.removeItem(at: work) }
 
-        let v1App = try buildSyntheticApp(
+        let v1App = try await buildSyntheticApp(
             in: work.appending(path: "Applications"),
             bundleID: "io.github.miravassor.Polycop",
             version: "0.4.0")
-        let v2App = try buildSyntheticApp(
+        let v2App = try await buildSyntheticApp(
             in: work.appending(path: "build"),
             bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0")
-        let dmgFile = try packDiskImage(app: v2App, in: work.appending(path: "release"))
+        let dmgFile = try await packDiskImage(app: v2App, in: work.appending(path: "release"))
         let downloaded = try await downloadReleaseDMG(dmgFile, into: work.appending(path: "dl"))
 
         let staged = try await UpdateInstaller.stageAndVerify(
@@ -192,13 +191,13 @@ struct UpdateInstallerSwapTests {
         let work = try makeWorkFolder()
         defer { try? FileManager.default.removeItem(at: work) }
 
-        let target = try buildSyntheticApp(
+        let target = try await buildSyntheticApp(
             in: work.appending(path: "dest"), bundleID: "io.github.miravassor.Polycop",
             version: "0.4.0")
-        let next = try buildSyntheticApp(
+        let next = try await buildSyntheticApp(
             in: work.appending(path: "next"), bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0")
-        let dmg = try packDiskImage(app: next, in: work.appending(path: "dmg"))
+        let dmg = try await packDiskImage(app: next, in: work.appending(path: "dmg"))
         let expectation = UpdateInstaller.BundleExpectation(
             currentVersion: "0.4.0", expectedVersion: "0.5.0", replacingAppURL: target)
         let staged = try await UpdateInstaller.stageAndVerify(dmg: dmg, expectation: expectation)
@@ -272,7 +271,7 @@ private func readInstalledVersion(of appURL: URL) -> String? {
 
 private func buildSyntheticApp(
     in parent: URL, bundleID: String, version: String
-) throws -> URL {
+) async throws -> URL {
     let appURL = parent.appending(path: "Polycop.app")
     let macOS = appURL.appending(path: "Contents/MacOS")
     let resources = appURL.appending(path: "Contents/Resources")
@@ -303,7 +302,7 @@ private func buildSyntheticApp(
         """
     try Data(entitlementsXML.utf8).write(to: entitlements)
 
-    let status = runInstallerTool(
+    let status = await runInstallerTool(
         "/usr/bin/codesign",
         [
             "--force", "--deep", "--sign", "-", "--options", "runtime",
@@ -316,22 +315,22 @@ private func buildSyntheticApp(
     return appURL
 }
 
-private func packDiskImage(app: URL, in folder: URL) throws -> URL {
+private func packDiskImage(app: URL, in folder: URL) async throws -> URL {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let src = folder.appending(path: "src")
     try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
     let copiedApp = src.appending(path: app.lastPathComponent)
     #expect(
-        runInstallerTool(
+        await runInstallerTool(
             "/usr/bin/ditto",
             [app.path(percentEncoded: false), copiedApp.path(percentEncoded: false)]
         ).status == 0)
     let dmg = folder.appending(path: "Polycop.dmg")
     let volume = "Polycop-\(UUID().uuidString.prefix(8))"
-    let status = runInstallerTool(
+    let status = await runInstallerTool(
         "/usr/bin/hdiutil",
         [
-            "create", "-quiet", "-volname", volume,
+            "create", "-quiet", "-fs", "HFS+", "-volname", volume,
             "-srcfolder", src.path(percentEncoded: false),
             "-format", "UDZO", dmg.path(percentEncoded: false),
         ]
@@ -341,7 +340,7 @@ private func packDiskImage(app: URL, in folder: URL) throws -> URL {
 }
 
 @discardableResult
-private func runInstallerTool(_ executable: String, _ arguments: [String]) -> (
+private func runInstallerTool(_ executable: String, _ arguments: [String]) async -> (
     status: Int32, output: String
 ) {
     let process = Process()
@@ -351,13 +350,24 @@ private func runInstallerTool(_ executable: String, _ arguments: [String]) -> (
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = FileHandle.nullDevice
     process.standardError = stderr
+    let (stream, continuation) = AsyncStream<Int32>.makeStream()
+    process.terminationHandler = { finished in
+        continuation.yield(finished.terminationStatus)
+        continuation.finish()
+    }
     do {
         try process.run()
-        process.waitUntilExit()
-        let text = String(
-            decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return (process.terminationStatus, text)
+        try? stderr.fileHandleForWriting.close()
+        let reader = stderr.fileHandleForReading
+        async let output = DispatchQueue.global(qos: .utility).run {
+            defer { try? reader.close() }
+            return String(decoding: reader.readDataToEndOfFile(), as: UTF8.self)
+        }
+        var status: Int32 = -1
+        for await code in stream { status = code }
+        return (status, await output)
     } catch {
+        continuation.finish()
         return (-1, error.localizedDescription)
     }
 }
