@@ -32,58 +32,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater?.checkIfDueOnActivate()
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        updater?.launchPendingInstallIfNeeded()
-    }
-
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Typing not handed over yet reaches the model before it is saved.
         TypingBuffer.flush()
-        guard let model else { return .terminateNow }
+        guard let model else {
+            return updater?.commitPendingInstallForTermination() == false
+                ? .terminateCancel : .terminateNow
+        }
         model.rememberPlace(in: model.pane)
         guard !model.isShuttingDown else { return .terminateLater }
         // Recordings that only wait lose nothing by quitting: they stay queued.
-        if model.running != nil || model.stage.isBusy {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Stop the work in progress?")
-            alert.informativeText =
-                model.downloadingModel != nil
-                ? String(
-                    localized:
-                        "Quitting stops the model download, which continues where it stopped at the next Download. Recordings waiting stay in the queue for the next Start."
-                )
-                : String(
-                    localized:
-                        "Quitting stops the recording being transcribed, which stays in the list to transcribe again. Recordings waiting stay in the queue for the next Start."
-                )
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            alert.addButton(withTitle: String(localized: "Quit Anyway"))
-            guard alert.runModal() == .alertSecondButtonReturn else {
-                updater?.handleTerminationCancelled()
-                return .terminateCancel
-            }
+        if model.running != nil || model.stage.isBusy, !confirmStoppingWork(model) {
+            updater?.handleTerminationCancelled()
+            return .terminateCancel
         }
-        Task {
-            await model.shutDown()
-            if await !model.retrySavingHistory() {
-                let alert = NSAlert()
-                alert.alertStyle = .warning
-                alert.messageText = String(localized: "Some changes could not be saved")
-                alert.informativeText = String(
-                    localized:
-                        "Keep the app open to retry saving your history. Quitting now loses the changes that exist only in memory."
-                )
-                alert.addButton(withTitle: String(localized: "Keep App Open"))
-                alert.addButton(withTitle: String(localized: "Quit Without Saving"))
-                guard alert.runModal() == .alertSecondButtonReturn else {
-                    model.cancelTermination()
-                    updater?.handleTerminationCancelled()
-                    NSApp.reply(toApplicationShouldTerminate: false)
-                    return
-                }
-            }
-            NSApp.reply(toApplicationShouldTerminate: true)
-        }
+        Task { await finishTermination(of: model) }
         return .terminateLater
+    }
+
+    private func finishTermination(of model: AppModel) async {
+        await model.shutDown()
+        if await !model.retrySavingHistory(), !confirmLosingUnsavedHistory() {
+            model.cancelTermination()
+            updater?.handleTerminationCancelled()
+            NSApp.reply(toApplicationShouldTerminate: false)
+            return
+        }
+        if updater?.commitPendingInstallForTermination() == false {
+            model.cancelTermination()
+            NSApp.reply(toApplicationShouldTerminate: false)
+            return
+        }
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    private func confirmStoppingWork(_ model: AppModel) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Stop the work in progress?")
+        alert.informativeText =
+            model.downloadingModel != nil
+            ? String(
+                localized:
+                    "Quitting stops the model download, which continues where it stopped at the next Download. Recordings waiting stay in the queue for the next Start."
+            )
+            : String(
+                localized:
+                    "Quitting stops the recording being transcribed, which stays in the list to transcribe again. Recordings waiting stay in the queue for the next Start."
+            )
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Quit Anyway"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func confirmLosingUnsavedHistory() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Some changes could not be saved")
+        alert.informativeText = String(
+            localized:
+                "Keep the app open to retry saving your history. Quitting now loses the changes that exist only in memory."
+        )
+        alert.addButton(withTitle: String(localized: "Keep App Open"))
+        alert.addButton(withTitle: String(localized: "Quit Without Saving"))
+        return alert.runModal() == .alertSecondButtonReturn
     }
 }

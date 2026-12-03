@@ -48,13 +48,11 @@ func makeTestEnvironment(
         stageAndVerify: { _, _, _ in staged },
         verifyStaged: { _, _ in },
         installability: { .canReplace },
-        launchSwap: { _, _ in 42 },
-        isSwapRunning: { _ in true },
-        cancelSwap: { _ in },
+        launchSwap: { _, _ in },
         reveal: { _ in },
         openURL: { _ in },
         activateApp: {},
-        requestTerminate: {},
+        requestTerminate: { _ in },
         currentVersion: "0.4.0")
 }
 

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import AppKit
 import Foundation
 import Observation
 import os
@@ -9,20 +8,6 @@ import os
 @MainActor
 @Observable
 final class Updater {
-    enum Phase: Equatable {
-        case idle
-        case checking
-        case upToDate(version: String)
-        case updateAvailable(UpdateCheck.Release)
-        case verifying
-        case downloading(Double)
-        case staging
-        case readyToRestart(UpdateInstaller.StagedUpdate)
-        case stagedInFinder(
-            UpdateInstaller.StagedUpdate, reason: UpdateInstaller.CannotReplaceReason)
-        case failed(String)
-    }
-
     private(set) var availableRelease: UpdateCheck.Release?
     private(set) var asksToEnableAutomaticChecks = false
     private var automaticChecks: Bool
@@ -37,17 +22,18 @@ final class Updater {
             }
         }
     }
-    private(set) var phase: Phase = .idle
-    private(set) var isNoticeDismissed = false
+    var phase: Phase = .idle
+    var isNoticeDismissed = false
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let environment: Environment
+    @ObservationIgnored let environment: Environment
     @ObservationIgnored private let isHostingTests: Bool
-    @ObservationIgnored private var activeTask: Task<Void, Never>?
+    @ObservationIgnored var activeTask: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedAtLaunch = false
-    @ObservationIgnored private var relaunchOnQuit = false
-    @ObservationIgnored private var launchedSwapPID: Int32?
-    @ObservationIgnored private var activeJob = 0
+    @ObservationIgnored var relaunchOnQuit = false
+    @ObservationIgnored var isAwaitingTermination = false
+    @ObservationIgnored var pendingTerminationAfterDismiss = false
+    @ObservationIgnored var activeJob = 0
 
     init(
         defaults: UserDefaults = .standard,
@@ -105,6 +91,7 @@ final class Updater {
     }
 
     func openAvailableUpdate() {
+        guard !isAwaitingTermination else { return }
         if !isInstalling, !isStagedReady, let release = availableRelease {
             phase = .updateAvailable(release)
         }
@@ -112,6 +99,7 @@ final class Updater {
     }
 
     func checkForUpdates(openMainWindow: (() -> Void)? = nil) {
+        guard !isAwaitingTermination else { return }
         openMainWindow?()
         environment.activateApp()
         isSheetPresented = true
@@ -130,8 +118,9 @@ final class Updater {
     }
 
     func startInstall() {
+        guard !isAwaitingTermination else { return }
         if case .readyToRestart(let staged) = phase {
-            beginSwapAndTerminate(staged)
+            requestRestart(staged)
             return
         }
         guard let release = availableRelease, !isInstalling else { return }
@@ -168,34 +157,6 @@ final class Updater {
     func openReleasePage() {
         guard let release = availableRelease else { return }
         environment.openURL(release.page)
-    }
-
-    func launchPendingInstallIfNeeded() {
-        guard case .readyToRestart(let staged) = phase else { return }
-        let shouldRelaunch = relaunchOnQuit
-        let existingPID = launchedSwapPID
-        launchedSwapPID = nil
-        relaunchOnQuit = false
-        phase = .idle
-        if let existingPID, environment.isSwapRunning(existingPID) { return }
-        do {
-            try environment.verifyStaged(staged, currentVersion)
-            _ = try environment.launchSwap(staged, shouldRelaunch)
-        } catch {
-            try? FileManager.default.removeItem(at: staged.stagingDirectory)
-            Log.updates.error("the update swap did not run: \(error, privacy: .private)")
-        }
-    }
-
-    func handleTerminationCancelled() {
-        if let pid = launchedSwapPID {
-            environment.cancelSwap(pid)
-            launchedSwapPID = nil
-        }
-        relaunchOnQuit = false
-        if case .readyToRestart = phase {
-            isNoticeDismissed = false
-        }
     }
 }
 
@@ -276,125 +237,17 @@ extension Updater {
         }
     }
 
-    private func performInstall(release: UpdateCheck.Release, asset: UpdateCheck.Asset, job: Int)
-        async
-    {
-        defer { if self.activeJob == job { self.activeTask = nil } }
-        do {
-            let digest = try await environment.resolveDigest(asset)
-            try await environment.checkAttestation(digest, release.tag, asset.name)
-            guard self.activeJob == job else { return }
-
-            phase = .downloading(0)
-            let request = UpdateInstaller.DownloadRequest(
-                url: asset.downloadURL, expectedSize: asset.size, expectedSHA256: digest)
-            let dmg = try await environment.download(request) { [weak self] progress in
-                Task { @MainActor in
-                    guard let self, self.activeJob == job, case .downloading = self.phase else {
-                        return
-                    }
-                    self.phase = .downloading(progress)
-                }
-            }
-            guard self.activeJob == job else {
-                try? FileManager.default.removeItem(at: dmg)
-                return
-            }
-
-            phase = .staging
-            let staged = try await environment.stageAndVerify(dmg, release.version, currentVersion)
-            guard self.activeJob == job else {
-                try? FileManager.default.removeItem(at: staged.stagingDirectory)
-                return
-            }
-            finishStaging(staged)
-        } catch is CancellationError {
-        } catch {
-            guard self.activeJob == job else { return }
-            Log.updates.error("the update installation failed: \(error, privacy: .private)")
-            phase = .failed(error.localizedDescription)
-        }
-    }
-
-    private func finishStaging(_ staged: UpdateInstaller.StagedUpdate) {
-        switch environment.installability() {
-        case .canReplace:
-            phase = .readyToRestart(staged)
-            isNoticeDismissed = false
-            if isSheetPresented { beginSwapAndTerminate(staged) }
-        case .cannotReplace(let reason):
-            phase = .stagedInFinder(staged, reason: reason)
-            environment.reveal(staged)
-        }
-    }
-
-    private func beginSwapAndTerminate(_ staged: UpdateInstaller.StagedUpdate) {
-        do {
-            try environment.verifyStaged(staged, currentVersion)
-        } catch {
-            try? FileManager.default.removeItem(at: staged.stagingDirectory)
-            Log.updates.error("the staged update failed verification: \(error, privacy: .private)")
-            phase = .failed(error.localizedDescription)
-            isSheetPresented = true
-            return
-        }
-        do {
-            launchedSwapPID = try environment.launchSwap(staged, true)
-            relaunchOnQuit = true
-            environment.requestTerminate()
-        } catch {
-            Log.updates.error("the update helper could not start: \(error, privacy: .private)")
-            phase = .failed(error.localizedDescription)
-            isSheetPresented = true
-        }
-    }
-
-    private func clearStagedIfAny() {
-        if let pid = launchedSwapPID {
-            environment.cancelSwap(pid)
-            launchedSwapPID = nil
-        }
-        switch phase {
-        case .readyToRestart(let staged), .stagedInFinder(let staged, _):
-            try? FileManager.default.removeItem(at: staged.stagingDirectory)
-        default:
-            break
-        }
-        relaunchOnQuit = false
-    }
-
     #if DEBUG
         func showOptInForPreview() {
             asksToEnableAutomaticChecks = true
         }
 
         func showAvailableForPreview() {
-            // A literal, so the URL is always valid.
-            // swift-format-ignore: NeverForceUnwrap
-            let page = URL(string: "https://github.com/miravassor/polycop/releases/tag/v0.5.0")!
-            // A literal, so the URL is always valid.
-            // swift-format-ignore: NeverForceUnwrap
-            let dmg = URL(
-                string:
-                    "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg"
-            )!
-            let release = UpdateCheck.Release(
-                tag: "v0.5.0",
-                page: page,
-                body: "### Added\n\n* Update Polycop from inside the app.",
-                asset: UpdateCheck.Asset(
-                    name: "Polycop-0.5.0.dmg", size: 12_000_000, sha256: nil, downloadURL: dmg,
-                    checksumURL: nil))
+            let release = Self.previewRelease()
             asksToEnableAutomaticChecks = false
             isNoticeDismissed = false
             availableRelease = release
             phase = .updateAvailable(release)
-        }
-
-        static func previewAvailable() -> Updater {
-            let updater = Updater(defaults: MemoryDefaults(), isHostingTests: false)
-            updater.showAvailableForPreview()
-            return updater
         }
     #endif
 }

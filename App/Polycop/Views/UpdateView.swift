@@ -101,7 +101,8 @@ struct UpdateSheetPresenter: ViewModifier {
         content.sheet(
             isPresented: Binding(
                 get: { updater?.isSheetPresented ?? false },
-                set: { updater?.isSheetPresented = $0 })
+                set: { updater?.isSheetPresented = $0 }),
+            onDismiss: { updater?.sheetDidDismiss() }
         ) {
             if let updater { UpdateSheet(updater: updater) }
         }

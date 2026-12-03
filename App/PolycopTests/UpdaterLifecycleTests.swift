@@ -25,9 +25,8 @@ import os
     }
     env.launchSwap = { _, _ in
         launched.withLock { $0 = true }
-        return 101
     }
-    env.requestTerminate = { terminated.withLock { $0 = true } }
+    env.requestTerminate = { _ in terminated.withLock { $0 = true } }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
     updater.checkForUpdates()
@@ -56,11 +55,11 @@ import os
         appURL: URL(filePath: "/tmp/staged-helper-fail/Polycop.app"),
         stagingDirectory: URL(filePath: "/tmp/staged-helper-fail"),
         version: "0.5.0")
-    let terminated = OSAllocatedUnfairLock(initialState: false)
+    let terminateCount = OSAllocatedUnfairLock(initialState: 0)
 
     var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
     env.launchSwap = { _, _ in throw UpdateError.swapHelperFailed }
-    env.requestTerminate = { terminated.withLock { $0 = true } }
+    env.requestTerminate = { _ in terminateCount.withLock { $0 += 1 } }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
     updater.checkForUpdates()
@@ -71,10 +70,144 @@ import os
     try await waitUntil { updater.phase == .readyToRestart(staged) }
 
     updater.startInstall()
-
-    #expect(!terminated.withLock { $0 })
+    #expect(terminateCount.withLock { $0 } == 1)
+    #expect(!updater.commitPendingInstallForTermination())
     #expect(updater.isSheetPresented)
     #expect(updater.phase == .failed(UpdateError.swapHelperFailed.localizedDescription))
+}
+
+@MainActor
+@Test func doubleClickingRestartToUpdateStartsAtMostOneHelper() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let staged = UpdateInstaller.StagedUpdate(
+        appURL: URL(filePath: "/tmp/staged-double/Polycop.app"),
+        stagingDirectory: URL(filePath: "/tmp/staged-double"),
+        version: "0.5.0")
+    let terminateCount = OSAllocatedUnfairLock(initialState: 0)
+    let relaunches = OSAllocatedUnfairLock(initialState: [Bool]())
+
+    var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
+    env.requestTerminate = { _ in terminateCount.withLock { $0 += 1 } }
+    env.launchSwap = { _, relaunch in relaunches.withLock { $0.append(relaunch) } }
+
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease != nil }
+    updater.isSheetPresented = false
+
+    updater.startInstall()
+    try await waitUntil { updater.phase == .readyToRestart(staged) }
+
+    // Open sheet, click Restart to Update twice before sheet finishes dismissing.
+    updater.openAvailableUpdate()
+    #expect(updater.isSheetPresented)
+    updater.startInstall()
+    updater.startInstall()
+    #expect(!updater.isSheetPresented)
+    #expect(terminateCount.withLock { $0 } == 0)
+
+    updater.sheetDidDismiss()
+    updater.sheetDidDismiss()
+    #expect(terminateCount.withLock { $0 } == 1)
+
+    // Cancel and retry with rapid double click from banner/capsule (sheet closed).
+    updater.handleTerminationCancelled()
+    updater.startInstall()
+    updater.startInstall()
+    #expect(terminateCount.withLock { $0 } == 2)
+
+    #expect(updater.commitPendingInstallForTermination())
+    #expect(updater.commitPendingInstallForTermination())
+    #expect(relaunches.withLock { $0 } == [true])
+}
+
+@MainActor
+@Test func cancelledRestartLeavesNoRelaunchPendingOnLaterNormalQuit() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let staged = UpdateInstaller.StagedUpdate(
+        appURL: URL(filePath: "/tmp/staged-cancel-relaunch/Polycop.app"),
+        stagingDirectory: URL(filePath: "/tmp/staged-cancel-relaunch"),
+        version: "0.5.0")
+    let relaunches = OSAllocatedUnfairLock(initialState: [Bool]())
+
+    var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
+    env.launchSwap = { _, relaunch in relaunches.withLock { $0.append(relaunch) } }
+
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease != nil }
+    updater.isSheetPresented = false
+
+    updater.startInstall()
+    try await waitUntil { updater.phase == .readyToRestart(staged) }
+
+    updater.startInstall()
+    updater.handleTerminationCancelled()
+    #expect(relaunches.withLock { $0 }.isEmpty)
+
+    #expect(updater.commitPendingInstallForTermination())
+    #expect(relaunches.withLock { $0 } == [false])
+}
+
+@MainActor
+@Test func unreplaceableLocationOnRestartRevealsWithoutQuittingAndDoesNotBlockNormalQuit()
+    async throws
+{
+    let release = try sampleRelease(version: "0.5.0")
+    let staged = UpdateInstaller.StagedUpdate(
+        appURL: URL(filePath: "/tmp/staged-readonly/Polycop.app"),
+        stagingDirectory: URL(filePath: "/tmp/staged-readonly"),
+        version: "0.5.0")
+    let canReplace = OSAllocatedUnfairLock(initialState: true)
+    let revealed = OSAllocatedUnfairLock(initialState: 0)
+    let launched = OSAllocatedUnfairLock(initialState: 0)
+    let terminateCount = OSAllocatedUnfairLock(initialState: 0)
+
+    var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
+    env.installability = {
+        canReplace.withLock { $0 } ? .canReplace : .cannotReplace(.noWritePermission)
+    }
+    env.reveal = { _ in revealed.withLock { $0 += 1 } }
+    env.launchSwap = { _, _ in launched.withLock { $0 += 1 } }
+    env.requestTerminate = { _ in terminateCount.withLock { $0 += 1 } }
+
+    let preflight = try await stagedReadyUpdater(env: env, staged: staged)
+    canReplace.withLock { $0 = false }
+    preflight.startInstall()
+    #expect(terminateCount.withLock { $0 } == 0)
+    #expect(preflight.isSheetPresented)
+    #expect(preflight.phase == .stagedInFinder(staged, reason: .noWritePermission))
+    #expect(revealed.withLock { $0 } == 1)
+
+    canReplace.withLock { $0 = true }
+    let onCommit = try await stagedReadyUpdater(env: env, staged: staged)
+    onCommit.startInstall()
+    #expect(terminateCount.withLock { $0 } == 1)
+    canReplace.withLock { $0 = false }
+    #expect(!onCommit.commitPendingInstallForTermination())
+    #expect(onCommit.isSheetPresented)
+    #expect(onCommit.phase == .stagedInFinder(staged, reason: .noWritePermission))
+    #expect(revealed.withLock { $0 } == 2)
+
+    canReplace.withLock { $0 = true }
+    let normalQuit = try await stagedReadyUpdater(env: env, staged: staged)
+    canReplace.withLock { $0 = false }
+    #expect(normalQuit.commitPendingInstallForTermination())
+    #expect(normalQuit.phase == .idle)
+    #expect(launched.withLock { $0 } == 0)
+}
+
+@MainActor
+private func stagedReadyUpdater(
+    env: Updater.Environment, staged: UpdateInstaller.StagedUpdate
+) async throws -> Updater {
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease != nil }
+    updater.isSheetPresented = false
+    updater.startInstall()
+    try await waitUntil { updater.phase == .readyToRestart(staged) }
+    return updater
 }
 
 @MainActor

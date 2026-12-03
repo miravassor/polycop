@@ -144,7 +144,7 @@ import os
     var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
     env.installability = { .cannotReplace(.readOnlyVolume) }
     env.reveal = { _ in revealed.withLock { $0 = true } }
-    env.requestTerminate = { terminated.withLock { $0 = true } }
+    env.requestTerminate = { _ in terminated.withLock { $0 = true } }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
     updater.checkForUpdates()
@@ -169,35 +169,36 @@ import os
         version: "0.5.0")
     let terminateCount = OSAllocatedUnfairLock(initialState: 0)
     let relaunches = OSAllocatedUnfairLock(initialState: [Bool]())
-    let cancelledPIDs = OSAllocatedUnfairLock(initialState: [Int32]())
-    let nextPID = OSAllocatedUnfairLock(initialState: Int32(100))
     var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
-    env.requestTerminate = { terminateCount.withLock { $0 += 1 } }
+    env.requestTerminate = { _ in terminateCount.withLock { $0 += 1 } }
     env.launchSwap = { _, relaunch in
         relaunches.withLock { $0.append(relaunch) }
-        return nextPID.withLock {
-            $0 += 1
-            return $0
-        }
     }
-    env.cancelSwap = { pid in cancelledPIDs.withLock { $0.append(pid) } }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
     updater.checkForUpdates()
     try await waitUntil { updater.availableRelease != nil }
 
     updater.startInstall()
-    try await waitUntil { terminateCount.withLock { $0 } == 1 }
-    #expect(updater.phase == .readyToRestart(staged))
+    try await waitUntil { updater.phase == .readyToRestart(staged) && !updater.isSheetPresented }
+    #expect(terminateCount.withLock { $0 } == 0)
+    #expect(relaunches.withLock { $0 }.isEmpty)
+
+    updater.sheetDidDismiss()
+    #expect(terminateCount.withLock { $0 } == 1)
+    #expect(relaunches.withLock { $0 }.isEmpty)
 
     updater.handleTerminationCancelled()
     #expect(updater.phase == .readyToRestart(staged))
-    #expect(cancelledPIDs.withLock { $0 } == [101])
+    #expect(updater.showsAvailableNotice)
+    #expect(relaunches.withLock { $0 }.isEmpty)
 
     updater.startInstall()
     #expect(terminateCount.withLock { $0 } == 2)
-    updater.launchPendingInstallIfNeeded()
-    #expect(relaunches.withLock { $0 } == [true, true])
+    #expect(relaunches.withLock { $0 }.isEmpty)
+    #expect(updater.commitPendingInstallForTermination())
+    #expect(relaunches.withLock { $0 } == [true])
+    #expect(updater.phase == .idle)
 }
 
 @MainActor
@@ -211,7 +212,6 @@ import os
     var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
     env.launchSwap = { _, relaunch in
         relaunches.withLock { $0.append(relaunch) }
-        return 101
     }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
@@ -224,7 +224,7 @@ import os
         if case .readyToRestart = updater.phase { true } else { false }
     }
 
-    updater.launchPendingInstallIfNeeded()
+    #expect(updater.commitPendingInstallForTermination())
     #expect(relaunches.withLock { $0 } == [false])
 }
 
@@ -240,7 +240,6 @@ import os
     env.verifyStaged = { _, _ in throw UpdateError.invalidSignature }
     env.launchSwap = { _, _ in
         swapped.withLock { $0 = true }
-        return 101
     }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
@@ -253,7 +252,7 @@ import os
         if case .readyToRestart = updater.phase { true } else { false }
     }
 
-    updater.launchPendingInstallIfNeeded()
+    #expect(updater.commitPendingInstallForTermination())
     #expect(!swapped.withLock { $0 })
     #expect(updater.phase == .idle)
 }
