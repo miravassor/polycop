@@ -7,9 +7,8 @@ import Foundation
 extension AppModel {
     /// Plays the paragraph `offset` places from the one playing, or with the
     /// recording closed from `active`, the one the reader works in, and
-    /// returns it; nil when the transcript has none to play. The player bar,
+    /// returns it; nil when there is none to play that way. The player bar,
     /// the Playback menu and the media keys step through this one.
-    @discardableResult
     func stepParagraph(of id: Entry.ID, by offset: Int, from active: Int?) -> Int? {
         guard let entry = entry(id) else { return nil }
         let starts = entry.paragraphs.map(\.seconds)

@@ -20,11 +20,10 @@ nonisolated enum TranscriptNavigation {
     /// The paragraph a step back plays: the one playing, from its start, once
     /// it has played a few seconds, and the one before until then, as the
     /// previous button of a music player does. So one press hears a paragraph
-    /// again and two go back one.
+    /// again and two go back one. Before the first paragraph there is none:
+    /// its start lies ahead.
     static func paragraph(steppingBackAt position: TimeInterval, starts: [TimeInterval]) -> Int? {
-        guard let current = paragraph(playingAt: position, starts: starts) else {
-            return starts.isEmpty ? nil : 0
-        }
+        guard let current = paragraph(playingAt: position, starts: starts) else { return nil }
         return position - starts[current] > 3 ? current : max(0, current - 1)
     }
 
@@ -51,7 +50,8 @@ nonisolated enum TranscriptNavigation {
     /// The paragraph a step of `offset` plays: counted from the one playing at
     /// `position` while the recording is open, or from `active`, the one the
     /// reader works in, when it is closed. A step back while one plays first
-    /// goes to its start.
+    /// goes to its start. While it is open, a step never goes the other way:
+    /// none follows the last paragraph.
     static func paragraph(
         steppingBy offset: Int, at position: TimeInterval?, from active: Int?,
         starts: [TimeInterval]
@@ -60,8 +60,8 @@ nonisolated enum TranscriptNavigation {
             return paragraph(from: active, offset: offset, count: starts.count)
         }
         if offset < 0 { return paragraph(steppingBackAt: position, starts: starts) }
-        return paragraph(
-            from: paragraph(playingAt: position, starts: starts), offset: offset,
-            count: starts.count)
+        let playing = paragraph(playingAt: position, starts: starts)
+        let next = paragraph(from: playing, offset: offset, count: starts.count)
+        return next == playing ? nil : next
     }
 }
