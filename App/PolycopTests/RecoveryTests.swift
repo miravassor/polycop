@@ -238,9 +238,23 @@ private func finished(_ recording: URL, in history: URL, model: String, language
 
     let model = AppModel(history: history)
     #expect(model.foldersAreDamaged)
+    #expect(model.damagedFolderFile == "folders.json")
     #expect(model.libraryWarning != nil)
     #expect(throws: (any Error).self) { try model.createFolder(named: "Psychologie") }
     #expect(try String(contentsOf: file, encoding: .utf8) == "[{\"id\":\"pas un identifiant\"")
+
+    let detailsHistory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: detailsHistory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: detailsHistory) }
+    try HistoryStore.writeFolders(
+        [TranscriptFolder(id: UUID(), name: "Biologie")], in: detailsHistory)
+    try Data("{bad details".utf8).write(to: detailsHistory.appending(path: "folder-details.json"))
+
+    let detailsDamaged = AppModel(history: detailsHistory)
+    #expect(detailsDamaged.foldersAreDamaged)
+    #expect(detailsDamaged.damagedFolderFile == "folder-details.json")
+    #expect(detailsDamaged.folders.map(\.name) == ["Biologie"])
+    #expect(throws: (any Error).self) { try detailsDamaged.createFolder(named: "Psychologie") }
 }
 
 /// With the folder list unreadable, no folder can be named, and taking a
@@ -345,7 +359,7 @@ private func finished(_ recording: URL, in history: URL, model: String, language
 
 // MARK: Two recordings under one name
 
-/// The same lecture added twice, or two files of the same name from different
+/// The same lecture added again, or two files of the same name from different
 /// folders, are two transcripts. They are told apart by name, so the list and
 /// the save panel do not offer the same thing twice, and correcting one leaves
 /// the other alone.
@@ -359,7 +373,8 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     try FileManager.default.copyItem(at: recording, to: sameName)
     let model = AppModel(history: folder.appending(path: "History"))
 
-    model.transcribe([recording, sameName, recording])
+    model.transcribe([recording, sameName])
+    model.transcribe([recording])
 
     #expect(model.entries.count == 3)
     #expect(Set(model.entries.map(\.name)).count == 3)
@@ -391,7 +406,8 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     let history = folder.appending(path: "History")
     let done = try finished(recording, in: history, model: ModelCatalog.recommended.id)
     let model = AppModel(history: history)
-    model.transcribe([recording, recording])
+    model.transcribe([recording])
+    model.transcribe([recording])
     #expect(model.waiting.count == 2)
 
     model.clearQueue()
@@ -522,7 +538,7 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     defer { try? FileManager.default.removeItem(at: root) }
     let folder = TranscriptFolder(id: UUID(), name: "Synthetic")
     try HistoryStore.writeFolders([folder, folder], in: root)
-    #expect(throws: CocoaError.self) { try HistoryStore.folders(in: root) }
+    #expect(throws: HistoryStore.FolderReadError.self) { try HistoryStore.folders(in: root) }
 }
 
 @MainActor

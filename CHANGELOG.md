@@ -6,24 +6,29 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Added
 
+* The font and size of Word exports, in Settings: Helvetica, Arial, Times New Roman, Georgia or Verdana, from 8 to 18 points.
 * Automatic, in the Language menu for Whisper and Qwen3-ASR: the model detects the language. Where the language is not known, Remove filler words starts off, since some filler sounds are words in other languages.
 * A class recorded as a video, such as a Zoom or Teams recording in MP4 or MOV, shows its picture beside the transcript and plays with the same player and shortcuts. A click on the picture plays or pauses. A video that macOS cannot play, such as WebM or MKV, still plays its sound.
 * Play or pause and 5 seconds back or on, in the middle of the picture while the pointer is over it, sized with the picture. They leave a playing video when the pointer rests, with the buttons on its corner.
 * Picture in Picture and full screen, from the buttons on the picture's corner or its menu. A double click fills the screen, and Esc leaves it.
 * Copy Frame, in the video's menu, copies the picture on screen, to paste a slide into notes.
+* Select text across paragraphs, by dragging from one into the next ones or with a Shift-click, and copy it, with Command-C or the menu of a right-click on it, its paragraphs apart by a blank line. While it is selected, typing changes nothing; a click, an arrow key, Esc or a step of Find ends the selection. Select All (Command-A) selects the paragraph, then the whole transcript.
 * The window opens as you left it: the same transcript, the library and the inspector shown or hidden, and the same folders open.
-* Folders in the sidebar stay sorted by name, and Sort By in the sidebar's shortcut menu orders transcripts across every folder and Unfiled by date added, newest or oldest first, or by name. The sort order stays as you left it.
+* Folders in the sidebar stay sorted by name, nested up to two levels for courses and subfolders, and take Finder colours; closed folders show indicators for the marks and tags inside them. Pinned, Unfiled, Folders and Recently Deleted sections each fold and stay as you left them. Transcripts can be pinned to Pinned while keeping their folder, marked with Done, To Do, Urgent, Exam, colour dots or existing custom tags from the shortcut menu, the selection bar or the File menu (Shift-Command-P, D, T, U, E), with new custom tags created from the shortcut menu or selection bar, and narrowed with the sidebar search field or Filter By in the sidebar's toolbar menu, shortcut menu and the View menu.
+* Sort By in the sidebar's toolbar menu, shortcut menu and the View menu orders transcripts across Pinned, every folder and Unfiled by date added, newest or oldest first, or by name. The sort order stays as you left it.
 * An inspector beside the transcript holds the video, the export settings and the transcription details. Each section folds by its title, and stays as you left it. Control-Command-I shows and hides it, and Control-Command-S the library.
 * A transcript that cannot be opened, because it needs a newer Polycop or its file is damaged, stays in the library with a warning beside its name, and nothing can change it. Its page says what to do. So opening your library with an earlier version no longer risks what a later one stored, from this version on.
-* Pause Transcription and Stop Transcription in the File menu, and Replay Passage and Stop in the Playback menu.
+* Pause Transcription and Stop Transcription in the File menu, and Replay Passage and Stop in the Playback menu. Replay Passage replays the paragraph being heard, or once paused the one you work in.
 * More languages to transcribe: Arabic, Chinese, Dutch, German, Hindi, Italian, Japanese, Korean, Portuguese, Russian and Spanish. Remove filler words stays with French and English, since "um" is a word in German and Portuguese.
 * Before a new version first opens your library, Polycop keeps a copy of your transcripts and glossaries, for the last two versions, so a version that damages them can be undone. A transcript you delete for good, or a glossary, leaves these copies too. The README says how to restore one.
 * A transcript stopped part way, even by quitting or a crash, can continue from where it stopped with Resume Transcription, rather than starting over with Retry.
 * A transcription under way is saved every minute, so a crash or a dead battery no longer loses all of it: the transcript stops at what was saved.
 * A warning about a transcript's text can be dismissed, alone or with the others, and stays dismissed for that transcript until new text is written. The inspector lists every warning under Warnings and brings a dismissed one back.
+* A folder dropped on New Transcription, or chosen with Choose Recordings, adds the audio and video it holds, in the folders inside it too, in the order the Finder shows them.
 
 ### Changed
 
+* Writing Tools are off in a transcript's paragraphs for now.
 * New Transcription no longer shows a Language row for MOSS and Voxtral, which detect the language themselves, and a recording waiting its turn no longer names a language its model ignores.
 * Warnings and failures are centred, closer to their icon, and take less room. On a transcript each sits in a capsule above the text, and several warnings gather into one capsule that opens their list, so the text stays in place.
 * A failure has the same red symbol wherever it shows, in the library too.
@@ -36,12 +41,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Models, Glossaries and Find Terms in Documents, formerly Terms from Documents, are laid out like the rest of the app. Find Terms starts as soon as documents are chosen.
 * A transcript being transcribed shows its progress above its text, with Pause, Resume and Stop. A transcript with no text yet says why and offers the button that moves it on.
 * Recordings added while another is transcribed no longer wait for the whole queue: Add to Queue puts them behind the one running.
-* Follow, in the toolbar's Text menu and the Playback menu, offers Off, Page, or Page and Cursor, and Page is on from the start. With Page and Cursor, clicking or typing in the text no longer stops the page from following. It needs a transcript with word timings. Once you scroll away, Return to Playback (⌥⌘L), in the player and in the Playback menu, brings the paragraph playing to the top.
+* Follow, in the toolbar's Text menu and the Playback menu, offers Off, Page, or Page and Cursor, and Page is on from the start. With Page and Cursor, clicking or typing in the text no longer stops the page from following, and the paragraph the cursor moves into is outlined as the one you work in. It needs a transcript with word timings. Once you scroll away, Return to Playback (⌥⌘L), in the player and in the Playback menu, brings the paragraph playing to the top.
 * Export… (⌘S) makes a new file each time and always asks where. The format and its options are set in the inspector, and a new transcript starts from the format chosen last. Subtitles (SRT) is a format of its own, for a model that times its sentences, rather than a file beside the text.
 * The page's tools are in the toolbar, in one group with no title beside them, so they fit above the text of a split screen window. The window is named after the open transcript in the Window menu.
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
-* The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches.
+* Section headers in the Keyboard Shortcuts window and the Glossaries sheet are in title case, as macOS 26 writes them.
+* Playback steps back 1 second when it resumes after a pause, rather than 1.5, enough to hear the last words again. A step back chosen in Settings stays as it was.
+* The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches. Narrowing a window into split screen folds the inspector first and then the library to keep the page readable, and brings them back when the window widens.
+* The library and the inspector each keep the width you drag them to. They start at the same width, the library wider than before, so the text sits centred between them.
+* At half a laptop screen the library can still be opened, narrower, beside the text. The inspector stays folded there.
+* The library and the inspector appear and fold at once, without sliding.
+* Dragging the inspector's edge no longer shuts it, and the library dragged shut opens again: their buttons, or Control-Command-I and Control-Command-S, hide them.
 * Renamed: Import Transcript and Audio is now Import Transcript and Recording, Leave out hesitations is now Remove filler words, and "Word following" is now "Word timings".
+* Correcting a long transcript, and clicking from one paragraph to another, are faster.
 
 ### Removed
 
@@ -52,16 +64,23 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
+* The play symbol over a video sits optically centred inside its circle.
+* Leaving a video's transcript while its picture is still loading no longer leaves that video in the player of the next transcript, where Space played it.
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.
 * Selecting text by dragging until the page scrolls its paragraph far out of sight no longer leaves a grey selection there, nor loses the selection and the cursor when you drag back to it.
+* Dragging to select text above the top of the text or onto the player now scrolls the page for as long as you hold, where it stopped after about a screen.
 * Hiding the library no longer puts the cursor in the text, where the next Space typed instead of playing.
 * A transcript's text no longer opens or shifts a little too high, with the first time out of view, when the window or the scroll bar changes its width, unless the cursor is in a paragraph that has to stay in view.
 * Pasting too much text into Find Terms no longer freezes the window: the text is refused as it arrives, and Find Terms says why.
+* Pasting a long text into a short paragraph no longer stalls the transcript.
+* Find Terms leaves out common English words and slide headings such as "The", "This", "However", "Lecture" and "Slide", as it already did in French.
 * Deleting a course keeps it, and says why, when its remembered corrections cannot go to the Trash, rather than leaving them to the next course given its name.
 * The Glossaries window closes even when a glossary cannot be saved: the text is kept, and Retry Saving in the library writes it.
 * A glossary whose file cannot be read, such as one grown too large in another application, is named in the Glossaries window rather than missing from the list without a word.
 * A failed import shows why in the import window only, no longer on the New Transcription page behind it as well.
+* A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
+* A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 
 ## 0.4.0 (2026-10-03)
 
