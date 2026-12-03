@@ -363,27 +363,34 @@ func onlyAVideoAVFoundationPlaysHasAPicture(name: String, hasPicture: Bool) asyn
 }
 
 /// The page stops following only while a recording is open, since otherwise
-/// the way back would lead nowhere and Play would leave the page behind.
+/// the way back would lead nowhere and Play would leave the page behind; a
+/// selection stops it whatever the reader chose, a click only on Page.
 @MainActor
 @Test func thePageStopsFollowingOnlyWhileARecordingIsOpen() async throws {
     let player = Player(defaults: Settings())
     defer { player.stop() }
-    var isSuspended = false
+    let state = PageNavigationState()
     func page(following: Following) -> PageNavigation {
         PageNavigation(
-            activeParagraph: .constant(nil), jump: .constant(nil),
-            isFollowSuspended: Binding(
-                get: { isSuspended },
-                set: { isSuspended = $0 }),
-            following: following, player: player)
+            state: state, cursor: ParagraphCursor(), following: following, player: player)
     }
 
     page(following: .page).suspendFollowing()
-    #expect(!isSuspended)
+    #expect(!state.isFollowSuspended)
 
     try await open(player)
     page(following: .off).suspendFollowing()
-    #expect(!isSuspended)
+    #expect(!state.isFollowSuspended)
     page(following: .page).suspendFollowing()
-    #expect(isSuspended)
+    #expect(state.isFollowSuspended)
+    // A selection across paragraphs, which suspends it, does in both modes; a
+    // click in the text only when the cursor does not follow playback.
+    for following in [Following.page, .cursor] {
+        state.isFollowSuspended = false
+        page(following: following).suspendForEditing()
+        #expect(state.isFollowSuspended == (following == .page))
+        state.isFollowSuspended = false
+        page(following: following).suspendFollowing()
+        #expect(state.isFollowSuspended)
+    }
 }

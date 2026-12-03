@@ -40,14 +40,21 @@ final class AppModel {
     // The setter of these is internal rather than private: extensions in the
     // other AppModel+*.swift files assign them directly.
     var stage = Stage.waiting {
-        didSet { holdActivity(while: stage.isRunning) }
+        didSet {
+            if isBusy != stage.isBusy { isBusy = stage.isBusy }
+            holdActivity(while: stage.isRunning)
+        }
     }
+    /// Whether any work is under way or paused. Kept apart from `stage` so a
+    /// progress tick does not notify views that ask only whether work is active.
+    private(set) var isBusy = false
     /// Every recording given to the app, newest first.
-    var entries: [Entry] = []
+    var entries: [Entry] = [] { didSet { library.sync(entries, folders) } }
+    @ObservationIgnored let library = LibraryFacts()
     /// Transcripts removed from the library in the last `keepsDeleted`, most
     /// recent first, so that a removal can be taken back.
     var recentlyDeleted: [Entry] = []
-    var folders: [TranscriptFolder] = []
+    var folders: [TranscriptFolder] = [] { didSet { library.syncFolders(entries, folders) } }
     /// The entry being transcribed, or paused part way through.
     var running: Entry.ID?
     /// The entry whose repeats are being transcribed again. Kept apart from
@@ -153,9 +160,11 @@ final class AppModel {
     var entryFailure: EntryFailure?
 
     /// A menu command cannot reach the state of a view, so it leaves a token
-    /// here. The view that owns the sheet acts on a new one and clears it.
+    /// here, as the library's column does, given no closure to reach it. The
+    /// view that owns the sheet acts on a new one and clears it.
     var recordingsRequest: UUID?
-    var folderRequest: UUID?
+    var newTranscriptionRequest: UUID?
+    var folderRequest: FolderRequest?
     var glossariesRequest: UUID?
     var transcriptImportRequest: UUID?
     var storageFailure: String?
@@ -164,11 +173,13 @@ final class AppModel {
     private(set) var libraryWarning: String?
     /// Records this version cannot read, listed but never written.
     private(set) var unavailable: [UnavailableRecord] = []
-    /// Whether the list of folders could not be read. While it cannot, no
-    /// folder is created, renamed or deleted, since a write would overwrite
-    /// the only copy of the folder names.
+    /// Whether folder storage could not be read, blocking folder edits.
     private(set) var foldersAreDamaged = false
+    /// The folder storage file that failed to decode, revealed by Show in Finder.
+    private(set) var damagedFolderFile: String?
     private(set) var isShuttingDown = false
+    /// The moments a file a record points to may have come or gone.
+    @ObservationIgnored let fileChanges = FileChanges()
     var hasUnsavedHistory: Bool { !unsavedHistory.isEmpty || !unsavedGlossaries.isEmpty }
 
     /// Course glossaries, and the one sent with the next recordings added.
@@ -178,14 +189,6 @@ final class AppModel {
     var glossaryName: String? {
         didSet { defaults.set(glossaryName, forKey: Self.glossaryKey) }
     }
-
-    var selectedCatalogue: Model? { ModelCatalog.model(selected) }
-    /// A glossary only applies to a model that reads one.
-    var glossaryApplies: Bool { selectedCatalogue?.readsGlossary ?? true }
-    /// A language only applies to a model that is told it; the others detect it.
-    var languageApplies: Bool { selectedCatalogue?.engine.detectsLanguage != true }
-    /// Silence removal only applies to an engine that does it.
-    var silenceApplies: Bool { selectedCatalogue?.engine.skipsSilence ?? true }
 
     /// Recordings being transcribed or waiting their turn.
     var hasWork: Bool { running != nil || !waiting.isEmpty }
@@ -218,8 +221,10 @@ final class AppModel {
     var unsavedGlossaries: [String: Glossary] = [:]
     /// What each transcript was before its corrections, oldest first, so one
     /// can be stepped back. It lives as long as the app does: what is on disk
-    /// is what was last seen.
-    var undoSteps: [Entry.ID: [Entry.Revision]] = [:]
+    /// is what was last seen. Unobserved so adding later steps does not notify
+    /// views reading `canUndo`, which observe `undoable` instead.
+    @ObservationIgnored var undoSteps: [Entry.ID: [Entry.Revision]] = [:]
+    var undoable: Set<Entry.ID> = []
     /// Entries typed into and not written yet, and the write waiting for a
     /// pause in the typing.
     @ObservationIgnored var pendingSaves: Set<Entry.ID> = []
@@ -287,22 +292,24 @@ final class AppModel {
     /// What is on disk, at launch.
     private func readLibrary() {
         let library = HistoryStore.all(in: history)
+        do {
+            folders = Self.sorted(try HistoryStore.folders(in: history))
+        } catch let error as HistoryStore.FolderReadError {
+            Log.persistence.error(
+                "folder store error in \(error.fileName): \(error.underlying, privacy: .private)")
+            folders = Self.sorted(error.preservedFolders)
+            foldersAreDamaged = true
+            damagedFolderFile = error.fileName
+            libraryWarning = error.localizedMessage
+        } catch {
+            // `HistoryStore.folders(in:)` wraps every read error in `FolderReadError`.
+            assertionFailure("unexpected folder read error: \(error)")
+        }
         entries = library.entries.filter { $0.removed == nil }
         recentlyDeleted = library.entries.filter { $0.removed != nil }
             .sorted { ($0.removed ?? .distantPast) > ($1.removed ?? .distantPast) }
         deleteExpired()
         unavailable = library.unavailable
-        do {
-            folders = Self.sorted(try HistoryStore.folders(in: history))
-        } catch {
-            // The folder names could not be read. Left on disk rather than
-            // written over, so nothing else is lost while the user decides
-            // what to do; no folder can be changed until then.
-            foldersAreDamaged = true
-            libraryWarning = String(
-                localized: "The list of your folders could not be read. It has been left untouched."
-            )
-        }
         if library.isUnlisted {
             libraryWarning = String(
                 localized: "The folder that holds your library could not be opened.")
@@ -316,10 +323,6 @@ final class AppModel {
         alignerInstalled = ModelStore.isInstalled(ModelCatalog.qwenAligner, in: modelFolder)
         imported = ModelStore.imported(in: modelFolder)
         if selectedCatalogue == nil { selected = ModelCatalog.recommended.id }
-    }
-
-    func isInstalled(_ id: String) -> Bool {
-        installed.contains(id)
     }
 
     func entry(_ id: Entry.ID) -> Entry? {
