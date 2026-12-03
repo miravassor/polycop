@@ -123,7 +123,7 @@ nonisolated enum TranscriptionError: LocalizedError {
         case .detectorUnavailable:
             return String(
                 localized:
-                    "The silence detector could not be started. Turn off Skip silences in the transcription settings and transcribe again."
+                    "The silence detector could not be started. Turn off Skip silences in Transcription Settings and transcribe again."
             )
 
         case .invalidStart:

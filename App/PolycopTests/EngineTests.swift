@@ -86,7 +86,7 @@ private func words(_ text: String) -> [String] {
 
 @Test func silenceDetectorFailurePointsToTranscriptionSettings() throws {
     let message = try #require(TranscriptionError.detectorUnavailable.errorDescription)
-    #expect(message.contains("transcription settings"))
+    #expect(message.contains("Transcription Settings"))
     #expect(!message.contains("advanced settings"))
 }
 
