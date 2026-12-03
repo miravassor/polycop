@@ -8,41 +8,33 @@ import UniformTypeIdentifiers
 /// work until they are dealt with. The checks show as one, or as how many,
 /// less those dismissed, which stay in the inspector.
 struct EntryNotices: View {
-    let entry: Entry
-    let findings: Entry.Findings
-    let canRebuild: Bool
+    let checks: TextChecks.Facts
+    let hasRecording: Bool
     let model: AppModel
-    let isRunning: Bool
-    let engine: Engine?
     @State private var isLocating = false
     @State private var defaultDirectory: URL?
 
     var body: some View {
-        let checks = TextChecks(
-            entry: entry, findings: findings, canRebuild: canRebuild, model: model,
-            isRunning: isRunning, engine: engine
-        ).aboveText
-        let hasRecording = entry.hasRecording
-        if !hasRecording || !checks.isEmpty {
-            let missingPath = hasRecording ? nil : entry.location.path(percentEncoded: false)
+        let aboveText = TextChecks(facts: checks, model: model).aboveText
+        if !hasRecording || !aboveText.isEmpty {
             // Side by side when they fit, for the height of the text. The file
             // importer lives here rather than inside ViewThatFits's two
             // branches so SwiftUI attaches one sheet, and clean transcripts
             // emit no view.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { capsules(checks, missingPath: missingPath) }
-                VStack(spacing: 8) { capsules(checks, missingPath: missingPath) }
+                HStack(spacing: 8) { capsules(aboveText) }
+                VStack(spacing: 8) { capsules(aboveText) }
             }
             .fileImporter(isPresented: $isLocating, allowedContentTypes: [.audio, .movie]) {
                 applyLocatedRecording($0)
             }
             .fileDialogDefaultDirectory(defaultDirectory)
             .fileDialogMessage("Choose the recording this transcript was made from.")
-            .onChange(of: isRunning) { if isRunning { isLocating = false } }
+            .onChange(of: checks.isRunning) { if checks.isRunning { isLocating = false } }
             .onDisappear { isLocating = false }
         }
         ForEach(
-            [model.failure, model.failure(for: entry.id), model.player.failure].compactMap { $0 },
+            [model.failure, model.failure(for: checks.id), model.player.failure].compactMap { $0 },
             id: \.self
         ) { failure in
             Notice(failure, .failure)
@@ -51,30 +43,36 @@ struct EntryNotices: View {
         }
     }
 
-    @ViewBuilder private func capsules(_ checks: [TextCheck], missingPath: String?) -> some View {
-        if let missingPath { recording(missingAt: missingPath) }
-        if checks.count == 1, let check = checks.first {
+    @ViewBuilder private func capsules(_ visible: [TextCheck]) -> some View {
+        if !hasRecording { recording }
+        if visible.count == 1, let check = visible.first {
             TextCheckRow(check: check).statusCapsule()
-        } else if !checks.isEmpty {
-            TextChecksButton(checks: checks) {
-                model.setDismissed(checks.map(\.warning), true, on: entry.id)
+        } else if !visible.isEmpty {
+            TextChecksButton(checks: visible) {
+                model.setDismissed(visible.map(\.warning), true, on: checks.id)
             }
         }
     }
 
     /// The details go in the tooltip: the choosing panel opens where it was.
-    private func recording(missingAt path: String) -> some View {
-        HStack(spacing: 12) {
+    private var recording: some View {
+        let help: LocalizedStringKey =
+            if let location = model.entry(checks.id)?.location {
+                "The transcript is safe. Listening, transcribing again and repairing the repeats all need the original recording, last at \(location.path(percentEncoded: false))."
+            } else {
+                "The transcript is safe. Listening, transcribing again and repairing the repeats all need the original recording."
+            }
+        return HStack(spacing: 12) {
             Label("Recording unavailable", systemImage: "questionmark.folder")
                 .notice(.orange)
-                .help(
-                    "The transcript is safe. Listening, transcribing again and repairing the repeats all need the original recording, last at \(path)."
-                )
+                .help(help)
             Button("Locate Recording…") {
-                defaultDirectory = Self.locateDirectory(for: entry.location)
+                defaultDirectory = model.entry(checks.id).flatMap {
+                    Self.locateDirectory(for: $0.location)
+                }
                 isLocating = true
             }
-            .disabled(isRunning)
+            .disabled(checks.isRunning)
         }
         .statusCapsule()
     }
@@ -84,9 +82,9 @@ struct EntryNotices: View {
     func applyLocatedRecording(_ result: Result<URL, any Error>) {
         switch result {
         case .success(let found):
-            model.locateRecording(entry.id, at: found)
+            model.locateRecording(checks.id, at: found)
         case .failure(let error):
-            model.report(error, for: entry.id)
+            model.report(error, for: checks.id)
         }
     }
 

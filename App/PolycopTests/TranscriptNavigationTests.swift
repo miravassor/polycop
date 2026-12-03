@@ -19,6 +19,23 @@ import Testing
                 frame: CGRect(x: 0, y: top, width: 600, height: height), height: 300) == expected)
     }
 
+    /// While the recording plays, the paragraph heard, wherever the reader
+    /// clicked; paused or closed, the one they work in.
+    @Test func replayHearsTheParagraphPlayingWhileItPlays() {
+        let starts: [TimeInterval] = [0, 10, 20]
+        #expect(TranscriptNavigation.paragraph(replayingAt: 15, active: 0, starts: starts) == 1)
+        #expect(TranscriptNavigation.paragraph(replayingAt: nil, active: 0, starts: starts) == 0)
+        #expect(
+            TranscriptNavigation.paragraph(replayingAt: nil, active: nil, starts: starts) == nil)
+        // Replayed from half a second before it, as its time plays it, it is
+        // still the one heard: a second press replays it again.
+        #expect(
+            TranscriptNavigation.paragraph(replayingAt: 10 - 0.5, active: 0, starts: starts) == 1)
+        // Before the first paragraph opens, as a late start can leave it.
+        #expect(
+            TranscriptNavigation.paragraph(replayingAt: 2, active: 2, starts: [5, 10]) == 2)
+    }
+
     @Test func thePlayingParagraphIsTheLastOneStarted() {
         let starts: [TimeInterval] = [0, 10, 20]
         #expect(TranscriptNavigation.paragraph(playingAt: 15, starts: starts) == 1)

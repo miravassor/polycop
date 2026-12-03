@@ -18,7 +18,7 @@ final class HostedPage {
     let window: NSWindow
     private let folder: URL
 
-    init(_ entry: Entry, engines: Engines? = nil) throws {
+    init(_ entry: Entry, engines: Engines? = nil, width: CGFloat = 1300) throws {
         folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let history = folder.appending(path: "History")
         try HistoryStore.write(entry, in: history)
@@ -27,13 +27,17 @@ final class HostedPage {
             playbackCopies: folder.appending(path: "Copies"), engines: engines)
         id = entry.id
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1300, height: 900),
+            contentRect: NSRect(x: 0, y: 0, width: width, height: 900),
             styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(model: model))
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderFront(nil)
+        // Ordering a titled window in narrows it to its screen, 1024 points on
+        // CI, which would fold the inspector; a size set afterwards stays.
+        window.setContentSize(NSSize(width: width, height: 900))
+        try #require(window.contentLayoutRect.width == width)
     }
 
     /// Shows the transcript, as a click on its row in the library does, and
@@ -120,9 +124,10 @@ final class HostedPage {
 /// happens inside.
 @MainActor
 func withHostedPage(
-    _ entry: Entry, engines: Engines? = nil, _ body: (HostedPage) async throws -> Void
+    _ entry: Entry, engines: Engines? = nil, width: CGFloat = 1300,
+    _ body: (HostedPage) async throws -> Void
 ) async throws {
-    let page = try HostedPage(entry, engines: engines)
+    let page = try HostedPage(entry, engines: engines, width: width)
     do {
         try await body(page)
     } catch {

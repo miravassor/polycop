@@ -38,8 +38,7 @@ unless they agree to more.
 * **Import** of a transcript made elsewhere (TXT or Word document with
   timestamps, SRT, VTT, Whisper or audio.cpp JSON) with its recording, to correct
   it the same way.
-* **Library** of transcripts in folders, sorted by date or name, each one renamed
-  as you like.
+* **Library** of transcripts in nested course folders (up to two levels, sorted by name, with Finder colours), sorted by date or name, each one renamed as you like. Pin key lectures to the top of the sidebar, mark transcripts with workflow flairs (Done, To Do, Urgent, Exam) or custom coloured tags, and filter or search the sidebar by name, folder, tag or colour.
   A removed transcript waits 30 days in Recently Deleted. Your recordings stay
   where they are.
 * **Your own model files**: a model downloaded elsewhere can be imported, once
@@ -62,7 +61,9 @@ unless they agree to more.
   and the word being heard is highlighted. Playback pauses when you
   start typing, resumes on its own once you stop, and steps back a little so the
   sentence is heard again. Fix the text in place, step back one correction at a
-  time, or return to the original.
+  time, or return to the original. Select text across paragraphs to copy it,
+  by dragging from one into the next ones or with a Shift-click. Select All
+  (Command-A) selects the paragraph, then the whole transcript.
 * **Words the model was unsure of** are underlined, for Whisper transcripts.
 * **Find and replace**, with Replace All as one correction to undo. A
   replacement can be remembered for a course and applied to its next
