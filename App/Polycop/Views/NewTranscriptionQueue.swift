@@ -49,12 +49,12 @@ struct RecordingsQueue: View {
             Button {
                 model.removeEntry(entry.id)
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                Label("Remove from Queue", systemImage: "xmark.circle.fill")
+                    .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
-            .accessibilityLabel("Remove \(entry.name)")
-            .help("Take it out of the queue")
+            .help("Remove from Queue")
         }
         .contextMenu {
             Button("Remove from Queue") { model.removeEntry(entry.id) }
