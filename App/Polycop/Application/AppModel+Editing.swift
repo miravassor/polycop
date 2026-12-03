@@ -28,6 +28,16 @@ extension AppModel {
         player.play(recording(of: entry), from: max(0, time - leadIn))
     }
 
+    /// Opens a recording paused where the reader left it, so that a video's
+    /// picture shows before anything plays, while its transcript is still the
+    /// one shown with that recording. Leaving a page stops the player at once;
+    /// the page's own work, which reads the picture first, learns of it later.
+    func prepare(_ recording: URL, of id: Entry.ID, at time: TimeInterval) {
+        guard !isShuttingDown, pane == .entry(id), entry(id)?.resolved().url == recording
+        else { return }
+        player.prepare(recording, at: time)
+    }
+
     /// Keeps where the reader was in the transcript of `pane`, read and heard,
     /// with the next save.
     func rememberPlace(in pane: Pane) {
