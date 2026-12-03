@@ -37,7 +37,7 @@ struct TermFinder: View {
             .padding([.horizontal, .top], Spacing.sheet)
             Form {
                 documents
-                Section("Or paste text") {
+                Section("Or Paste Text") {
                     TextEditor(text: $pasted)
                         .font(.body)
                         .scrollContentBackground(.hidden)
@@ -144,7 +144,7 @@ struct TermFinder: View {
                 .accessibilityLabel("Terms found")
         } header: {
             HStack {
-                Text("Terms found")
+                Text("Terms Found")
                 Spacer()
                 if !terms.isEmpty {
                     Text("\(terms.count)").monospacedDigit().foregroundStyle(.secondary)
