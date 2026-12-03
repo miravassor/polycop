@@ -146,7 +146,7 @@ extension AppModel {
         if let lost { failure = lostGlossary(lost) }
     }
 
-    /// What New Transcription keeps as a recording, chosen or found in a folder.
+    /// What the Open panel offers as a recording, and what a folder's walk keeps.
     nonisolated static let recordingTypes: [UTType] = [.audio, .movie]
 
     /// The recordings the chosen files stand for, and a line for each of the
