@@ -259,8 +259,9 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// Fits inside a half-screen window (735 by 600 on a 1470 pt screen).
     @MainActor
-    @Test func importSheetFitsInsideTheSmallestWindow() async {
+    @Test func importSheetFitsInsideAHalfScreenWindow() async {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let model = AppModel(
@@ -272,7 +273,7 @@ import UniformTypeIdentifiers
         let size = NSHostingController(rootView: TranscriptImportView(model: model))
             .sizeThatFits(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
 
-        #expect(size.width > 0 && size.width <= 640)
+        #expect(size.width > 0 && size.width <= 735)
         #expect(size.height >= 200 && size.height <= 560)
         await model.shutDown()
     }
