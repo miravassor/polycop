@@ -64,7 +64,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
-* A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
 * The play symbol over a video sits optically centred inside its circle.
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.
 * Selecting text by dragging until the page scrolls its paragraph far out of sight no longer leaves a grey selection there, nor loses the selection and the cursor when you drag back to it.
@@ -77,6 +76,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The Glossaries window closes even when a glossary cannot be saved: the text is kept, and Retry Saving in the library writes it.
 * A glossary whose file cannot be read, such as one grown too large in another application, is named in the Glossaries window rather than missing from the list without a word.
 * A failed import shows why in the import window only, no longer on the New Transcription page behind it as well.
+* A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 
