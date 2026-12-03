@@ -35,7 +35,7 @@ struct ModelManagerView: View {
                 Button("Import Downloaded Model…") { importing = true }
                     .disabled(model.stage.isBusy)
                     .help(
-                        "Only unchanged catalogue models are accepted; their SHA-256 is verified before use."
+                        "Only unchanged catalog models are accepted; their SHA-256 is verified before use."
                     )
                 Spacer()
                 Button("Done") { dismiss() }
