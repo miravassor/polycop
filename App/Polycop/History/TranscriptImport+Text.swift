@@ -33,7 +33,7 @@ nonisolated extension TranscriptImport {
 
     static func plainText(_ raw: String) throws -> Parsed {
         let text = tidied(raw)
-        let mossStart = /\[\d++(?:\.\d++)?\]\s*+\[S\d++\]/
+        let mossStart = /\[(?:[0-9]++(?:\.[0-9]*+)?|\.[0-9]++)\]\s*+\[S[0-9]++\]/
         return text.prefixMatch(of: mossStart) != nil
             ? try moss(text) : try parseTimestamped(text)
     }
@@ -103,28 +103,31 @@ nonisolated extension TranscriptImport {
     }
 
     private static func moss(_ text: String) throws -> Parsed {
+        // Matches AudioCppEngine.mossSegments (audio.cpp's parse_result):
+        // ASCII digits with optional leading or trailing decimal point, and an
+        // end timestamp only where the next bracket or the end follows so
+        // bracketed references in spoken text do not split a passage.
         let passage =
-            /\[(\d++(?:\.\d++)?)\]\s*+\[(S\d++)\](.*?)\[(\d++(?:\.\d++)?)\]/
+            /\[([0-9]++(?:\.[0-9]*+)?|\.[0-9]++)\]\s*+\[(S[0-9]++)\](.*?)\[([0-9]++(?:\.[0-9]*+)?|\.[0-9]++)\](?=\s*+(?:\[|$))/
             .dotMatchesNewlines()
         var rest = text[...]
         var cues: [Cue] = []
-        while let match = rest.firstMatch(of: passage) {
+        while true {
+            rest = rest.drop { $0.isWhitespace || $0.isNewline }
+            guard !rest.isEmpty else { break }
+            guard let match = rest.prefixMatch(of: passage) else {
+                throw Failure.invalidTimes
+            }
             let (_, startText, speaker, words, endText) = match.output
-            guard
-                rest[..<match.range.lowerBound]
-                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                let start = Double(startText),
-                let end = Double(endText)
-            else { throw Failure.invalidTimes }
+            guard let start = Double(startText), let end = Double(endText) else {
+                throw Failure.invalidTimes
+            }
             cues.append(
                 Cue(
                     start: start, end: end,
                     text: words.trimmingCharacters(in: .whitespacesAndNewlines),
                     speaker: String(speaker)))
             rest = rest[match.range.upperBound...]
-        }
-        guard rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw Failure.invalidTimes
         }
         return Parsed(cues: cues)
     }

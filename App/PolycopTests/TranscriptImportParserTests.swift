@@ -123,12 +123,30 @@ func webVTTRejectsHeaderBlockContainingArrow(_ text: String) {
         "[0][S01]Passage sans fin.",
         "[0][S01]   \n  [1]",
         "[2][S01]Inversé.[1]",
+        "[٠][S٠١]Texte.[١]",
+        "[0][S01]Texte.[١]",
     ]
     for bad in malformed {
         #expect(throws: TranscriptImport.Failure.invalidTimes) {
             try TranscriptImport.parse(Data(bad.utf8), extension: "txt")
         }
     }
+}
+
+@Test func mossKeepsBracketedNumbersInSpokenTextAndEdgeDecimals() throws {
+    let text =
+        "[.5][S01] Voir la note [2] du cours.\nSuite [12] ici. [5.]\n"
+        + "[5.][S02] Réponse [3] courte. [8.5]"
+    let parsed = try TranscriptImport.parse(Data(text.utf8), extension: "txt")
+    #expect(parsed.cues.count == 2)
+    #expect(parsed.cues[0].start == 0.5)
+    #expect(parsed.cues[0].end == 5)
+    #expect(parsed.cues[0].speaker == "S01")
+    #expect(parsed.cues[0].text == "Voir la note [2] du cours.\nSuite [12] ici.")
+    #expect(parsed.cues[1].start == 5)
+    #expect(parsed.cues[1].end == 8.5)
+    #expect(parsed.cues[1].speaker == "S02")
+    #expect(parsed.cues[1].text == "Réponse [3] courte.")
 }
 
 @Test func fourHourBoundaryTimestampIsAccepted() throws {
