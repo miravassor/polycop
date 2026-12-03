@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
+import Testing
 
 @testable import Polycop
 
 /// The scenes `Tools/scenes.sh` can capture. A pull request that adds a state
 /// a reader can meet adds its scene here.
 extension AppScene {
+    /// The model of the scene shown, for an act that needs what its page keeps to
+    /// itself. Scenes are shown one at a time on the main actor, each arranged
+    /// just before it acts, so the model kept is the one on screen.
+    @MainActor private static var modelShown: AppModel?
+
     static let all: [AppScene] = [
         AppScene(name: "new-transcription") { $0.model.pane = .new },
         AppScene(name: "no-model") { stage in
@@ -129,17 +135,15 @@ extension AppScene {
             arrange: { stage in
                 stage.finish(stage.first)
                 stage.model.pane = .entry(stage.first)
+                modelShown = stage.model
             },
-            act: { window in
-                let find = NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: "f",
-                    charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)
-                if let find { _ = window.performKeyEquivalent(with: find) }
-                try await Task.sleep(for: .milliseconds(300))
-                (window.firstResponder as? NSTextView)?.insertText(
-                    "memory", replacementRange: NSRange(location: NSNotFound, length: 0))
-                buttons(titled: "Replace", in: window.contentView).first?.performClick(nil)
+            act: { _ in
+                // Find and Replace is a command of a toolbar menu, which no key
+                // reaches in a window with no menu bar: opened as it opens it.
+                let find = try #require(modelShown.flatMap(Redraws.find(of:)))
+                find.isShown = true
+                find.isReplacing = true
+                find.query = "memory"
             }),
         AppScene(
             name: "library",
@@ -225,13 +229,6 @@ extension AppScene {
         stage.model.layout.sort = .name
         stage.model.layout.showsLibrary = true
         stage.model.pane = .entry(stage.second)
-    }
-
-    /// The buttons of a title, such as a checkbox, under a view.
-    private static func buttons(titled title: String, in view: NSView?) -> [NSButton] {
-        guard let view else { return [] }
-        let own = (view as? NSButton).flatMap { $0.title == title ? [$0] : nil } ?? []
-        return own + view.subviews.flatMap { buttons(titled: title, in: $0) }
     }
 
     /// The paragraphs on screen, from the top of the page down.
