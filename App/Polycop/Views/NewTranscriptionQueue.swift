@@ -54,7 +54,7 @@ struct RecordingsQueue: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
-            .help("Remove from Queue")
+            .help("Takes the recording out of the queue")
         }
         .contextMenu {
             Button("Remove from Queue") { model.removeEntry(entry.id) }

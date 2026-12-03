@@ -52,7 +52,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Dragging the inspector's edge no longer shuts it, and the library dragged shut opens again: their buttons, or Control-Command-I and Control-Command-S, hide them.
 * Renamed: Import Transcript and Audio is now Import Transcript and Recording, Leave out hesitations is now Remove filler words, and "Word following" is now "Word timings".
 * Correcting a long transcript, and clicking from one paragraph to another, are faster.
-* On New Transcription, the button that takes a recording out of the queue is called Remove from Queue, as in its menu, and the model's row reads Not on this Mac.
 
 ### Removed
 
