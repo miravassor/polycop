@@ -168,10 +168,10 @@ import os
         stagingDirectory: URL(filePath: "/tmp/staged"),
         version: "0.5.0")
     let terminateCount = OSAllocatedUnfairLock(initialState: 0)
-    let swapCount = OSAllocatedUnfairLock(initialState: 0)
+    let relaunches = OSAllocatedUnfairLock(initialState: [Bool]())
     var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
     env.requestTerminate = { terminateCount.withLock { $0 += 1 } }
-    env.launchSwap = { _ in swapCount.withLock { $0 += 1 } }
+    env.launchSwap = { _, relaunch in relaunches.withLock { $0.append(relaunch) } }
 
     let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
     updater.checkForUpdates()
@@ -182,14 +182,63 @@ import os
     #expect(updater.phase == .readyToRestart(staged))
 
     updater.handleTerminationCancelled()
-    updater.launchPendingInstallIfNeeded()
-    #expect(swapCount.withLock { $0 } == 0)
     #expect(updater.phase == .readyToRestart(staged))
 
     updater.startInstall()
     #expect(terminateCount.withLock { $0 } == 2)
     updater.launchPendingInstallIfNeeded()
-    #expect(swapCount.withLock { $0 } == 1)
+    #expect(relaunches.withLock { $0 } == [true])
+}
+
+@MainActor
+@Test func stagedUpdateInstallsOnNormalQuitWithoutRelaunching() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let staged = UpdateInstaller.StagedUpdate(
+        appURL: URL(filePath: "/tmp/staged/Polycop.app"),
+        stagingDirectory: URL(filePath: "/tmp/staged"),
+        version: "0.5.0")
+    let relaunches = OSAllocatedUnfairLock(initialState: [Bool]())
+    var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
+    env.launchSwap = { _, relaunch in relaunches.withLock { $0.append(relaunch) } }
+
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease != nil }
+
+    updater.startInstall()
+    try await waitUntil {
+        if case .readyToRestart = updater.phase { true } else { false }
+    }
+    updater.handleTerminationCancelled()
+
+    updater.launchPendingInstallIfNeeded()
+    #expect(relaunches.withLock { $0 } == [false])
+}
+
+@MainActor
+@Test func stagedUpdateIsReverifiedBeforeSwapAndRefusedIfDamaged() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let staged = UpdateInstaller.StagedUpdate(
+        appURL: URL(filePath: "/tmp/staged-bad/Polycop.app"),
+        stagingDirectory: URL(filePath: "/tmp/staged-bad"),
+        version: "0.5.0")
+    let swapped = OSAllocatedUnfairLock(initialState: false)
+    var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
+    env.verifyStaged = { _, _ in throw UpdateError.invalidSignature }
+    env.launchSwap = { _, _ in swapped.withLock { $0 = true } }
+
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease != nil }
+
+    updater.startInstall()
+    try await waitUntil {
+        if case .readyToRestart = updater.phase { true } else { false }
+    }
+
+    updater.launchPendingInstallIfNeeded()
+    #expect(!swapped.withLock { $0 })
+    #expect(updater.phase == .idle)
 }
 
 @MainActor
@@ -261,8 +310,9 @@ private func makeTestEnvironment(
         checkAttestation: checkAttestation,
         download: download,
         stageAndVerify: { _, _, _ in staged },
+        verifyStaged: { _, _ in },
         installability: { .canReplace },
-        launchSwap: { _ in },
+        launchSwap: { _, _ in },
         reveal: { _ in },
         openURL: { _ in },
         requestTerminate: {},

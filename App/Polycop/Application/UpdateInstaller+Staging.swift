@@ -115,13 +115,25 @@ nonisolated extension UpdateInstaller {
             isMounted = false
 
             removeQuarantine(at: stagedApp)
-            try verifyCodeSignature(at: stagedApp)
-            let version = try verifyBundleMetadata(at: stagedApp, expectation: expectation)
-            return StagedUpdate(appURL: stagedApp, stagingDirectory: staging, version: version)
+            let staged = StagedUpdate(
+                appURL: stagedApp, stagingDirectory: staging, version: expectation.expectedVersion)
+            try verifyStaged(staged, expectation: expectation)
+            return staged
         } catch {
             try? fileManager.removeItem(at: staging)
             throw error
         }
+    }
+
+    /// Re-verifies code signature, bundle identifier, and version of a
+    /// previously staged update before swapping it into place on quit.
+    static func verifyStaged(_ staged: StagedUpdate, expectation: BundleExpectation) throws {
+        guard FileManager.default.fileExists(atPath: staged.appURL.path(percentEncoded: false))
+        else {
+            throw UpdateError.invalidSignature
+        }
+        try verifyCodeSignature(at: staged.appURL, expectedIdentifier: expectation.bundleIdentifier)
+        _ = try verifyBundleMetadata(at: staged.appURL, expectation: expectation)
     }
 
     private static func makeStagingDirectory(appropriateFor targetURL: URL) throws -> URL {
@@ -145,18 +157,35 @@ nonisolated extension UpdateInstaller {
         }
     }
 
-    private static func verifyCodeSignature(at bundleURL: URL) throws {
+    private static func verifyCodeSignature(at bundleURL: URL, expectedIdentifier: String) throws {
         var staticCode: SecStaticCode?
         let created = SecStaticCodeCreateWithPath(bundleURL as CFURL, [], &staticCode)
         guard created == errSecSuccess, let staticCode else {
             throw UpdateError.invalidSignature
         }
+        var requirement: SecRequirement?
+        let requirementText = "identifier \"\(expectedIdentifier)\"" as CFString
+        let built = SecRequirementCreateWithString(requirementText, [], &requirement)
+        guard built == errSecSuccess, let requirement else {
+            throw UpdateError.invalidSignature
+        }
         let flags = SecCSFlags(
             rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
         var cfError: Unmanaged<CFError>?
-        let valid = SecStaticCodeCheckValidityWithErrors(staticCode, flags, nil, &cfError)
-        _ = cfError?.takeRetainedValue()
-        guard valid == errSecSuccess else { throw UpdateError.invalidSignature }
+        let valid = SecStaticCodeCheckValidityWithErrors(staticCode, flags, requirement, &cfError)
+        if valid != errSecSuccess {
+            if let errorDescription = cfError?.takeRetainedValue() {
+                Log.updates.error(
+                    "update signature check failed (\(valid)): \(String(describing: errorDescription), privacy: .private)"
+                )
+            } else {
+                Log.updates.error("update signature check failed (\(valid))")
+            }
+            if valid == errSecCSReqFailed {
+                throw UpdateError.unexpectedBundleIdentifier
+            }
+            throw UpdateError.invalidSignature
+        }
     }
 
     private static func verifyBundleMetadata(

@@ -180,6 +180,30 @@ struct UpdateInstallerSwapTests {
         #expect(trashed.count == 1)
         #expect(!FileManager.default.fileExists(atPath: staged.stagingDirectory.path))
     }
+
+    @Test func verifyStagedRejectsBundleDamagedAfterStaging() async throws {
+        let work = try makeWorkFolder()
+        defer { try? FileManager.default.removeItem(at: work) }
+
+        let target = try buildSyntheticApp(
+            in: work.appending(path: "dest"), bundleID: "io.github.miravassor.Polycop",
+            version: "0.4.0")
+        let next = try buildSyntheticApp(
+            in: work.appending(path: "next"), bundleID: "io.github.miravassor.Polycop",
+            version: "0.5.0")
+        let dmg = try packDiskImage(app: next, in: work.appending(path: "dmg"))
+        let expectation = UpdateInstaller.BundleExpectation(
+            currentVersion: "0.4.0", expectedVersion: "0.5.0", replacingAppURL: target)
+        let staged = try await UpdateInstaller.stageAndVerify(dmg: dmg, expectation: expectation)
+        defer { try? FileManager.default.removeItem(at: staged.stagingDirectory) }
+
+        try FileManager.default.removeItem(
+            at: staged.appURL.appending(path: "Contents/Resources/marker.txt"))
+
+        #expect(throws: UpdateError.invalidSignature) {
+            try UpdateInstaller.verifyStaged(staged, expectation: expectation)
+        }
+    }
 }
 
 private func waitForSwap(appURL: URL, trashDir: URL, expectedVersion: String) async {

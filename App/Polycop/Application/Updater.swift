@@ -34,7 +34,7 @@ final class Updater {
     @ObservationIgnored private let isHostingTests: Bool
     @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedAtLaunch = false
-    @ObservationIgnored private var pendingInstall: UpdateInstaller.StagedUpdate?
+    @ObservationIgnored private var relaunchOnQuit = false
     @ObservationIgnored private var activeJob = 0
 
     init(
@@ -109,8 +109,8 @@ final class Updater {
     }
 
     func startInstall() {
-        if case .readyToRestart(let staged) = phase {
-            pendingInstall = staged
+        if case .readyToRestart = phase {
+            relaunchOnQuit = true
             environment.requestTerminate()
             return
         }
@@ -151,20 +151,24 @@ final class Updater {
     }
 
     func launchPendingInstallIfNeeded() {
-        guard let staged = pendingInstall else { return }
-        pendingInstall = nil
+        guard case .readyToRestart(let staged) = phase else { return }
+        let shouldRelaunch = relaunchOnQuit
+        relaunchOnQuit = false
+        phase = .idle
         do {
-            try environment.launchSwap(staged)
+            try environment.verifyStaged(staged, currentVersion)
+            try environment.launchSwap(staged, shouldRelaunch)
         } catch {
-            Log.updates.error("the update helper failed: \(error, privacy: .private)")
+            try? FileManager.default.removeItem(at: staged.stagingDirectory)
+            Log.updates.error("the update swap did not run: \(error, privacy: .private)")
         }
     }
 
     func handleTerminationCancelled() {
-        guard let staged = pendingInstall else { return }
-        pendingInstall = nil
-        phase = .readyToRestart(staged)
-        isNoticeDismissed = false
+        relaunchOnQuit = false
+        if case .readyToRestart = phase {
+            isNoticeDismissed = false
+        }
     }
 }
 
@@ -185,8 +189,11 @@ extension Updater {
                 _ expectedVersion: String,
                 _ currentVersion: String
             ) async throws -> UpdateInstaller.StagedUpdate
+        var verifyStaged:
+            @Sendable (_ staged: UpdateInstaller.StagedUpdate, _ currentVersion: String) throws ->
+                Void
         var installability: @Sendable () -> UpdateInstaller.Installability
-        var launchSwap: @Sendable (UpdateInstaller.StagedUpdate) throws -> Void
+        var launchSwap: @Sendable (UpdateInstaller.StagedUpdate, _ relaunch: Bool) throws -> Void
         var reveal: @MainActor @Sendable (UpdateInstaller.StagedUpdate) -> Void
         var openURL: @MainActor @Sendable (URL) -> Void
         var requestTerminate: @MainActor @Sendable () -> Void
@@ -208,9 +215,16 @@ extension Updater {
                     expectation: UpdateInstaller.BundleExpectation(
                         currentVersion: currentVersion, expectedVersion: expectedVersion))
             },
+            verifyStaged: { staged, currentVersion in
+                try UpdateInstaller.verifyStaged(
+                    staged,
+                    expectation: UpdateInstaller.BundleExpectation(
+                        currentVersion: currentVersion, expectedVersion: staged.version))
+            },
             installability: { UpdateInstaller.installability() },
-            launchSwap: { staged in
-                try UpdateInstaller.launchSwapHelper(plan: UpdateInstaller.SwapPlan(staged: staged))
+            launchSwap: { staged, relaunch in
+                try UpdateInstaller.launchSwapHelper(
+                    plan: UpdateInstaller.SwapPlan(staged: staged, relaunch: relaunch))
             },
             reveal: { UpdateInstaller.reveal($0) },
             openURL: { NSWorkspace.shared.open($0) },
@@ -338,7 +352,7 @@ extension Updater {
             phase = .readyToRestart(staged)
             isNoticeDismissed = false
             if isSheetPresented {
-                pendingInstall = staged
+                relaunchOnQuit = true
                 environment.requestTerminate()
             }
         case .cannotReplace(let reason):
@@ -354,7 +368,7 @@ extension Updater {
         default:
             break
         }
-        pendingInstall = nil
+        relaunchOnQuit = false
     }
 
     static func previewAvailable() -> Updater {
