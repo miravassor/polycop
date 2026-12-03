@@ -43,7 +43,9 @@ private func host(
 ) -> NSHostingController<HostedFindBar> {
     let controller = NSHostingController(
         rootView: HostedFindBar(model: model, entry: entry, isRunning: isRunning, find: find))
-    let size = controller.sizeThatFits(in: CGSize(width: 560, height: CGFloat.infinity))
+    // As wide as the text of the smallest window, where the bar has least room.
+    let size = controller.sizeThatFits(
+        in: CGSize(width: PlayerBar.narrowest, height: CGFloat.infinity))
     controller.view.frame = NSRect(origin: .zero, size: size)
     controller.view.layoutSubtreeIfNeeded()
     return controller
