@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 /// What the Start step of the New transcription page offers, from what waits
@@ -152,17 +153,23 @@ extension AppModel {
     /// The recordings the chosen files stand for, and a line for each of the
     /// others saying why it was left out: a file gone or unreadable in the
     /// words decoding uses at Start. A Finder alias or a symbolic link stands
-    /// for the file it points to, and a folder for the recordings it holds.
+    /// for the file it points to, and a folder for the recordings it holds. A
+    /// package, such as a document saved as a folder, is one file.
     static func recordings(among files: [URL]) -> (recordings: [URL], leftOut: [String]) {
         var recordings: [URL] = []
         var leftOut: [String] = []
+        var hasWebLinks = false
         for file in files {
+            guard file.isFileURL else {
+                hasWebLinks = true
+                continue
+            }
             do {
                 let recording = try URL(resolvingAliasFileAt: file)
                 let values = try recording.resourceValues(forKeys: [
-                    .isDirectoryKey, .isRegularFileKey, .isReadableKey,
+                    .isDirectoryKey, .isPackageKey, .isRegularFileKey, .isReadableKey,
                 ])
-                if values.isDirectory == true {
+                if values.isDirectory == true, values.isPackage != true {
                     let reported = leftOut.count
                     let held = Self.recordings(in: recording, leftOut: &leftOut)
                     // A folder that could not be read has said so already.
@@ -174,33 +181,43 @@ extension AppModel {
                 } else if values.isRegularFile == true, values.isReadable == true {
                     recordings.append(recording)
                 } else {
-                    // A web link has none of these values.
                     leftOut.append(
-                        AudioError.unreadable(file, detail: "Expected a readable file")
-                            .localizedDescription)
+                        Self.reason(.unreadable(file, detail: "Expected a readable file")))
                 }
             } catch let error as CocoaError
                 where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
             {
                 // An alias whose file is gone throws the second.
-                leftOut.append(AudioError.missing(file).localizedDescription)
+                leftOut.append(Self.reason(.missing(file)))
             } catch {
-                leftOut.append(
-                    AudioError.unreadable(file, detail: error.localizedDescription)
-                        .localizedDescription)
+                leftOut.append(Self.reason(.unreadable(file, detail: error.localizedDescription)))
             }
+        }
+        if hasWebLinks {
+            leftOut.append(String(localized: "Choose audio or video files stored on this Mac."))
         }
         return (recordings, leftOut)
     }
 
+    /// The line saying why a file is left out. Its detail, which the line
+    /// leaves out, goes to the log.
+    private static func reason(_ error: AudioError) -> String {
+        let detail = String(describing: error)
+        Log.media.notice("a chosen file was left out: \(detail, privacy: .private)")
+        return error.localizedDescription
+    }
+
     /// The audio and video files a folder holds, at every level, in the
     /// Finder's order, with a line for each of them, or each folder inside,
-    /// that cannot be read. Its other files are not what was chosen, so they are
-    /// passed over in silence. Hidden files and the inside of packages are
-    /// skipped, and links are not followed, so that a folder linking to one
-    /// that holds it still ends.
+    /// that cannot be read. Its other files are not what was chosen, so they
+    /// are passed over in silence. Hidden files and the inside of packages are
+    /// skipped. A link stands for the file it points to, as when chosen on its
+    /// own, but a link to a folder is not followed, so that a folder linking to
+    /// one that holds it still ends.
     private static func recordings(in folder: URL, leftOut: inout [String]) -> [URL] {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isReadableKey, .contentTypeKey]
+        let keys: Set<URLResourceKey> = [
+            .isAliasFileKey, .isRegularFileKey, .isReadableKey, .contentTypeKey,
+        ]
         var unreadable: [String] = []
         guard
             let files = FileManager.default.enumerator(
@@ -208,34 +225,45 @@ extension AppModel {
                 options: [.skipsHiddenFiles, .skipsPackageDescendants],
                 errorHandler: { url, error in
                     unreadable.append(
-                        AudioError.unreadable(url, detail: error.localizedDescription)
-                            .localizedDescription)
+                        Self.reason(.unreadable(url, detail: error.localizedDescription)))
                     return true
                 })
         else {
-            leftOut.append(
-                AudioError.unreadable(folder, detail: "No enumerator").localizedDescription)
+            leftOut.append(Self.reason(.unreadable(folder, detail: "No enumerator")))
             return []
         }
-        var held: [URL] = []
-        for case let file as URL in files {
-            // A file gone since the folder was listed is no recording to add.
-            guard let values = try? file.resourceValues(forKeys: keys),
-                values.isRegularFile == true, let type = values.contentType,
+        // Each recording with where it sits in the folder, which sets its place.
+        var held: [(place: URL, recording: URL)] = []
+        for case let place as URL in files {
+            // A file gone since the folder was listed, or a link whose file is
+            // gone, is no recording to add.
+            guard var values = try? place.resourceValues(forKeys: keys) else { continue }
+            var recording = place
+            if values.isAliasFile == true {
+                guard let target = try? URL(resolvingAliasFileAt: place),
+                    let targetValues = try? target.resourceValues(forKeys: keys)
+                else { continue }
+                (recording, values) = (target, targetValues)
+            }
+            guard values.isRegularFile == true, let type = values.contentType,
                 recordingTypes.contains(where: type.conforms(to:))
             else { continue }
             if values.isReadable == true {
-                held.append(file)
+                held.append((place, recording))
             } else {
                 unreadable.append(
-                    AudioError.unreadable(file, detail: "Expected a readable file")
-                        .localizedDescription)
+                    Self.reason(.unreadable(place, detail: "Expected a readable file")))
             }
         }
         leftOut += unreadable
-        return held.sorted {
-            $0.path(percentEncoded: false)
-                .localizedStandardCompare($1.path(percentEncoded: false)) == .orderedAscending
-        }
+        // Name by name, as the Finder sorts, so that a folder comes before
+        // the ones whose names it starts.
+        return held.sorted { first, second in
+            for (one, other) in zip(first.place.pathComponents, second.place.pathComponents)
+            where one != other {
+                return one.localizedStandardCompare(other) == .orderedAscending
+            }
+            return first.place.pathComponents.count < second.place.pathComponents.count
+        }.map(\.recording)
     }
 }
