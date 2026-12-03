@@ -174,6 +174,7 @@ extension Updater {
     }
 
     private func runScheduledCheck(atLaunch: Bool) {
+        if !atLaunch, isSheetPresented { return }
         switch UpdateSchedule.takeScheduledCheck(atLaunch: atLaunch, defaults: defaults) {
         case .wait:
             return
@@ -185,7 +186,7 @@ extension Updater {
     }
 
     private func runQuietCheck() {
-        guard activeTask == nil, !isInstalling, !isStagedReady else { return }
+        guard activeTask == nil, !isInstalling, !isStagedReady, !isSheetPresented else { return }
         activeJob += 1
         let job = activeJob
         activeTask = Task {
@@ -193,14 +194,13 @@ extension Updater {
             do {
                 let release = try await environment.fetchLatest()
                 guard self.activeJob == job,
+                    !isInstalling, !isStagedReady, !isSheetPresented,
                     UpdateCheck.isNewer(release.version, than: currentVersion),
                     release.version != defaults.string(forKey: UpdateSchedule.skippedKey)
                 else { return }
                 availableRelease = release
                 isNoticeDismissed = false
-                if !isInstalling, !isStagedReady, !isSheetPresented {
-                    phase = .updateAvailable(release)
-                }
+                phase = .updateAvailable(release)
             } catch UpdateCheck.Failure.unavailable(let code) where code == 403 || code == 429 {
                 Log.updates.info(
                     "the automatic update check was refused (\(code, privacy: .public))")

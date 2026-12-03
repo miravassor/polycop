@@ -28,13 +28,7 @@ import os
     }
     env.requestTerminate = { _ in terminated.withLock { $0 = true } }
 
-    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
-    updater.checkForUpdates()
-    try await waitUntil { updater.availableRelease != nil }
-    updater.isSheetPresented = false
-
-    updater.startInstall()
-    try await waitUntil { updater.phase == .readyToRestart(staged) }
+    let updater = try await stagedReadyUpdater(env: env, staged: staged)
 
     shouldFailVerification.withLock { $0 = true }
     updater.startInstall()
@@ -61,13 +55,7 @@ import os
     env.launchSwap = { _, _ in throw UpdateError.swapHelperFailed }
     env.requestTerminate = { _ in terminateCount.withLock { $0 += 1 } }
 
-    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
-    updater.checkForUpdates()
-    try await waitUntil { updater.availableRelease != nil }
-    updater.isSheetPresented = false
-
-    updater.startInstall()
-    try await waitUntil { updater.phase == .readyToRestart(staged) }
+    let updater = try await stagedReadyUpdater(env: env, staged: staged)
 
     updater.startInstall()
     #expect(terminateCount.withLock { $0 } == 1)
@@ -90,13 +78,7 @@ import os
     env.requestTerminate = { _ in terminateCount.withLock { $0 += 1 } }
     env.launchSwap = { _, relaunch in relaunches.withLock { $0.append(relaunch) } }
 
-    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
-    updater.checkForUpdates()
-    try await waitUntil { updater.availableRelease != nil }
-    updater.isSheetPresented = false
-
-    updater.startInstall()
-    try await waitUntil { updater.phase == .readyToRestart(staged) }
+    let updater = try await stagedReadyUpdater(env: env, staged: staged)
 
     // Open sheet, click Restart to Update twice before sheet finishes dismissing.
     updater.openAvailableUpdate()
@@ -133,13 +115,7 @@ import os
     var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
     env.launchSwap = { _, relaunch in relaunches.withLock { $0.append(relaunch) } }
 
-    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
-    updater.checkForUpdates()
-    try await waitUntil { updater.availableRelease != nil }
-    updater.isSheetPresented = false
-
-    updater.startInstall()
-    try await waitUntil { updater.phase == .readyToRestart(staged) }
+    let updater = try await stagedReadyUpdater(env: env, staged: staged)
 
     updater.startInstall()
     updater.handleTerminationCancelled()
@@ -241,14 +217,23 @@ private func stagedReadyUpdater(
 @MainActor
 @Test func quietCheckDoesNotOverwriteFailureShownInOpenSheet() async throws {
     let release = try sampleRelease(version: "0.5.0")
+    let newer = try sampleRelease(version: "0.6.0")
     let defaults = MemoryDefaults()
     defaults.set(true, forKey: UpdateSchedule.automaticKey)
     let fetchCount = OSAllocatedUnfairLock(initialState: 0)
+    let secondStarted = AsyncStream<Void>.makeStream()
+    let finishSecond = AsyncStream<Void>.makeStream()
 
     let env = makeTestEnvironment(
         fetchLatest: {
-            fetchCount.withLock { $0 += 1 }
-            return release
+            let count = fetchCount.withLock {
+                $0 += 1
+                return $0
+            }
+            if count == 1 { return release }
+            secondStarted.continuation.yield()
+            for await _ in finishSecond.stream { break }
+            return newer
         },
         checkAttestation: { _, _, _ in throw UpdateCheck.Failure.noAttestation }
     )
@@ -257,20 +242,28 @@ private func stagedReadyUpdater(
     updater.checkOnLaunch()
     try await waitUntil { updater.availableRelease == release }
 
+    // Start an in-flight quiet check, then open the sheet before it finishes.
+    defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+    updater.checkIfDueOnActivate()
+    for await _ in secondStarted.stream { break }
+
     updater.openAvailableUpdate()
+    finishSecond.continuation.yield()
+    await turns(2)
+    #expect(updater.availableRelease == release)
+
     updater.startInstall()
     let expectedFailure = Updater.Phase.failed(
         UpdateCheck.Failure.noAttestation.localizedDescription)
     try await waitUntil { updater.phase == expectedFailure }
     #expect(updater.isSheetPresented)
 
-    try await waitUntil {
-        if fetchCount.withLock({ $0 >= 3 }) { return true }
-        defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
-        updater.checkIfDueOnActivate()
-        return fetchCount.withLock { $0 >= 3 }
-    }
+    defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+    updater.checkIfDueOnActivate()
+    await turns(2)
+    #expect(fetchCount.withLock { $0 } == 2)
     #expect(updater.phase == expectedFailure)
+    #expect(updater.availableRelease == release)
 
     updater.isSheetPresented = false
     #expect(updater.phase == .updateAvailable(release))
@@ -339,4 +332,57 @@ private func stagedReadyUpdater(
 
     finishSecond.continuation.yield()
     try await waitUntil { updater.phase == .updateAvailable(release) }
+}
+
+@MainActor
+@Test func quietCheckDoesNotMutateAvailableReleaseWhileOpenSheetShowsUpToDateOrFailure()
+    async throws
+{
+    let current = try sampleRelease(version: "0.4.0")
+    let newer = try sampleRelease(version: "0.5.0")
+    let nextResponse = OSAllocatedUnfairLock<Result<UpdateCheck.Release, any Error>>(
+        initialState: .success(current))
+    let defaults = MemoryDefaults()
+    defaults.set(true, forKey: UpdateSchedule.automaticKey)
+    defaults.set(UpdateSchedule.nextCheck(after: .now), forKey: UpdateSchedule.nextCheckKey)
+
+    let updater = Updater(
+        defaults: defaults,
+        environment: makeTestEnvironment(fetchLatest: {
+            try nextResponse.withLock { try $0.get() }
+        }),
+        isHostingTests: false)
+    updater.checkOnLaunch()
+
+    // Open sheet on .upToDate with availableRelease == nil.
+    updater.checkForUpdates()
+    try await waitUntil { updater.phase == .upToDate(version: "0.4.0") }
+    #expect(updater.availableRelease == nil)
+
+    nextResponse.withLock { $0 = .success(newer) }
+    defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+    updater.checkIfDueOnActivate()
+    await turns(2)
+    #expect(updater.availableRelease == nil)
+    #expect(updater.phase == .upToDate(version: "0.4.0"))
+
+    // Open sheet on .failed with availableRelease == nil.
+    nextResponse.withLock { $0 = .failure(UpdateCheck.Failure.noRelease) }
+    updater.checkForUpdates()
+    let expectedFailure = Updater.Phase.failed(UpdateCheck.Failure.noRelease.localizedDescription)
+    try await waitUntil { updater.phase == expectedFailure }
+    #expect(updater.availableRelease == nil)
+
+    nextResponse.withLock { $0 = .success(newer) }
+    defaults.removeObject(forKey: UpdateSchedule.nextCheckKey)
+    updater.checkIfDueOnActivate()
+    await turns(2)
+    #expect(updater.availableRelease == nil)
+    #expect(updater.phase == expectedFailure)
+
+    // Once the sheet closes, the due activation check runs normally.
+    updater.isSheetPresented = false
+    updater.checkIfDueOnActivate()
+    try await waitUntil { updater.availableRelease == newer }
+    #expect(updater.phase == .updateAvailable(newer))
 }
