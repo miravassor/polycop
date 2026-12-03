@@ -149,19 +149,7 @@ struct UpdateInstallerSwapTests {
             bundleID: "io.github.miravassor.Polycop",
             version: "0.5.0")
         let dmgFile = try packDiskImage(app: v2App, in: work.appending(path: "release"))
-        let dmgData = try Data(contentsOf: dmgFile)
-
-        let server = try LoopbackServer(body: dmgData) { _ in .file }
-        defer { server.stop() }
-        let url = try await server.start()
-
-        let download = UpdateInstaller.DownloadRequest(
-            url: url,
-            expectedSize: Int64(dmgData.count),
-            expectedSHA256: SHA256.hash(data: dmgData).map { String(format: "%02x", $0) }.joined(),
-            allowsTestHosts: true)
-        let downloaded = try await UpdateInstaller.download(
-            download, into: work.appending(path: "dl"))
+        let downloaded = try await downloadReleaseDMG(dmgFile, into: work.appending(path: "dl"))
 
         let staged = try await UpdateInstaller.stageAndVerify(
             dmg: downloaded,
@@ -171,21 +159,24 @@ struct UpdateInstallerSwapTests {
         #expect(!FileManager.default.fileExists(atPath: downloaded.path(percentEncoded: false)))
 
         let trashDir = work.appending(path: "Trash")
-        let sleeper = Process()
-        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        sleeper.arguments = ["0.2"]
-        try sleeper.run()
-        defer { sleeper.waitUntilExit() }
+        let (sleeper, sleeperStream) = try startSleeper(duration: "0.2")
+        defer { if sleeper.isRunning { sleeper.terminate() } }
 
         try UpdateInstaller.launchSwapHelper(
             plan: UpdateInstaller.SwapPlan(
                 staged: staged,
                 targetURL: v1App,
+                currentVersion: "0.4.0",
                 parentPID: sleeper.processIdentifier,
                 relaunch: false,
                 trashDirectory: trashDir))
 
-        await waitForSwap(appURL: v1App, trashDir: trashDir, expectedVersion: "0.5.0")
+        for await _ in sleeperStream {}
+        await waitForSwap(
+            appURL: v1App,
+            trashDir: trashDir,
+            stagingDir: staged.stagingDirectory,
+            expectedVersion: "0.5.0")
 
         #expect(readInstalledVersion(of: v1App) == "0.5.0")
         let trashed = try FileManager.default.contentsOfDirectory(
@@ -222,12 +213,41 @@ struct UpdateInstallerSwapTests {
     }
 }
 
-private func waitForSwap(appURL: URL, trashDir: URL, expectedVersion: String) async {
+private func downloadReleaseDMG(_ dmgFile: URL, into directory: URL) async throws -> URL {
+    let dmgData = try Data(contentsOf: dmgFile)
+    let server = try LoopbackServer(body: dmgData) { _ in .file }
+    defer { server.stop() }
+    let url = try await server.start()
+    let request = UpdateInstaller.DownloadRequest(
+        url: url,
+        expectedSize: Int64(dmgData.count),
+        expectedSHA256: SHA256.hash(data: dmgData).map { String(format: "%02x", $0) }.joined(),
+        allowsTestHosts: true)
+    return try await UpdateInstaller.download(request, into: directory)
+}
+
+private func startSleeper(duration: String) throws -> (Process, AsyncStream<Void>) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    process.arguments = [duration]
+    let (stream, continuation) = AsyncStream<Void>.makeStream()
+    process.terminationHandler = { _ in
+        continuation.yield()
+        continuation.finish()
+    }
+    try process.run()
+    return (process, stream)
+}
+
+private func waitForSwap(
+    appURL: URL, trashDir: URL, stagingDir: URL, expectedVersion: String
+) async {
     for _ in 0..<80 {
         if readInstalledVersion(of: appURL) == expectedVersion,
             let trashed = try? FileManager.default.contentsOfDirectory(
                 atPath: trashDir.path(percentEncoded: false)),
-            !trashed.isEmpty
+            !trashed.isEmpty,
+            !FileManager.default.fileExists(atPath: stagingDir.path(percentEncoded: false))
         {
             return
         }
