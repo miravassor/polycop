@@ -135,6 +135,7 @@ struct EntryFindBar: View {
             Label(title, systemImage: symbol)
                 .labelStyle(.iconOnly)
         }
+        .buttonStyle(.borderless)
         .help(title)
     }
 
