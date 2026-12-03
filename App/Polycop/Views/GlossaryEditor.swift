@@ -135,7 +135,7 @@ struct GlossaryEditor: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("New course, or import a text file with one term per line")
+                .help("Add a course")
                 Divider().frame(height: 16)
                 Button {
                     confirmingDeletion = true
