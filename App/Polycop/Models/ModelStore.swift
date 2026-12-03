@@ -119,7 +119,7 @@ nonisolated enum ModelStore {
             case .unrecognized:
                 String(
                     localized:
-                        "This file does not match a supported model. Import an unchanged model from the catalogue, or download it in the app."
+                        "This file does not match a supported model. Import an unchanged model from the catalog, or download it in the app."
                 )
             case .damaged(let model):
                 String(
