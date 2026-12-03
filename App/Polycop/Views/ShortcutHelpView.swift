@@ -5,14 +5,16 @@ import SwiftUI
 struct ShortcutHelpView: View {
     var body: some View {
         Form {
-            Section("Playback and correction") {
+            Section("Playback and Correction") {
                 shortcut("Play or pause, outside the text", "Space")
                 shortcut("Play or pause, anywhere", "⇧⌘Space")
                 shortcut("Play or pause, on the video", "Click")
                 shortcut("Fill the screen with the video, or leave it", "Double-click")
-                shortcut("Show or hide the library", "⌃⌘S")
+                shortcut("Show or hide the sidebar", "⌃⌘S")
                 shortcut("Show or hide the inspector", "⌃⌘I")
                 shortcut("Leave the text", "Esc")
+                shortcut("Select text across paragraphs", "⇧ Click")
+                shortcut("Select the paragraph, then the whole transcript", "⌘A")
                 shortcut("Replay active paragraph", "⌥⌘R")
                 shortcut("Play next paragraph", "⌥⌘↓")
                 shortcut("Play previous paragraph", "⌥⌘↑")
@@ -27,7 +29,7 @@ struct ShortcutHelpView: View {
                 )
                 .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Search in the current transcript") {
+            Section("Search in the Current Transcript") {
                 shortcut("Find", "⌘F")
                 shortcut("Find and replace", "⌥⌘F")
                 shortcut("Next result", "⌘G")
@@ -41,6 +43,11 @@ struct ShortcutHelpView: View {
                 shortcut("Import transcript and recording", "⇧⌘O")
                 shortcut("Start transcription", "⌘R")
                 shortcut("New folder", "⇧⌘N")
+                shortcut("Pin or unpin transcript", "⇧⌘P")
+                shortcut("Mark as Done", "⇧⌘D")
+                shortcut("Mark as To Do", "⇧⌘T")
+                shortcut("Mark as Urgent", "⇧⌘U")
+                shortcut("Mark for Exam", "⇧⌘E")
                 shortcut("Manage glossaries", "⌥⌘G")
             }
             Section("Export") {

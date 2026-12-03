@@ -57,7 +57,6 @@ private final class Activations {
     #expect(second.selectedRange() == NSRange(location: 3, length: 0))
 
     // A row the list hides, as after a jump, was left as well.
-    defer { WordTextView.lostCursor = false }
     window.makeFirstResponder(first)
     first.setSelectedRange(NSRange(location: 8, length: 1))
     #expect(activations.count == 2)
@@ -187,10 +186,11 @@ private final class Drop: NSObject, NSDraggingInfo {
     #expect(first.selectedRange().length == 0)
 }
 
-/// A drag that scrolls its paragraph far out of sight hides that paragraph,
-/// which takes the focus from it while AppKit goes on selecting in it. Hidden
-/// at the release, it keeps nothing selected for when it comes back; back in
-/// sight, it has the focus again with what the reader selected.
+/// A drag that scrolls its paragraph out of sight hides that paragraph, then
+/// takes it out of the window, which takes the focus from it while AppKit goes
+/// on selecting in it. Hidden or gone at the release, it keeps nothing
+/// selected for when it comes back; back in sight, it has the focus again
+/// with what the reader selected.
 @MainActor
 @Test func aParagraphLeftDuringADragKeepsItsSelectionOnlyInSight() {
     let window = NSWindow(
@@ -198,8 +198,9 @@ private final class Drop: NSObject, NSDraggingInfo {
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     defer { window.close() }
-    defer { WordTextView.lostCursor = false }
     let (first, _) = twoParagraphs(in: window)
+    let cursor = ParagraphCursor()
+    first.cursor = cursor
     let selected = NSRange(location: 0, length: 7)
 
     window.makeFirstResponder(first)
@@ -208,11 +209,17 @@ private final class Drop: NSObject, NSDraggingInfo {
     first.pressEnded()
     #expect(window.firstResponder !== first)
     #expect(first.selectedRange().length == 0)
+    #expect(cursor.isLost)
 
     first.isHidden = false
     first.setSelectedRange(selected)
     first.pressEnded()
     #expect(window.firstResponder === first)
     #expect(first.selectedRange() == selected)
-    #expect(!WordTextView.lostCursor)
+    #expect(!cursor.isLost)
+
+    first.removeFromSuperview()
+    first.setSelectedRange(selected)
+    first.pressEnded()
+    #expect(first.selectedRange().length == 0)
 }

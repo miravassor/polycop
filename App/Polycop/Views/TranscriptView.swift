@@ -38,9 +38,9 @@ struct TranscriptView: View {
     let scrolled: (Int) -> Void
     /// The paragraph under the pointer, here or on the timeline.
     let pointer: ParagraphPointer
+    /// The paragraph the reader works in, which only the edge of each row reads.
+    let cursor: ParagraphCursor
     let size: CGFloat
-    let active: Int?
-    let activate: (Int) -> Void
     let review: Set<Int>
     let toggleReview: (Int) -> Void
     let matches: [TranscriptSearch.Match]
@@ -48,7 +48,10 @@ struct TranscriptView: View {
     /// The timed words of each paragraph, empty for an engine that times none.
     let words: [[Segment.Word]]
     let showsUncertainWords: Bool
-    let cursorFollows: Bool
+    /// How the page follows playback, as Follow's choice applies to it.
+    let following: Following
+    /// Text selected across paragraphs.
+    let selection: PageSelection
 
     /// The width of the column of times, shared with the headers above, so
     /// that each heading sits over its own text.
@@ -57,6 +60,7 @@ struct TranscriptView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var playing: Int?
     @State private var frames = RowFrames()
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         VStack(spacing: 8) {
@@ -86,6 +90,7 @@ struct TranscriptView: View {
                             }
                         }
                         .background(ManualScroll(action: suspendFollowing))
+                        .background(SelectionHolder(selection: selection))
                     }
                     .coordinateSpace(name: "transcript")
                     // Keep timer updates away from the paragraph layout.
@@ -97,16 +102,13 @@ struct TranscriptView: View {
                                 playing = $0
                                 // A click holds the cursor in its paragraph,
                                 // not for the rest of the recording.
-                                WordTextView.holdsCursor = false
+                                cursor.isHeld = false
                             }
                         ) { paragraph in
                             scroll(to: paragraph, in: view, height: visibleHeight(viewport))
                         }
                     }
                     .onAppear {
-                        // A cursor lost on another transcript's page is not
-                        // one to take back into this one.
-                        WordTextView.lostCursor = false
                         if let start, paragraphs.indices.contains(start) {
                             view.scrollTo(start, anchor: .top)
                         }
@@ -124,6 +126,16 @@ struct TranscriptView: View {
                 }
             }
         }
+        // A selection stops following whatever the reader chose, where a
+        // click in the text respects it: playback moving the page would move
+        // the text under a drag, and a selection is made to be acted on, so
+        // the page leaving it before the reader copies it is worse than Return
+        // to Playback lit.
+        .onChange(of: selection.isEmpty) { _, isEmpty in
+            if !isEmpty { suspendFollowing() }
+        }
+        .onChange(of: paragraphs) { selection.paragraphsChanged() }
+        .onChange(of: appearsActive, initial: true) { selection.isEmphasized = appearsActive }
     }
 
     /// The height the text shows in, above the player floating over its foot.
@@ -168,14 +180,14 @@ struct TranscriptView: View {
         TranscriptRow(
             index: index, paragraph: paragraphs[index], written: written(at: index),
             player: player, isEditable: isEditable, isComparing: isComparing, size: size,
-            isPlaying: playing == index, pointer: pointer, isActive: active == index,
+            isPlaying: playing == index, pointer: pointer, cursor: cursor,
             isFlagged: review.contains(index), isResumed: resumed.contains(index),
             matches: matches.filter { $0.paragraph == index }.map(\.range),
             currentMatch: currentMatch?.paragraph == index ? currentMatch?.range : nil,
             words: index < words.count ? words[index] : [],
-            showsUncertainWords: showsUncertainWords, cursorFollows: cursorFollows,
-            timeColumnWidth: timeColumnWidth,
-            play: play, edit: edit, typing: typing, activate: activate,
+            showsUncertainWords: showsUncertainWords, following: following,
+            timeColumnWidth: timeColumnWidth, pageSelection: selection,
+            play: play, edit: edit, typing: typing,
             suspendForEditing: suspendForEditing, toggleReview: toggleReview)
     }
 
