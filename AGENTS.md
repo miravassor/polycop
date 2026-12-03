@@ -197,7 +197,8 @@ Every page speaks the same visual language. The shared pieces live in
   `.plain` hides that a button can be pressed: only for a row pressed as a whole.
 * A button showing only an icon is a `Label` with `.labelStyle(.iconOnly)`, titled with
   the action's name as in its menu: VoiceOver reads that name. Its `.help` is both the
-  tooltip and VoiceOver's hint: a few words on what happens, without repeating the name
+  tooltip and VoiceOver's hint: a few words on what happens, in the imperative as Apple's
+  tooltips, without repeating the name
   ([Offering help](https://developer.apple.com/design/human-interface-guidelines/offering-help)).
 * Names say what happens, in the app's own words: a recording is audio or video, an
   action that finds terms is Find Terms. One action keeps one name and one SF Symbol
