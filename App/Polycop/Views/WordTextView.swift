@@ -40,35 +40,19 @@ final class WordTextView: NSTextView {
     /// Plays from the word at a character index; false when no word is there.
     var playFromCharacter: ((Int) -> Bool)?
 
-    // A text view made in code follows the system's text input settings,
-    // all on by default. A typed apostrophe would then differ from the
-    // engine's, which Find, Replace All and course corrections look for, and
-    // spelling correction would rewrite the names a lecture is full of.
-    // Writing Tools, which rewrite a passage in one go, stay off until they
-    // are designed with the words' times.
     override init(frame: NSRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
-        turnOffSubstitutions()
+        keepTextAsTyped()
     }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        turnOffSubstitutions()
+        keepTextAsTyped()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        turnOffSubstitutions()
-    }
-
-    private func turnOffSubstitutions() {
-        isAutomaticQuoteSubstitutionEnabled = false
-        isAutomaticDashSubstitutionEnabled = false
-        isAutomaticSpellingCorrectionEnabled = false
-        isAutomaticTextReplacementEnabled = false
-        if #available(macOS 15, *) {
-            writingToolsBehavior = .none
-        }
+        keepTextAsTyped()
     }
 
     /// Option-click without the mouse: plays from the word at the text cursor.

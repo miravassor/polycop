@@ -170,13 +170,17 @@ private final class FocusableControl: NSControl {
     }
 }
 
-/// Writing Tools stay off the paragraphs until they are designed with the
-/// words' times.
+/// Writing Tools stay off the paragraphs: out of the context menu, and dimmed
+/// in the Edit menu, where AppKit adds them.
 @MainActor
 @Test func writingToolsStayOffTheParagraphs() {
-    guard #available(macOS 15, *) else { return }
-    for view in [WordTextView(), WordTextView(frame: .zero, textContainer: NSTextContainer())] {
-        #expect(view.writingToolsBehavior == .none)
+    guard #available(macOS 15.2, *) else { return }
+    let view = ParagraphEditor.makeTextView()
+    #expect(view.writingToolsBehavior == .none)
+    // The one standard item holds the commands in its submenu.
+    for item in NSMenuItem.writingToolsItems.flatMap({ [$0] + ($0.submenu?.items ?? []) })
+    where item.action == #selector(NSResponder.showWritingTools(_:)) {
+        #expect(!view.validateMenuItem(item), "\(item.title)")
     }
 }
 
