@@ -106,7 +106,7 @@ private func playerOfItsOwn() throws -> Player {
     // A track command with no transcript to step through skips as far as a held key.
     RemoteAction.seek(0).apply(to: player)
     RemoteAction.step(1).apply(to: player)
-    #expect(player.position == min(step, player.duration))
+    #expect(player.position == min(NowPlaying.skipInterval, player.duration))
 
     RemoteAction.speed(1.5).apply(to: player)
     #expect(player.speed == 1.5)
@@ -131,7 +131,7 @@ private func playerOfItsOwn() throws -> Player {
         subtitles: false)
     entry.publish(
         [
-            Segment(start: 0, end: 2, text: "Bonjour."),
+            Segment(start: 0, end: 1, text: "Bonjour."),
             Segment(start: 3, end: 4, text: "Au revoir."),
         ],
         partial: false)
