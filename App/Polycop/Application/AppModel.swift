@@ -287,9 +287,9 @@ final class AppModel {
         }
         readLibrary()
         reopenTranscript()
-        // The player plays only the transcript shown: leaving its page stops it.
-        player.stepsParagraph = { [weak self] offset in
-            guard let self, case .entry(let id) = pane else { return false }
+        // Only the transcript shown plays, and a key may arrive once the player stopped.
+        player.stepParagraph = { [weak self] offset in
+            guard let self, player.isOpen, case .entry(let id) = pane else { return false }
             return stepParagraph(of: id, by: offset, from: nil) != nil
         }
     }

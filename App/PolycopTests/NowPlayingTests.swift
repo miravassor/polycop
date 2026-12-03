@@ -118,7 +118,8 @@ private func playerOfItsOwn() throws -> Player {
 }
 
 /// The previous and next track play the paragraph before and after the one
-/// playing in the transcript shown, from where the player's buttons start it.
+/// playing in the transcript shown, from where the player's buttons start it,
+/// skip with none to go to, and never open a stopped player.
 @MainActor
 @Test func trackCommandsStepThroughTheParagraphs() async throws {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -156,5 +157,15 @@ private func playerOfItsOwn() throws -> Player {
     #expect(model.player.position == starts[1] - 0.5)
     RemoteAction.step(-1).apply(to: model.player)
     #expect(model.player.position == 0)
+
+    RemoteAction.step(1).apply(to: model.player)
+    RemoteAction.step(1).apply(to: model.player)
+    #expect(
+        model.player.position
+            == min(starts[1] - 0.5 + NowPlaying.skipInterval, model.player.duration))
+
+    model.player.stop()
+    RemoteAction.step(1).apply(to: model.player)
+    #expect(model.player.recording == nil)
     await model.shutDown()
 }

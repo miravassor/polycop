@@ -32,11 +32,11 @@ nonisolated enum RemoteAction: Equatable, Sendable {
         }
     }
 
-    /// With no paragraph to play, as with no text, a step skips as many times.
+    /// With no paragraph to go to, as with no text, a step skips as many times.
     @MainActor
     private static func step(by offset: Int, on player: Player) {
-        guard player.stepsParagraph?(offset) != true else { return }
-        player.skip(by: TimeInterval(offset) * NowPlaying.skipInterval)
+        let stepped = player.stepParagraph?(offset) ?? false
+        if !stepped { player.skip(by: TimeInterval(offset) * NowPlaying.skipInterval) }
     }
 }
 

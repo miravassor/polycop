@@ -53,7 +53,7 @@ final class Player {
     @ObservationIgnored private var opensPaused = false
     @ObservationIgnored private let nowPlaying = NowPlaying()
     /// The model's step to the paragraph `offset` away, for the track commands; false with none.
-    @ObservationIgnored var stepsParagraph: ((Int) -> Bool)?
+    @ObservationIgnored var stepParagraph: ((Int) -> Bool)?
     @ObservationIgnored private let defaults: UserDefaults
     /// Whether playback was paused while playing, as opposed to moved while
     /// paused: only the first resumes a little earlier.
