@@ -43,14 +43,20 @@ identifier.
   `https://github.com`, and checks GitHub's artifact attestations endpoint
   over TLS to `api.github.com` for an `slsa.dev/provenance/v1` statement from
   `.github/workflows/release.yml` on the tag push before any disk image is
-  fetched. `UpdateInstaller` allows HTTPS redirects only to `github.com` or
-  `*.githubusercontent.com` (reapplying `User-Agent: Polycop` and
+  fetched. The in-app provenance check reads the decoded payload from
+  GitHub's API over TLS rather than verifying the DSSE signature or Sigstore
+  certificate chain locally. `UpdateInstaller` allows HTTPS redirects only to
+  `github.com` or `*.githubusercontent.com` (reapplying `User-Agent: Polycop` and
   `Accept-Language: en`), stops if the download passes the expected size,
   checks exact size and SHA-256, strips any `com.apple.quarantine` attribute,
-  and validates the staged bundle's deep strict code signature
-  (`SecStaticCodeCheckValidityWithErrors`), bundle identifier and newer version
+  and validates the staged bundle's deep strict integrity and
+  `identifier "io.github.miravassor.Polycop"` requirement with
+  `SecStaticCodeCheckValidityWithErrors` (since Polycop is ad hoc signed
+  without a Developer ID team identifier, trust in the update comes from the
+  digest and GitHub's attestation rather than the signing certificate), plus
+  bundle identifier and newer version, then re-verifies those checks at quit
   before a detached helper moves the old copy to the Trash and swaps the new
-  one into place on quit. The bundled `ffmpeg` is built without network support
+  one into place. The bundled `ffmpeg` is built without network support
   and allowed only local files and pipes (`-protocol_whitelist file,pipe`).
 * **Native engines (`whisper.cpp`, `audio.cpp`).** Only catalog weights reach
   them, checked by size and SHA-256 at import and again before each load. A
