@@ -220,16 +220,21 @@ nonisolated enum AudioDecoder {
         guard recording.isFileURL else {
             throw AudioError.unreadable(recording, detail: "Expected a local file")
         }
-        // Only a file that is not there has moved; a folder without access
-        // or a volume that fails is reported as it is.
+        // A recording reached through a symbolic link is the file it points to,
+        // as the player's `stat` sees it. Only a file that is not there has
+        // moved, a link left pointing at nothing included; a folder without
+        // access or a volume that fails is reported as it is.
         let values: URLResourceValues
         do {
-            values = try recording.resourceValues(forKeys: [.isRegularFileKey])
+            values = try recording.resolvingSymlinksInPath()
+                .resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             throw AudioError.missing(recording)
         } catch {
             throw AudioError.unreadable(recording, detail: error.localizedDescription)
         }
+        // A link left unresolved leads to no file.
+        if values.isSymbolicLink == true { throw AudioError.missing(recording) }
         guard let regular = values.isRegularFile else { throw AudioError.missing(recording) }
         guard regular else {
             throw AudioError.unreadable(recording, detail: "Expected a regular file")
