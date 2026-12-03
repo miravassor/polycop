@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 
 /// Course glossaries: one term per line, saved as it is typed.
 struct GlossaryEditor: View {
-    /// The sheet's size, internal so tests can verify it fits inside the smallest window.
+    /// The sheet's size, internal so tests can verify it fits inside a
+    /// half-screen window (735 by 600 on a 1470 pt screen).
     static let sheetSize = CGSize(width: 700, height: 500)
 
     let model: AppModel
