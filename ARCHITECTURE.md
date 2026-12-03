@@ -254,7 +254,8 @@ change (see `AGENTS.md`).
 
 1. `Updater` asks `UpdateSchedule` at launch (from the main window `.task`) and
    when the app becomes active whether an automatic check is due or needs the
-   second-launch opt-in. A quiet banner (`UpdateNoticeBar`) shows in the window;
+   second-launch opt-in. A quiet notice shows in the window (`UpdateNoticeBanner`
+   on non-transcript pages, `UpdateNoticeCapsule` above a transcript);
    Check for Updates opens `UpdateSheet`.
 2. Before downloading `Polycop-<version>.dmg`, `Updater` resolves its expected
    SHA-256 and checks `UpdateCheck.checkAttestation` against GitHub's artifact
@@ -265,10 +266,14 @@ change (see `AGENTS.md`).
    via `ditto`, strips `com.apple.quarantine`, and verifies its deep strict code
    signature (`SecStaticCodeCheckValidityWithErrors`), bundle identifier and
    newer version.
-4. When the app location can be replaced, quitting spawns a detached shell
-   helper from `AppDelegate.applicationWillTerminate(_:)` that waits for the
-   process to exit, swaps the staged copy into place, moves the old bundle to
-   the Trash and opens the new one. Otherwise the sheet offers Show in Finder.
+4. When the app location can be replaced, `Restart to Update` re-verifies the
+   staged copy and starts a detached shell helper before requesting termination
+   (and a normal quit starts it from `AppDelegate.applicationWillTerminate(_:)`
+   without relaunching). The helper ignores TERM and HUP, waits for the process
+   to exit, moves the staged copy to a hidden sibling beside the target, renames
+   the old bundle to a visible versioned sibling in the same folder, renames the
+   new copy into place, moves the old sibling to the Trash and opens the new
+   copy when restarting. Otherwise the sheet offers Show in Finder.
 
 ## Tests
 

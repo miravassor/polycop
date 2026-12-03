@@ -324,10 +324,13 @@ nonisolated extension UpdateInstaller {
         fi
         """#
 
-    /// Spawns a detached helper that waits for this process to exit, moves the
-    /// old bundle aside, moves the staged bundle into its place, moves the old
-    /// bundle to the Trash, and opens the new bundle. `environment` is for
-    /// tests that inject a `PATH` shim to stop or fail individual swap steps.
+    /// Spawns a detached helper that ignores TERM and HUP, waits for this
+    /// process to exit, moves the staged bundle to a hidden sibling beside the
+    /// target, renames the old bundle to a visible versioned sibling in the
+    /// same folder, renames the staged bundle into place, moves the old sibling
+    /// to the Trash, and opens the new bundle when requested. `environment` is
+    /// for tests that inject a `PATH` shim to stop or fail individual swap
+    /// steps.
     @discardableResult
     static func launchSwapHelper(
         plan: SwapPlan,
