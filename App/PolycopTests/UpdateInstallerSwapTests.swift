@@ -178,6 +178,9 @@ struct UpdateInstallerSwapTests {
         let trashed = try FileManager.default.contentsOfDirectory(
             atPath: trashDir.path(percentEncoded: false))
         #expect(trashed.count == 1)
+        let installedEntries = try FileManager.default.contentsOfDirectory(
+            atPath: v1App.deletingLastPathComponent().path(percentEncoded: false))
+        #expect(installedEntries == ["Polycop.app"])
         #expect(!FileManager.default.fileExists(atPath: staged.stagingDirectory.path))
     }
 

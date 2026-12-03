@@ -13,6 +13,7 @@ nonisolated enum UpdateError: LocalizedError, Equatable {
     case notEnoughSpace(needed: Int64, available: Int64)
     case mountFailed
     case missingAppInDiskImage
+    case stagingFailed
     case invalidSignature
     case unexpectedBundleIdentifier
     case notNewerVersion
@@ -38,6 +39,8 @@ nonisolated enum UpdateError: LocalizedError, Equatable {
             String(localized: "The update disk image could not be opened.")
         case .missingAppInDiskImage:
             String(localized: "The disk image did not contain Polycop.")
+        case .stagingFailed:
+            String(localized: "The update could not be copied from the disk image.")
         case .invalidSignature:
             String(localized: "The update's code signature is not valid.")
         case .unexpectedBundleIdentifier:
@@ -108,7 +111,9 @@ nonisolated enum UpdateInstaller {
             return .cannotReplace(.readOnlyVolume)
         }
         let parent = bundleURL.deletingLastPathComponent()
-        guard fileManager.isWritableFile(atPath: parent.path(percentEncoded: false)) else {
+        guard fileManager.isWritableFile(atPath: parent.path(percentEncoded: false)),
+            fileManager.isWritableFile(atPath: path)
+        else {
             return .cannotReplace(.noWritePermission)
         }
         return .canReplace

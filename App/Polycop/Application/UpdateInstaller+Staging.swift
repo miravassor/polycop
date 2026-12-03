@@ -110,7 +110,7 @@ nonisolated extension UpdateInstaller {
                         sourceApp.path(percentEncoded: false),
                         stagedApp.path(percentEncoded: false),
                     ]) == 0
-            else { throw UpdateError.mountFailed }
+            else { throw UpdateError.stagingFailed }
             detach(mountPoint: mountPoint)
             isMounted = false
 
@@ -251,7 +251,7 @@ nonisolated extension UpdateInstaller {
         }
     }
 
-    // /usr/bin/trash was introduced in macOS 15; fall back on macOS 14.
+    // /usr/bin/trash was introduced in macOS 15; fall back to NSFileManager via JXA on macOS 14.
     private static let swapHelperScript = #"""
         set -eu
         PID="$1"
@@ -268,34 +268,55 @@ nonisolated extension UpdateInstaller {
             sleep 0.1
         done
 
-        OLD_DIR="$STAGING/old"
-        mkdir -p "$OLD_DIR"
-        NAME="$(basename "$TARGET")"
-        OLD="$OLD_DIR/$NAME"
-
-        if ! mv "$TARGET" "$OLD"; then
-            rmdir "$OLD_DIR" 2>/dev/null || true
-            if [ "$RELAUNCH" = "1" ]; then
-                /usr/bin/open -R "$STAGED"
+        reopen_target() {
+            if [ "$RELAUNCH" = "1" ] && [ -e "$TARGET" ]; then
+                /usr/bin/open "$TARGET" || true
             fi
+        }
+
+        TARGET_DIR="$(dirname "$TARGET")"
+        NAME="$(basename "$TARGET")"
+        SIBLING="$TARGET_DIR/.${NAME}.update-$$"
+
+        if ! mv "$STAGED" "$SIBLING"; then
+            reopen_target
             exit 1
         fi
 
-        if ! mv "$STAGED" "$TARGET"; then
-            mv "$OLD" "$TARGET" || true
-            exit 1
-        fi
-
+        TRASHED=""
         if [ -n "$TEST_TRASH" ]; then
             mkdir -p "$TEST_TRASH"
-            mv "$OLD" "$TEST_TRASH/$NAME-$$"
+            TRASHED="$TEST_TRASH/$NAME-$$"
+            if ! mv "$TARGET" "$TRASHED"; then
+                TRASHED=""
+                mv "$SIBLING" "$STAGED" 2>/dev/null || rm -rf "$SIBLING" || true
+                reopen_target
+                exit 1
+            fi
         elif [ -x /usr/bin/trash ]; then
-            /usr/bin/trash -s "$OLD" || true
+            if ! /usr/bin/trash -s "$TARGET"; then
+                mv "$SIBLING" "$STAGED" 2>/dev/null || rm -rf "$SIBLING" || true
+                reopen_target
+                exit 1
+            fi
         else
-            mv "$OLD" "$HOME/.Trash/$NAME-$(date +%s)-$$" || true
+            if ! TRASHED="$(/usr/bin/osascript -l JavaScript -e 'ObjC.import("Foundation"); function run(argv) { var err = $(); var trashed = $(); var url = $.NSURL.fileURLWithPath(argv[0]); if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, trashed, err)) { throw new Error(err.localizedDescription.js); } return trashed && trashed.path ? trashed.path.js : ""; }' "$TARGET")"; then
+                TRASHED=""
+                mv "$SIBLING" "$STAGED" 2>/dev/null || rm -rf "$SIBLING" || true
+                reopen_target
+                exit 1
+            fi
         fi
 
-        rmdir "$OLD_DIR" 2>/dev/null || true
+        if ! mv "$SIBLING" "$TARGET"; then
+            if [ -n "$TRASHED" ] && [ -e "$TRASHED" ] && [ ! -e "$TARGET" ]; then
+                mv "$TRASHED" "$TARGET" || true
+            fi
+            mv "$SIBLING" "$STAGED" 2>/dev/null || rm -rf "$SIBLING" || true
+            reopen_target
+            exit 1
+        fi
+
         rmdir "$STAGING" 2>/dev/null || true
         touch "$TARGET"
         if [ "$RELAUNCH" = "1" ]; then

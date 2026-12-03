@@ -142,6 +142,8 @@ func downloadRejectsWrongSizeWithoutLeavingTempFile(delta: Int) async throws {
     let appURL = root.appending(path: "Polycop.app")
     try FileManager.default.createDirectory(at: appURL, withIntermediateDirectories: true)
     defer {
+        try? FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: appURL.path)
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
         try? FileManager.default.removeItem(at: root)
     }
@@ -151,6 +153,10 @@ func downloadRejectsWrongSizeWithoutLeavingTempFile(delta: Int) async throws {
     let translocated = URL(
         filePath: "/private/var/folders/xx/T/AppTranslocation/ABC/d/Polycop.app")
     #expect(UpdateInstaller.installability(for: translocated) == .cannotReplace(.translocated))
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: appURL.path)
+    #expect(UpdateInstaller.installability(for: appURL) == .cannotReplace(.noWritePermission))
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: appURL.path)
 
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
     #expect(UpdateInstaller.installability(for: appURL) == .cannotReplace(.noWritePermission))
