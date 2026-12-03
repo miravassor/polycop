@@ -24,6 +24,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A transcript stopped part way, even by quitting or a crash, can continue from where it stopped with Resume Transcription, rather than starting over with Retry.
 * A transcription under way is saved every minute, so a crash or a dead battery no longer loses all of it: the transcript stops at what was saved.
 * A warning about a transcript's text can be dismissed, alone or with the others, and stays dismissed for that transcript until new text is written. The inspector lists every warning under Warnings and brings a dismissed one back.
+* A folder dropped on New Transcription, or chosen with Choose Recordings, adds the audio and video it holds, in the folders inside it too, in the order the Finder shows them.
 
 ### Changed
 
@@ -77,6 +78,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The Glossaries window closes even when a glossary cannot be saved: the text is kept, and Retry Saving in the library writes it.
 * A glossary whose file cannot be read, such as one grown too large in another application, is named in the Glossaries window rather than missing from the list without a word.
 * A failed import shows why in the import window only, no longer on the New Transcription page behind it as well.
+* A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 

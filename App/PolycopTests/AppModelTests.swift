@@ -218,6 +218,125 @@ extension LoadingAModel {
     #expect(!model.canRepairRepeats(of: looped))
 }
 
+/// A folder holding no recording, a file gone or one the app may not read, or a
+/// package, chosen with recordings, is left out, and the window names each one on
+/// a line of its own, with why, in the words decoding gives the same state at
+/// Start. Web links are named once, in the words the app had for them.
+@MainActor
+@Test func whatIsLeftOutOfTheRecordingsChosenIsNamed() throws {
+    let folder = try recordings("lecture.wav", "locked.wav")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let notes = folder.appending(path: "Notes")
+    try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: false)
+    let gone = folder.appending(path: "gone.wav")
+    let locked = folder.appending(path: "locked.wav")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    // A document saved as a folder, with a recording inside.
+    let package = folder.appending(path: "Lecture.rtfd")
+    try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+    try FileManager.default.copyItem(at: clip, to: package.appending(path: "take.wav"))
+    let web = try #require(URL(string: "https://example.com/watch"))
+    let model = AppModel(history: folder.appending(path: "history"))
+
+    model.transcribe([notes, folder.appending(path: "lecture.wav"), gone, locked, package, web])
+
+    #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav"])
+    let lines = try #require(model.failure).split(separator: "\n").map(String.init)
+    #expect(lines.count == 5)
+    #expect(lines.first?.hasPrefix("Notes ") == true)
+    #expect(
+        lines.dropFirst() == [
+            AudioError.missing(gone).localizedDescription,
+            AudioError.unreadable(locked, detail: "").localizedDescription,
+            AudioError.unreadable(package, detail: "").localizedDescription,
+            String(localized: "Choose audio or video files stored on this Mac."),
+        ])
+
+    model.transcribe([notes])
+
+    #expect(model.entries.count == 1)
+    #expect(model.failure?.hasPrefix("Notes ") == true)
+}
+
+/// A Finder alias or a symbolic link adds the recording it points to, which
+/// decoding can read, rather than the link itself: once in one choice, again in
+/// the next.
+@MainActor
+@Test func aLinkToARecordingAddsTheRecording() throws {
+    let folder = try recordings("lecture.wav")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let lecture = folder.appending(path: "lecture.wav")
+    let alias = folder.appending(path: "lecture alias")
+    try URL.writeBookmarkData(
+        lecture.bookmarkData(
+            options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil,
+            relativeTo: nil),
+        to: alias)
+    let link = folder.appending(path: "link.wav")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: lecture)
+    let model = AppModel(history: folder.appending(path: "history"))
+
+    model.transcribe([alias, link, lecture])
+
+    #expect(model.failure == nil)
+    #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav"])
+
+    model.transcribe([link])
+
+    #expect(model.entries.map(\.recording.lastPathComponent) == ["lecture.wav", "lecture.wav"])
+}
+
+/// A folder adds the audio and video it holds at every level, in the Finder's
+/// order, so that Week 2 comes before Week 2 extra and Week 10. A link inside
+/// adds the recording it points to, and a recording the folder holds is added
+/// once, however many times the choice reaches it. Its other files pass in
+/// silence, as do hidden files and the inside of a package; one it holds that
+/// the app may not read is named.
+@MainActor
+@Test func aFolderAddsTheRecordingsItHoldsAtEveryLevel() throws {
+    let course = try recordings("locked.wav")
+    defer { try? FileManager.default.removeItem(at: course) }
+    let manager = FileManager.default
+    let paths = [
+        "Week 10/lecture.wav", "Week 2 extra/lecture.wav", "Week 2/lecture.wav", ".hidden.wav",
+        "Tool.app/inside.wav",
+    ]
+    for path in paths {
+        let file = course.appending(path: path)
+        try manager.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.copyItem(at: clip, to: file)
+    }
+    try Data("slides".utf8).write(to: course.appending(path: "Week 2/slides.pdf"))
+    let locked = course.appending(path: "locked.wav")
+    try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    let elsewhere = try recordings("talk.wav")
+    defer { try? manager.removeItem(at: elsewhere) }
+    let talk = elsewhere.appending(path: "talk.wav")
+    try manager.createDirectory(
+        at: course.appending(path: "Week 3"), withIntermediateDirectories: false)
+    try manager.createSymbolicLink(
+        at: course.appending(path: "Week 3/talk.wav"), withDestinationURL: talk)
+    try manager.createSymbolicLink(
+        at: course.appending(path: "Week 2/again.wav"),
+        withDestinationURL: course.appending(path: "Week 2/lecture.wav"))
+    let model = AppModel(history: URL.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? manager.removeItem(at: model.history) }
+
+    model.transcribe([course, course.appending(path: "Week 10/lecture.wav")])
+
+    let added = model.entries.sorted { $0.added < $1.added }.map {
+        $0.recording.resolvingSymlinksInPath()
+    }
+    let expected = [
+        course.appending(path: "Week 2/lecture.wav"),
+        course.appending(path: "Week 2 extra/lecture.wav"), talk,
+        course.appending(path: "Week 10/lecture.wav"),
+    ]
+    #expect(added == expected.map { $0.resolvingSymlinksInPath() })
+    #expect(model.failure == AudioError.unreadable(locked, detail: "").localizedDescription)
+}
+
 /// A revert is a step that can be taken back, so the repair, which rebuilds
 /// the paragraphs, waits until it cannot.
 @MainActor
