@@ -232,7 +232,9 @@ extension Updater {
                 else { return }
                 availableRelease = release
                 isNoticeDismissed = false
-                if !isInstalling, !isStagedReady { phase = .updateAvailable(release) }
+                if !isInstalling, !isStagedReady, !isSheetPresented {
+                    phase = .updateAvailable(release)
+                }
             } catch UpdateCheck.Failure.unavailable(let code) where code == 403 || code == 429 {
                 Log.updates.info(
                     "the automatic update check was refused (\(code, privacy: .public))")
