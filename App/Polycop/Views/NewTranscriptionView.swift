@@ -37,7 +37,8 @@ struct NewTranscriptionView: View {
             }
             .fileImporter(
                 isPresented: $importing,
-                allowedContentTypes: [.audio, .movie],
+                // Folders too, for the recordings they hold, as a drop.
+                allowedContentTypes: AppModel.recordingTypes + [.folder],
                 allowsMultipleSelection: true
             ) { result in
                 switch result {
@@ -103,7 +104,7 @@ struct NewTranscriptionView: View {
                 Image(systemName: "waveform").foregroundStyle(.tint)
             }
         } description: {
-            Text("Audio or video, one file or several.")
+            Text("Audio or video, in files or folders.")
         } actions: {
             // The way to add recordings first, in the accent colour as Start;
             // a transcript made elsewhere as a quieter line under it.
