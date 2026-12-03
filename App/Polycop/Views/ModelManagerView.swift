@@ -100,13 +100,13 @@ struct ModelManagerView: View {
                         Button("Delete…", role: .destructive) { removing = .catalogue(item) }
                             .disabled(model.stage.isBusy || model.isNeeded(item.id))
                     } label: {
-                        Label("Actions for \(item.name)", systemImage: "ellipsis.circle")
+                        Label("Model Actions", systemImage: "ellipsis.circle")
                             .labelStyle(.iconOnly)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Actions for \(item.name)")
+                    .help("Perform tasks with this model")
                 } else if model.downloadingModel?.id != item.id {
                     Button("Download and Use") {
                         model.selected = item.id
