@@ -37,7 +37,8 @@ struct NewTranscriptionView: View {
             }
             .fileImporter(
                 isPresented: $importing,
-                allowedContentTypes: AppModel.recordingTypes,
+                // Folders too, for the recordings they hold, as a drop.
+                allowedContentTypes: AppModel.recordingTypes + [.folder],
                 allowsMultipleSelection: true
             ) { result in
                 switch result {

@@ -24,7 +24,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A transcript stopped part way, even by quitting or a crash, can continue from where it stopped with Resume Transcription, rather than starting over with Retry.
 * A transcription under way is saved every minute, so a crash or a dead battery no longer loses all of it: the transcript stops at what was saved.
 * A warning about a transcript's text can be dismissed, alone or with the others, and stays dismissed for that transcript until new text is written. The inspector lists every warning under Warnings and brings a dismissed one back.
-* A folder dropped on New Transcription adds the audio and video it holds, in the folders inside it too, in the order the Finder shows them.
+* A folder dropped on New Transcription, or chosen with Choose Recordings, adds the audio and video it holds, in the folders inside it too, in the order the Finder shows them.
 
 ### Changed
 
