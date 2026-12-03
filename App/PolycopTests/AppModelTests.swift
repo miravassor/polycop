@@ -766,3 +766,28 @@ extension LoadingAModel {
     #expect(model.layout.openFolders.isEmpty)
     await model.shutDown()
 }
+
+/// A video's picture opens the player only while its transcript is the one
+/// shown: leaving the page stops the player before the page's own work learns
+/// of it, and a picture read for the page left must not open there, where
+/// Space would play it.
+@MainActor
+@Test func aPictureReadForATranscriptLeftStaysOutOfThePlayer() throws {
+    let folder = try recordings("first.wav", "second.wav")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(history: folder.appending(path: "history"))
+    defer { model.player.stop() }
+    model.transcribe([folder.appending(path: "first.wav"), folder.appending(path: "second.wav")])
+    let first = try #require(model.entries.first { $0.recording.lastPathComponent == "first.wav" })
+    let second = try #require(
+        model.entries.first { $0.recording.lastPathComponent == "second.wav" })
+    model.pane = .entry(second.id)
+
+    model.prepare(model.recording(of: first), of: first.id, at: 0)
+
+    #expect(model.player.recording == nil)
+
+    model.prepare(model.recording(of: second), of: second.id, at: 0)
+
+    #expect(model.player.recording == model.recording(of: second))
+}
