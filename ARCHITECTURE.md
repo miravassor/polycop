@@ -197,7 +197,10 @@ one decision it makes for a recording.
   the text (`EntryInspector`) holds the video, above a grouped form so that it takes the
   width, then export, the warnings about the text and the transcript's details in
   the form. Each folds by its title (`FoldingSection`), and `ReadingSettings` remembers which.
-* `NowPlaying` connects the player to the media keys and Control Center.
+* `NowPlaying` connects the player to the media keys and Control Center. Their
+  previous and next track step by paragraph through the model's
+  `stepParagraph`, the step the player's buttons take, and skip 5 seconds when
+  held.
   `PlaybackInterruptions` pauses it when the Mac sleeps or the output it plays
   through goes away.
 * For a video AVFoundation plays, `VideoView` draws the picture of the same

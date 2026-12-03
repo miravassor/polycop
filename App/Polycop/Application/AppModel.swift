@@ -287,6 +287,11 @@ final class AppModel {
         }
         readLibrary()
         reopenTranscript()
+        // The player plays only the transcript shown: leaving its page stops it.
+        player.stepsParagraph = { [weak self] offset in
+            guard let self, case .entry(let id) = pane else { return false }
+            return stepParagraph(of: id, by: offset, from: nil) != nil
+        }
     }
 
     /// What is on disk, at launch.

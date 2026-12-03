@@ -53,8 +53,8 @@ private func playerOfItsOwn() throws -> Player {
         (center.stopCommand, .stop),
         (center.skipForwardCommand, .skip(step)),
         (center.skipBackwardCommand, .skip(-step)),
-        (center.nextTrackCommand, .skip(step)),
-        (center.previousTrackCommand, .skip(-step)),
+        (center.nextTrackCommand, .step(1)),
+        (center.previousTrackCommand, .step(-1)),
     ]
     #expect(actions.count == expected.count)
     for (command, action) in expected {
@@ -103,6 +103,11 @@ private func playerOfItsOwn() throws -> Player {
     RemoteAction.skip(1000).apply(to: player)
     #expect(player.position == player.duration)
 
+    // A track command with no transcript to step through skips as far as a held key.
+    RemoteAction.seek(0).apply(to: player)
+    RemoteAction.step(1).apply(to: player)
+    #expect(player.position == min(step, player.duration))
+
     RemoteAction.speed(1.5).apply(to: player)
     #expect(player.speed == 1.5)
     RemoteAction.ignore.apply(to: player)
@@ -110,4 +115,46 @@ private func playerOfItsOwn() throws -> Player {
 
     RemoteAction.stop.apply(to: player)
     #expect(!player.isOpen)
+}
+
+/// The previous and next track play the paragraph before and after the one
+/// playing in the transcript shown, from where the player's buttons start it.
+@MainActor
+@Test func trackCommandsStepThroughTheParagraphs() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let history = folder.appending(path: "History")
+    var entry = Entry(
+        recording: URL(filePath: #filePath).deletingLastPathComponent().appending(
+            path: "Fixtures/clip-fr.wav"),
+        modelFile: ModelCatalog.recommended.id, glossary: nil, skipsSilence: false,
+        subtitles: false)
+    entry.publish(
+        [
+            Segment(start: 0, end: 2, text: "Bonjour."),
+            Segment(start: 3, end: 4, text: "Au revoir."),
+        ],
+        partial: false)
+    entry.state = .finished
+    try HistoryStore.write(entry, in: history)
+    let model = AppModel(
+        history: history, glossaries: folder.appending(path: "Glossaries"),
+        models: folder.appending(path: "Models"),
+        playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
+    defer { model.player.stop() }
+    let starts = try #require(model.entry(entry.id)).paragraphs.map(\.seconds)
+    try #require(starts == [0, 3])
+
+    model.pane = .entry(entry.id)
+    model.replay(entry.id, from: 0, leadIn: 0)
+    for _ in 0..<100 where !(model.player.isOpen && model.player.duration > 0) {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    try #require(model.player.isOpen)
+
+    RemoteAction.step(1).apply(to: model.player)
+    #expect(model.player.position == starts[1] - 0.5)
+    RemoteAction.step(-1).apply(to: model.player)
+    #expect(model.player.position == 0)
+    await model.shutDown()
 }
