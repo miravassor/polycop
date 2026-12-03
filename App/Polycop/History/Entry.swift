@@ -104,6 +104,8 @@ nonisolated struct Entry: Identifiable, Equatable, Codable, Sendable {
     var savedDigests: [String] = []
     var isSaved = false
     var folderID: UUID?
+    var isPinned: Bool?
+    var flairs: [TranscriptFlair]?
     /// When the transcript went to Recently Deleted. It is deleted for good
     /// once `AppModel.keepsDeleted` has passed.
     var removed: Date?
@@ -159,9 +161,8 @@ nonisolated struct Entry: Identifiable, Equatable, Codable, Sendable {
     }
 
     /// Queues the same recording again with the same settings (model,
-    /// glossary, language, silence policy, and folder). Discards everything
-    /// the previous attempt produced, since this starts a fresh run rather
-    /// than copying its result.
+    /// glossary, language, silence policy, folder, pin, and flairs). Discards
+    /// everything the previous attempt produced.
     func retrying() -> Entry {
         var again = self
         again.id = UUID()
@@ -216,9 +217,11 @@ nonisolated struct Entry: Identifiable, Equatable, Codable, Sendable {
 
     /// Whether the recording is still where the bookmark or the path says.
     /// Listening, transcribing again and repairing all need it. The page asks
-    /// as it draws, so a recording on a disk that is not mounted counts as
-    /// missing: mounting it there could wait on a network or ask for a
-    /// password while the user types.
+    /// without mounting, so a recording on a disk that is not mounted counts
+    /// as missing: mounting it there could wait on a network or ask for a
+    /// password while the user types. It asks again when the record's files
+    /// change, a disk is mounted or unmounted, the app is made active or an
+    /// export written (`FileChanges`).
     var hasRecording: Bool {
         FileManager.default.fileExists(atPath: location.path(percentEncoded: false))
     }

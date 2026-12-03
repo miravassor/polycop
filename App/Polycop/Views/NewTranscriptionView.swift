@@ -16,8 +16,8 @@ struct NewTranscriptionView: View {
         page
             .libraryWarnings(model)
             .navigationTitle("New Transcription")
-            .modifier(InspectorToggle(isShown: Bindable(model.layout).showsInspector))
-            .inspector(isPresented: Bindable(model.layout).showsInspector) {
+            .modifier(InspectorToggle(layout: model.layout))
+            .inspector(isPresented: .constant(model.layout.isInspectorShown)) {
                 NewTranscriptionSettings(
                     model: model, editingGlossaries: $editingGlossaries
                 )
@@ -37,7 +37,8 @@ struct NewTranscriptionView: View {
             }
             .fileImporter(
                 isPresented: $importing,
-                allowedContentTypes: [.audio, .movie],
+                // Folders too, for the recordings they hold, as a drop.
+                allowedContentTypes: AppModel.recordingTypes + [.folder],
                 allowsMultipleSelection: true
             ) { result in
                 switch result {
@@ -62,12 +63,12 @@ struct NewTranscriptionView: View {
                 VStack(spacing: 24) {
                     dropHere
                     // What runs while nothing waits, under the empty state.
-                    StartBar(model: model, showsSettings: !model.layout.showsInspector)
+                    StartBar(model: model, showsSettings: !model.layout.isInspectorShown)
                 }
                 .padding(.bottom, Spacing.page)
             } else {
                 RecordingsQueue(
-                    model: model, showsSettings: !model.layout.showsInspector,
+                    model: model, showsSettings: !model.layout.isInspectorShown,
                     choose: chooseRecordings)
             }
         }
@@ -103,7 +104,7 @@ struct NewTranscriptionView: View {
                 Image(systemName: "waveform").foregroundStyle(.tint)
             }
         } description: {
-            Text("Audio or video, one file or several.")
+            Text("Audio or video, in files or folders.")
         } actions: {
             // The way to add recordings first, in the accent colour as Start;
             // a transcript made elsewhere as a quieter line under it.

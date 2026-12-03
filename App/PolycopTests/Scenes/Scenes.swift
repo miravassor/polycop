@@ -102,29 +102,112 @@ extension AppScene {
                 window.makeFirstResponder(paragraph)
                 paragraph.setSelectedRange(NSRange(8..<30))
             }),
-        AppScene(name: "library") { stage in
-            stage.finish(stage.first)
-            stage.finish(stage.second)
-            stage.change(stage.first) { $0.title = "Lecture 10" }
-            stage.change(stage.second) { $0.title = "Lecture 2" }
-            if let third = stage.model.duplicate(stage.second) {
-                stage.change(third) { $0.title = "Seminar notes" }
+        AppScene(
+            name: "selection-across-paragraphs",
+            arrange: { stage in
+                stage.finish(stage.first)
+                stage.model.pane = .entry(stage.first)
+            },
+            act: { window in
+                guard let page = window.contentView else { return }
+                let shown = paragraphs(in: page)
+                guard shown.count > 3 else { return }
+                window.makeFirstResponder(shown[1])
+                shown[1].setSelectedRange(NSRange(location: 20, length: 0))
+                // A Shift-click in the fourth paragraph, as the reader makes one.
+                let point = shown[3].convert(NSPoint(x: shown[3].bounds.midX, y: 6), to: nil)
+                let click = NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: point, modifierFlags: .shift, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: 1, pressure: 1)
+                // Through the application, whose monitors see it first, as the page's does.
+                if let click { NSApp.sendEvent(click) }
+            }),
+        AppScene(
+            name: "library",
+            arrange: { stage in arrangeLibrary(stage) },
+            act: { window in makeRoomForLibrary(in: window) }),
+        AppScene(name: "library-collapsed") { stage in
+            arrangeLibrary(stage)
+            if let extra = stage.model.duplicate(stage.second),
+                let longCourse = try? stage.model.createFolder(
+                    named: "Constitutional History Seminar"),
+                let seminars = try? stage.model.createFolder(named: "Seminars", in: longCourse)
+            {
+                stage.change(extra) { $0.title = "Extra reading" }
+                try? stage.model.setFolderColor(longCourse, to: .red)
+                stage.model.moveEntry(extra, to: seminars)
+                stage.model.clearFlairs(on: [extra])
+                stage.model.toggleFlair(.done, on: [extra])
+                stage.model.toggleFlair(.exam, on: [extra])
+                stage.model.addCustomTag(named: "Midterm", color: .blue, to: [extra])
+                stage.model.addCustomTag(named: "Cases", color: .purple, to: [extra])
+                stage.model.toggleFlair(
+                    TranscriptFlair(kind: nil, title: "", color: .yellow), on: [extra]
+                )
             }
-            do {
-                _ = try stage.model.createFolder(named: "Law")
-                let history = try stage.model.createFolder(named: "History")
-                _ = try stage.model.createFolder(named: "Biology")
-                stage.model.moveEntry(stage.first, to: history)
-                stage.model.moveEntry(stage.second, to: history)
-                stage.model.layout.openFolders = [history]
-            } catch {
-                assertionFailure("\(error)")
-            }
-            stage.model.layout.sort = .name
-            stage.model.layout.showsLibrary = true
-            stage.model.pane = .entry(stage.second)
+            stage.model.layout.openFolders = Set(
+                stage.model.folders.filter { $0.name == "Biology" }.map(\.id)
+            )
+        } act: { window in
+            makeRoomForLibrary(in: window)
+        },
+        AppScene(name: "library-filtered") { stage in
+            arrangeLibrary(stage)
+            stage.model.layout.filter = .unreviewed
+            stage.model.layout.openFolders = []
+        } act: { window in
+            makeRoomForLibrary(in: window)
         },
     ]
+
+    /// A window with room for the library beside the page at its own width:
+    /// the smallest folds it, and would show no library.
+    private static func makeRoomForLibrary(in window: NSWindow) {
+        let minimum =
+            ContentView.idealLibraryWidth + ContentView.libraryInset + ContentView.pageMinimumWidth
+        if (window.contentView?.frame.width ?? 0) < minimum {
+            window.setContentSize(NSSize(width: minimum, height: 600))
+        }
+    }
+
+    private static func arrangeLibrary(_ stage: Stage) {
+        stage.finish(stage.first)
+        stage.finish(stage.second)
+        stage.change(stage.first) { $0.title = "Lecture 10" }
+        stage.change(stage.second) { $0.title = "Lecture 2" }
+        let third = stage.model.duplicate(stage.second)
+        if let third {
+            stage.change(third) { $0.title = "Seminar notes" }
+        }
+        do {
+            let law = try stage.model.createFolder(named: "Law")
+            try stage.model.setFolderColor(law, to: .purple)
+            let history = try stage.model.createFolder(named: "History")
+            try stage.model.setFolderColor(history, to: .orange)
+            let biology = try stage.model.createFolder(named: "Biology")
+            try stage.model.setFolderColor(biology, to: .green)
+            let lectures = try stage.model.createFolder(named: "Lectures", in: biology)
+            try stage.model.setFolderColor(lectures, to: .blue)
+            stage.model.moveEntry(stage.first, to: history)
+            stage.model.moveEntry(stage.second, to: history)
+            if let third {
+                stage.model.moveEntry(third, to: lectures)
+                stage.model.setPinned([third], to: true)
+                stage.model.toggleFlair(.urgent, on: [third])
+            }
+            stage.model.toggleFlair(.done, on: [stage.second])
+            stage.model.toggleFlair(.exam, on: [stage.second])
+            stage.model.toggleFlair(.todo, on: [stage.first])
+            stage.model.addCustomTag(named: "Midterm", color: .blue, to: [stage.first])
+            stage.model.layout.openFolders = [biology, lectures, history]
+        } catch {
+            assertionFailure("\(error)")
+        }
+        stage.model.layout.sort = .name
+        stage.model.layout.showsLibrary = true
+        stage.model.pane = .entry(stage.second)
+    }
 
     /// The paragraphs on screen, from the top of the page down.
     private static func paragraphs(in view: NSView) -> [WordTextView] {
