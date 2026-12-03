@@ -2,88 +2,97 @@
 
 import SwiftUI
 
-/// Quiet update banner shown at the top of the window detail pane without
-/// disturbing playback, typing, or focus.
-struct UpdateNoticeBar: View {
+/// Quiet update banner at the top of pages without running text, sharing
+/// `Banner` with library warnings.
+struct UpdateNoticeBanner: View {
     @Environment(Updater.self) private var updater: Updater?
 
     var body: some View {
         if let updater {
             if updater.asksToEnableAutomaticChecks {
-                optInBanner(updater)
-            } else if updater.showsAvailableNotice, let label = readyOrAvailableLabel(updater) {
-                availableBanner(updater, title: label.title, buttonTitle: label.action)
-            }
-        }
-    }
-
-    private func readyOrAvailableLabel(_ updater: Updater) -> (title: String, action: String)? {
-        if case .readyToRestart(let staged) = updater.phase {
-            return (
-                String(localized: "Polycop \(staged.version) is ready to install."),
-                String(localized: "Restart to Update")
-            )
-        }
-        if let release = updater.availableRelease {
-            return (
-                String(localized: "Polycop \(release.version) is available."),
-                String(localized: "Review Update…")
-            )
-        }
-        return nil
-    }
-
-    private func optInBanner(_ updater: Updater) -> some View {
-        noticeFrame {
-            Label {
-                Text(
-                    "\(Text("Check for updates automatically?").bold()) Asks GitHub once a day whether a newer version is out."
-                )
-            } icon: {
-                Image(systemName: "arrow.down.circle").foregroundStyle(.tint)
-            }
-            Button("Don't Check") { updater.allowAutomaticChecks(false) }
-            Button("Check Automatically") { updater.allowAutomaticChecks(true) }
-        }
-    }
-
-    private func availableBanner(_ updater: Updater, title: String, buttonTitle: String)
-        -> some View
-    {
-        noticeFrame {
-            Label {
-                Text(title).bold()
-            } icon: {
-                Image(systemName: "arrow.down.circle").foregroundStyle(.tint)
-            }
-            Button(buttonTitle) {
-                if case .readyToRestart = updater.phase {
-                    updater.startInstall()
-                } else {
-                    updater.openAvailableUpdate()
+                Banner(
+                    "Check for updates automatically?",
+                    text: "Asks GitHub once a day whether a newer version is out.",
+                    symbol: "arrow.down.circle",
+                    tint: .accentColor
+                ) {
+                    Button("Don't Check") { updater.allowAutomaticChecks(false) }
+                    Button("Check Automatically") { updater.allowAutomaticChecks(true) }
+                }
+            } else if updater.showsAvailableNotice, let notice = UpdateNoticeContent(updater) {
+                Banner(
+                    LocalizedStringKey(notice.title),
+                    symbol: "arrow.down.circle",
+                    tint: .accentColor
+                ) {
+                    notice.buttons(with: updater)
                 }
             }
-            Button {
-                updater.dismissNotice()
-            } label: {
-                Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly)
+        }
+    }
+}
+
+/// Quiet update capsule above a transcript, matching the page's other notices
+/// so the text keeps its place.
+struct UpdateNoticeCapsule: View {
+    @Environment(Updater.self) private var updater: Updater?
+
+    var body: some View {
+        if let updater {
+            if updater.asksToEnableAutomaticChecks {
+                HStack(spacing: 12) {
+                    Label("Check for updates automatically?", systemImage: "arrow.down.circle")
+                        .notice(.accentColor)
+                        .help("Asks GitHub once a day whether a newer version is out.")
+                    Button("Don't Check") { updater.allowAutomaticChecks(false) }
+                    Button("Check Automatically") { updater.allowAutomaticChecks(true) }
+                }
+                .statusCapsule()
+            } else if updater.showsAvailableNotice, let notice = UpdateNoticeContent(updater) {
+                HStack(spacing: 12) {
+                    Label(notice.title, systemImage: "arrow.down.circle")
+                        .notice(.accentColor)
+                    notice.buttons(with: updater)
+                }
+                .statusCapsule()
             }
-            .buttonStyle(.borderless)
-            .help("Dismiss")
+        }
+    }
+}
+
+private struct UpdateNoticeContent {
+    let title: String
+    let actionTitle: String
+    let isReady: Bool
+
+    @MainActor
+    init?(_ updater: Updater) {
+        if case .readyToRestart(let staged) = updater.phase {
+            title = String(localized: "Polycop \(staged.version) is ready to install.")
+            actionTitle = String(localized: "Restart to Update")
+            isReady = true
+        } else if let release = updater.availableRelease {
+            title = String(localized: "Polycop \(release.version) is available.")
+            actionTitle = String(localized: "Review Update…")
+            isReady = false
+        } else {
+            return nil
         }
     }
 
-    private func noticeFrame(@ViewBuilder content: () -> some View) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                content()
-            }
-            .font(.callout)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-            Divider()
+    @MainActor
+    @ViewBuilder
+    func buttons(with updater: Updater) -> some View {
+        Button(actionTitle) {
+            if isReady { updater.startInstall() } else { updater.openAvailableUpdate() }
         }
+        Button {
+            updater.dismissNotice()
+        } label: {
+            Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .help("Dismiss")
     }
 }
 
@@ -152,7 +161,7 @@ struct UpdateSheet: View {
             }
         case .upToDate(let version):
             Label("Polycop \(version) is the latest version.", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.tint)
+                .notice(.accentColor)
         case .updateAvailable(let release) where release.asset == nil:
             Notice("This release can only be downloaded from the release page.", .warning)
         case .updateAvailable:
@@ -168,7 +177,7 @@ struct UpdateSheet: View {
                 "Polycop \(staged.version) is verified and ready to install.",
                 systemImage: "checkmark.circle.fill"
             )
-            .foregroundStyle(.tint)
+            .notice(.accentColor)
         case .stagedInFinder(_, let reason):
             Notice(cannotReplaceMessage(reason), .warning)
         case .failed(let message):
@@ -338,6 +347,18 @@ private struct ReleaseNotesView: View {
     }
 }
 
-#Preview("Available") {
+#Preview("Sheet Available") {
     UpdateSheet(updater: .previewAvailable())
+}
+
+#Preview("Notices") {
+    let optIn = Updater(defaults: MemoryDefaults(), isHostingTests: false)
+    optIn.showOptInForPreview()
+    return VStack(spacing: Spacing.block) {
+        UpdateNoticeBanner().environment(optIn)
+        UpdateNoticeBanner().environment(Updater.previewAvailable())
+        UpdateNoticeCapsule().environment(optIn)
+        UpdateNoticeCapsule().environment(Updater.previewAvailable())
+    }
+    .padding()
 }

@@ -322,26 +322,38 @@ extension Updater {
         relaunchOnQuit = false
     }
 
-    static func previewAvailable() -> Updater {
-        // A literal, so the URL is always valid.
-        // swift-format-ignore: NeverForceUnwrap
-        let page = URL(string: "https://github.com/miravassor/polycop/releases/tag/v0.5.0")!
-        // A literal, so the URL is always valid.
-        // swift-format-ignore: NeverForceUnwrap
-        let dmg = URL(
-            string:
-                "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg"
-        )!
-        let release = UpdateCheck.Release(
-            tag: "v0.5.0",
-            page: page,
-            body: "### Added\n\n* Update Polycop from inside the app.",
-            asset: UpdateCheck.Asset(
-                name: "Polycop-0.5.0.dmg", size: 12_000_000, sha256: nil, downloadURL: dmg,
-                checksumURL: nil))
-        let updater = Updater(defaults: MemoryDefaults(), isHostingTests: false)
-        updater.availableRelease = release
-        updater.phase = .updateAvailable(release)
-        return updater
-    }
+    #if DEBUG
+        func showOptInForPreview() {
+            asksToEnableAutomaticChecks = true
+        }
+
+        func showAvailableForPreview() {
+            // A literal, so the URL is always valid.
+            // swift-format-ignore: NeverForceUnwrap
+            let page = URL(string: "https://github.com/miravassor/polycop/releases/tag/v0.5.0")!
+            // A literal, so the URL is always valid.
+            // swift-format-ignore: NeverForceUnwrap
+            let dmg = URL(
+                string:
+                    "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg"
+            )!
+            let release = UpdateCheck.Release(
+                tag: "v0.5.0",
+                page: page,
+                body: "### Added\n\n* Update Polycop from inside the app.",
+                asset: UpdateCheck.Asset(
+                    name: "Polycop-0.5.0.dmg", size: 12_000_000, sha256: nil, downloadURL: dmg,
+                    checksumURL: nil))
+            asksToEnableAutomaticChecks = false
+            isNoticeDismissed = false
+            availableRelease = release
+            phase = .updateAvailable(release)
+        }
+
+        static func previewAvailable() -> Updater {
+            let updater = Updater(defaults: MemoryDefaults(), isHostingTests: false)
+            updater.showAvailableForPreview()
+            return updater
+        }
+    #endif
 }

@@ -159,6 +159,19 @@ extension AppScene {
         } act: { window in
             makeRoomForLibrary(in: window)
         },
+        AppScene(name: "update-notice") { stage in
+            stage.finish(stage.first)
+            stage.model.pane = .entry(stage.first)
+            stage.updater.showAvailableForPreview()
+        },
+        AppScene(name: "update-opt-in") { stage in
+            stage.finish(stage.first)
+            stage.model.pane = .entry(stage.first)
+            stage.updater.showOptInForPreview()
+        },
+        AppScene(name: "update-notice-banner") { stage in
+            stage.updater.showAvailableForPreview()
+        },
     ]
 
     /// A window with room for the library beside the page at its own width:

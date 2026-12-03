@@ -54,13 +54,18 @@ struct SceneShots {
             copying: Self.clip, to: root)
         let defaults = MemoryDefaults()
         defaults.set(size != nil, forKey: WindowLayout.showsLibraryKey)
+        let updater = Updater(defaults: defaults, isHostingTests: false)
         let engines = Opener(ScriptedEngine())
         let app = AppModel(
             history: root.appending(path: "History"),
             glossaries: root.appending(path: "Glossaries"),
             models: root.appending(path: "Models"), playbackCopies: root.appending(path: "Copies"),
             engines: engines.engines, defaults: defaults)
-        scene.arrange(AppScene.Stage(model: app, engines: engines, first: ids[0], second: ids[1]))
+        scene.arrange(
+            AppScene.Stage(
+                model: app, updater: updater, engines: engines, first: ids[0], second: ids[1]
+            )
+        )
 
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size ?? NSSize(width: 1000, height: 700)),
@@ -72,7 +77,7 @@ struct SceneShots {
         window.toolbarStyle = .unified
         window.titleVisibility = .hidden
         window.contentView = NSHostingView(
-            rootView: ContentView(model: app).defaultAppStorage(defaults))
+            rootView: ContentView(model: app).defaultAppStorage(defaults).environment(updater))
         window.appearance = NSAppearance(named: isLight ? .aqua : .darkAqua)
         do {
             try await capture(scene, in: window, as: name, size: size, folder: folder)

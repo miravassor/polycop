@@ -8,19 +8,22 @@ extension View {
     /// the content rather than on the page, whose inspector would start below it.
     /// The content takes the whole height, or the warnings would stay against
     /// a page centred in the window rather than at the top.
-    func libraryWarnings(_ model: AppModel) -> some View {
+    func libraryWarnings(_ model: AppModel, showsUpdateBanner: Bool = true) -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .top, spacing: 0) { LibraryWarnings(model: model) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                LibraryWarnings(model: model, showsUpdateBanner: showsUpdateBanner)
+            }
     }
 }
 
 /// Changes that could not be stored, and files that could not be read.
 private struct LibraryWarnings: View {
     let model: AppModel
+    let showsUpdateBanner: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            UpdateNoticeBar()
+            if showsUpdateBanner { UpdateNoticeBanner() }
             if let failure = model.storageFailure {
                 Banner("Changes could not be stored.", text: failure) {
                     Button("Retry Saving") { Task { await model.retrySavingHistory() } }
@@ -48,20 +51,27 @@ private struct LibraryWarnings: View {
     }
 }
 
-/// One warning across the top of the window, with what can be done about it.
-private struct Banner<Action: View, Details: View>: View {
+/// One notice across the top of the window, with what can be done about it.
+struct Banner<Action: View, Details: View>: View {
     let title: LocalizedStringKey
     let text: String
+    let symbol: String
+    let tint: Color
     @ViewBuilder let action: Action
     @ViewBuilder let details: Details
 
     init(
-        _ title: LocalizedStringKey, text: String,
+        _ title: LocalizedStringKey,
+        text: String = "",
+        symbol: String = NoticeState.warning.symbol,
+        tint: Color = NoticeState.warning.tint,
         @ViewBuilder action: () -> Action = { EmptyView() },
         @ViewBuilder details: () -> Details = { EmptyView() }
     ) {
         self.title = title
         self.text = text
+        self.symbol = symbol
+        self.tint = tint
         self.action = action()
         self.details = details()
     }
@@ -70,12 +80,16 @@ private struct Banner<Action: View, Details: View>: View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
                 Label {
-                    Text("\(Text(title).bold()) \(text)")
-                        .textSelection(.enabled)
+                    if text.isEmpty {
+                        Text(title).bold().textSelection(.enabled)
+                    } else {
+                        Text("\(Text(title).bold()) \(text)")
+                            .textSelection(.enabled)
+                    }
                 } icon: {
-                    Image(systemName: NoticeState.warning.symbol)
+                    Image(systemName: symbol)
                 }
-                .notice(NoticeState.warning.tint)
+                .notice(tint)
                 action
             }
             details
