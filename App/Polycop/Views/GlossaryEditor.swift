@@ -196,7 +196,7 @@ struct GlossaryEditor: View {
     /// Replacements remembered from Replace All, applied to new transcripts.
     private var correctionList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Corrections applied to new transcripts").font(.headline)
+            Text("Corrections Applied to New Transcripts").font(.headline)
             // Scrolls on its own, so a long list never squeezes the terms.
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {

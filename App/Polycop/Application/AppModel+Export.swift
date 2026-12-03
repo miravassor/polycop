@@ -57,7 +57,11 @@ extension AppModel {
             for: entry.name, of: entry.recording, partial: entry.isPartial)
         let text =
             layout == .word
-            ? try WordDocument.data(paragraphs, title: title, times: times)
+            ? try WordDocument.data(
+                paragraphs, title: title, times: times,
+                font: defaults.string(forKey: WordDocument.fontKey) ?? WordDocument.defaultFont,
+                size: defaults.object(forKey: WordDocument.sizeKey) as? Double
+                    ?? WordDocument.defaultSize)
             : Data(Transcript.text(paragraphs, layout: layout, title: title, times: times).utf8)
         return [(suffix: layout.suffix, contents: text)]
     }
@@ -85,12 +89,16 @@ extension AppModel {
                 $0.savedDigests = digests
                 $0.isSaved = true
             }
+            // Written again where an earlier one was, it leaves the record's
+            // exports as they were: the page looks for them again.
+            fileChanges.note()
         } catch let partial as Transcript.PartialSave {
             updateEntry(id) {
                 $0.saved = partial.written
                 $0.savedDigests = Array(digests.prefix(partial.written.count))
                 $0.isSaved = false
             }
+            fileChanges.note()
             entryFailure = EntryFailure(id: id, message: partial.localizedDescription)
         } catch {
             Log.persistence.error("an export could not be written: \(error, privacy: .private)")
