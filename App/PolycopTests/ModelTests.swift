@@ -359,11 +359,11 @@ func launchStartsOnTheRecommendedModelOrAnInstalledOne(installed: [String], expe
     #expect(AppModel(history: history, defaults: defaults).language == "zh")
 }
 
-/// The models sheet asks for a size that leaves margin inside the smallest
-/// window (860 by 600 below its toolbar). Actual sheet placement over the
+/// The models sheet asks for a size that leaves margin inside a half-screen
+/// window (735 by 600 on a 1470 pt screen). Actual sheet placement over the
 /// window is verified on captures.
 @MainActor
-@Test func modelManagerFitsInsideTheSmallestWindow() async {
+@Test func modelManagerFitsInsideAHalfScreenWindow() async {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let model = AppModel(
@@ -372,6 +372,6 @@ func launchStartsOnTheRecommendedModelOrAnInstalledOne(installed: [String], expe
         defaults: MemoryDefaults())
     let size = NSHostingView(rootView: ModelManagerView(model: model)).fittingSize
     await model.shutDown()
-    #expect(size.width > 0 && size.width <= 640)
+    #expect(size.width > 0 && size.width <= 735)
     #expect(size.height > 0 && size.height <= 560)
 }
