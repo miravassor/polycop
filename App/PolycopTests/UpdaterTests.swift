@@ -144,12 +144,15 @@ import os
 }
 
 @MainActor
-@Test func liveSignatureCheckFailsClosedWithoutPinnedKeysAndDownloadsNothing() async throws {
+@Test func emptyPinnedKeysListFailsClosedBeforeDownloadInUpdater() async throws {
     let release = try sampleRelease(version: "0.5.0")
     let downloaded = OSAllocatedUnfairLock(initialState: false)
     let env = makeTestEnvironment(
         fetchLatest: { release },
-        verifyReleaseSignature: Updater.Environment.live.verifyReleaseSignature,
+        verifyReleaseSignature: { statement, signatureURL in
+            try await UpdateSignature.verifyRelease(
+                statement: statement, signatureURL: signatureURL, pinnedKeys: [])
+        },
         download: { _, _ in
             downloaded.withLock { $0 = true }
             return URL(filePath: "/tmp/unused.dmg")

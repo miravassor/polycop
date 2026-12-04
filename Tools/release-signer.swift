@@ -116,17 +116,13 @@ enum ReleaseSignerCLI {
     private static func run(arguments: [String]) throws {
         guard let command = arguments.first else {
             throw CLIError.usage(
-                "Usage: polycop-release-sign <keygen|inspect-draft|check-draft|public-key|sign|verify> ..."
-            )
+                "Usage: polycop-release-sign <keygen|inspect-draft|sign-draft> ...")
         }
         let rest = Array(arguments.dropFirst())
         switch command {
         case "keygen": try runKeygen(args: rest)
         case "inspect-draft": try runInspectDraft(args: rest)
-        case "check-draft": try runCheckDraft(args: rest)
-        case "public-key": try runPublicKey(args: rest)
-        case "sign": try runSign(args: rest)
-        case "verify": try runVerify(args: rest)
+        case "sign-draft": try runSignDraft(args: rest)
         default: throw CLIError.usage("Unknown command: \(command)")
         }
     }
@@ -204,15 +200,9 @@ enum ReleaseSignerCLI {
         var releaseJSONPath: String?
         var expectedRepoID: Int?
         var tag: String?
-        var clobber = false
         var index = 0
         while index < args.count {
             let flag = args[index]
-            if flag == "--clobber" {
-                clobber = true
-                index += 1
-                continue
-            }
             guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
             let value = args[index + 1]
             switch flag {
@@ -263,25 +253,17 @@ enum ReleaseSignerCLI {
                 "expected exactly one valid \(dmgName) asset in draft \(tag), found \(dmgs.count)."
             )
         }
-        let hasSig = release.assets.contains { $0.name == sigName }
-        if hasSig && !clobber {
-            throw CLIError.failed(
-                "\(sigName) already exists on draft \(tag) (pass --clobber to replace it).")
+        let sigs = release.assets.filter { $0.name == sigName }
+        guard sigs.count <= 1 else {
+            throw CLIError.failed("draft \(tag) has duplicate \(sigName) assets.")
         }
         let hasSHA = release.assets.contains { $0.name == shaName }
+        let hasSig = !sigs.isEmpty
         print("\(repoInfo.id) \(dmg.size) \(hasSHA ? 1 : 0) \(hasSig ? 1 : 0) \(latest.tagName)")
     }
 
-    private static func isPlainReleaseTag(_ tag: String) -> Bool {
-        guard tag.hasPrefix("v") else { return false }
-        let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count == 3
-            && parts.allSatisfy {
-                !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber)
-            }
-    }
-
-    private static func runCheckDraft(args: [String]) throws {
+    private struct SignDraftOptions {
+        var keyPath: String?
         var repoID: Int?
         var tag: String?
         var commit: String?
@@ -289,30 +271,154 @@ enum ReleaseSignerCLI {
         var expectedSize: Int64?
         var sha256FilePath: String?
         var attestationPath: String?
+        var tagSignatureSwiftPath: String?
+        var prevSignatureSwiftPath: String?
+        var existingSigPath: String?
+        var outputPath: String?
+        var clobber = false
+        var passphraseFD: Int32?
+        var nonInteractive = false
+    }
+
+    private static func parseSignDraftOptions(_ args: [String]) throws -> SignDraftOptions {
+        var options = SignDraftOptions()
         var index = 0
         while index < args.count {
             let flag = args[index]
+            switch flag {
+            case "--clobber":
+                options.clobber = true
+                index += 1
+                continue
+            case "--non-interactive":
+                options.nonInteractive = true
+                index += 1
+                continue
+            default:
+                break
+            }
             guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
             let value = args[index + 1]
             switch flag {
-            case "--repo-id": repoID = Int(value)
-            case "--tag": tag = value
-            case "--commit": commit = value
-            case "--dmg": dmgPath = value
-            case "--expected-size": expectedSize = Int64(value)
-            case "--sha256-file": sha256FilePath = value
-            case "--attestation-json": attestationPath = value
-            default: throw CLIError.usage("Unknown option: \(flag)")
+            case "--key": options.keyPath = value
+            case "--repo-id": options.repoID = Int(value)
+            case "--tag": options.tag = value
+            case "--commit": options.commit = value
+            case "--dmg": options.dmgPath = value
+            case "--expected-size": options.expectedSize = Int64(value)
+            case "--sha256-file": options.sha256FilePath = value
+            case "--attestation-json": options.attestationPath = value
+            case "--tag-signature-swift": options.tagSignatureSwiftPath = value
+            case "--prev-signature-swift": options.prevSignatureSwiftPath = value
+            case "--existing-sig": options.existingSigPath = value
+            case "--output": options.outputPath = value
+            case "--passphrase-fd":
+                // For automated tests only; interactive callers read from /dev/tty.
+                guard let fd = Int32(value), fd >= 0 else {
+                    throw CLIError.usage("Invalid --passphrase-fd value.")
+                }
+                options.passphraseFD = fd
+            default:
+                throw CLIError.usage("Unknown option: \(flag)")
             }
             index += 2
         }
-        guard let repoID, let tag, let commit, let dmgPath, let expectedSize, let attestationPath
+        return options
+    }
+
+    private static func runSignDraft(args: [String]) throws {
+        let options = try parseSignDraftOptions(args)
+        guard let keyPath = options.keyPath,
+            let repoID = options.repoID,
+            let tag = options.tag,
+            let commit = options.commit,
+            let dmgPath = options.dmgPath,
+            let expectedSize = options.expectedSize,
+            let attestationPath = options.attestationPath,
+            let tagSignatureSwiftPath = options.tagSignatureSwiftPath,
+            let outputPath = options.outputPath
         else {
-            throw CLIError.usage("Missing required arguments for check-draft.")
+            throw CLIError.usage("Missing required arguments for sign-draft.")
         }
+
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         let dmgName = "Polycop-\(version).dmg"
-        let dmgURL = URL(fileURLWithPath: dmgPath)
+        let localSHA256 = try verifyDiskImageAndAttestation(
+            dmgURL: URL(fileURLWithPath: dmgPath),
+            dmgName: dmgName,
+            expectedSize: expectedSize,
+            sha256FilePath: options.sha256FilePath,
+            attestationPath: attestationPath,
+            repoID: repoID,
+            tag: tag,
+            commit: commit)
+
+        let statement = UpdateSignature.Statement(
+            repositoryID: repoID,
+            tag: tag,
+            version: version,
+            assetName: dmgName,
+            assetSize: expectedSize,
+            sha256: localSHA256)
+        let payload = try statement.canonicalData()
+
+        let tagKeys = try parsePinnedKeys(
+            fromSwiftFile: URL(fileURLWithPath: tagSignatureSwiftPath), label: tag)
+        let prevKeys: [P256.Signing.PublicKey]
+        if let prevPath = options.prevSignatureSwiftPath {
+            prevKeys = try parsePinnedKeys(
+                fromSwiftFile: URL(fileURLWithPath: prevPath), label: "last published release")
+        } else {
+            prevKeys = tagKeys
+        }
+
+        let keyData = try Data(contentsOf: URL(fileURLWithPath: keyPath))
+        let signerPublicKey = try readPublicKey(fromKeyData: keyData)
+        let existingPrefix = try validateSigningPolicy(
+            signerPublicKey: signerPublicKey,
+            statement: statement,
+            payload: payload,
+            tagKeys: tagKeys,
+            prevKeys: prevKeys,
+            existingSigPath: options.clobber ? nil : options.existingSigPath)
+
+        print("Verified draft release before signing:")
+        print("  Repository ID: \(repoID)")
+        print("  Tag:           \(tag) (version \(version))")
+        print("  Commit:        \(commit)")
+        print("  Asset:         \(dmgName) (\(expectedSize) bytes)")
+        print("  SHA-256:       \(localSHA256)")
+        print("  Signer key:    \(UpdateSignature.fingerprint(of: signerPublicKey))")
+
+        let signature = try signPayload(
+            keyData: keyData,
+            expectedPublicKey: signerPublicKey,
+            payload: payload,
+            tag: tag,
+            passphraseFD: options.passphraseFD,
+            nonInteractive: options.nonInteractive)
+        let combined = existingPrefix + UpdateSignature.formatSignature(signature)
+        let combinedData = Data(combined.utf8)
+        guard combinedData.count <= UpdateSignature.maxFileSize else {
+            throw CLIError.failed(
+                "combined signature file exceeds \(UpdateSignature.maxFileSize) bytes.")
+        }
+        try UpdateSignature.verify(
+            signatureData: combinedData, statement: statement, keys: prevKeys)
+        try writePublicFile(combinedData, to: URL(fileURLWithPath: outputPath))
+        print("Signed \(dmgName) with key \(UpdateSignature.fingerprint(of: signerPublicKey))")
+    }
+
+    private static func verifyDiskImageAndAttestation(
+        dmgURL: URL,
+        dmgName: String,
+        expectedSize: Int64,
+        sha256FilePath: String?,
+        attestationPath: String,
+        repoID: Int,
+        tag: String,
+        commit: String
+    ) throws -> String {
         let actualSize = Int64((try dmgURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
         guard actualSize == expectedSize else {
             throw CLIError.failed(
@@ -348,7 +454,183 @@ enum ReleaseSignerCLI {
                 "verified attestation did not match repository ID, tag, local commit, push event, hosted runner, and digest."
             )
         }
-        print(localSHA256)
+        return localSHA256
+    }
+
+    private static func validateSigningPolicy(
+        signerPublicKey: P256.Signing.PublicKey,
+        statement: UpdateSignature.Statement,
+        payload: Data,
+        tagKeys: [P256.Signing.PublicKey],
+        prevKeys: [P256.Signing.PublicKey],
+        existingSigPath: String?
+    ) throws -> String {
+        let signerDER = signerPublicKey.derRepresentation
+        let inPrev = prevKeys.contains { $0.derRepresentation == signerDER }
+        let inTag = tagKeys.contains { $0.derRepresentation == signerDER }
+        guard let existingSigPath else {
+            guard inPrev else {
+                throw CLIError.failed(
+                    "signing key is not pinned in the last published release that ships the updater."
+                )
+            }
+            return ""
+        }
+        let existingURL = URL(fileURLWithPath: existingSigPath)
+        let existingData = try Data(contentsOf: existingURL)
+        let existingSignatures = try UpdateSignature.parseSignatures(existingData)
+        let alreadySigned = existingSignatures.contains {
+            signerPublicKey.isValidSignature($0, for: payload)
+        }
+        if alreadySigned {
+            throw CLIError.failed(
+                "this key has already signed this draft (pass --clobber to replace the signature file)."
+            )
+        }
+        let existingVerifiesPrev =
+            (try? UpdateSignature.verify(
+                signatureData: existingData, statement: statement, keys: prevKeys)) != nil
+        guard inPrev || (existingVerifiesPrev && inTag) else {
+            throw CLIError.failed(
+                "signing key is not pinned in the last published release (sign with a key pinned by that release first)."
+            )
+        }
+        let existingText = String(decoding: existingData, as: UTF8.self)
+        return existingText.hasSuffix("\n") ? existingText : existingText + "\n"
+    }
+
+    private static func parsePinnedKeys(
+        fromSwiftFile url: URL, label: String
+    ) throws -> [P256.Signing.PublicKey] {
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let encoded = try extractPinnedKeyLiterals(fromSwiftSource: source, label: label)
+        guard encoded.count == 2 else {
+            throw CLIError.failed(
+                "UpdateSignature.pinnedPublicKeys at \(label) must pin exactly 2 keys (found \(encoded.count))."
+            )
+        }
+        let keys = try UpdateSignature.parsePublicKeys(encoded)
+        guard Set(keys.map(\.derRepresentation)).count == 2 else {
+            throw CLIError.failed(
+                "UpdateSignature.pinnedPublicKeys at \(label) must pin 2 distinct keys.")
+        }
+        return keys
+    }
+
+    private static func extractPinnedKeyLiterals(
+        fromSwiftSource source: String, label: String
+    ) throws -> [String] {
+        let stripped = stripSwiftComments(source)
+        let pattern = #"static\s+let\s+pinnedPublicKeys(?:\s*:\s*\[\s*String\s*\])?\s*="#
+        let regex = try NSRegularExpression(pattern: pattern)
+        let nsRange = NSRange(stripped.startIndex..., in: stripped)
+        let matches = regex.matches(in: stripped, range: nsRange)
+        guard matches.count == 1, let match = matches.first,
+            let matchRange = Range(match.range, in: stripped)
+        else {
+            throw CLIError.failed(
+                "could not find a single UpdateSignature.pinnedPublicKeys declaration at \(label)."
+            )
+        }
+        var cursor = matchRange.upperBound
+        while cursor < stripped.endIndex, stripped[cursor].isWhitespace {
+            cursor = stripped.index(after: cursor)
+        }
+        guard cursor < stripped.endIndex, stripped[cursor] == "[" else {
+            throw CLIError.failed(
+                "UpdateSignature.pinnedPublicKeys at \(label) must be an array literal.")
+        }
+        cursor = stripped.index(after: cursor)
+        var literals: [String] = []
+        while cursor < stripped.endIndex {
+            let char = stripped[cursor]
+            if char.isWhitespace || char == "," {
+                cursor = stripped.index(after: cursor)
+                continue
+            }
+            if char == "]" {
+                return literals
+            }
+            guard char == "\"" else {
+                throw CLIError.failed(
+                    "unexpected token in UpdateSignature.pinnedPublicKeys at \(label).")
+            }
+            cursor = stripped.index(after: cursor)
+            var value = ""
+            while cursor < stripped.endIndex, stripped[cursor] != "\"" {
+                let current = stripped[cursor]
+                guard current != "\\", current != "\n", current != "\r" else {
+                    throw CLIError.failed(
+                        "invalid string literal in UpdateSignature.pinnedPublicKeys at \(label).")
+                }
+                value.append(current)
+                cursor = stripped.index(after: cursor)
+            }
+            guard cursor < stripped.endIndex, stripped[cursor] == "\"" else {
+                throw CLIError.failed(
+                    "unterminated string literal in UpdateSignature.pinnedPublicKeys at \(label).")
+            }
+            literals.append(value)
+            cursor = stripped.index(after: cursor)
+        }
+        throw CLIError.failed(
+            "unterminated UpdateSignature.pinnedPublicKeys array at \(label).")
+    }
+
+    private static func stripSwiftComments(_ source: String) -> String {
+        var result = ""
+        result.reserveCapacity(source.count)
+        let chars = Array(source)
+        var i = 0
+        var inString = false
+        while i < chars.count {
+            let c = chars[i]
+            if inString {
+                result.append(c)
+                if c == "\\" && i + 1 < chars.count {
+                    i += 1
+                    result.append(chars[i])
+                } else if c == "\"" {
+                    inString = false
+                }
+                i += 1
+            } else if c == "\"" {
+                inString = true
+                result.append(c)
+                i += 1
+            } else if c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                i += 2
+                while i < chars.count && chars[i] != "\n" { i += 1 }
+            } else if c == "/", i + 1 < chars.count, chars[i + 1] == "*" {
+                i += 2
+                var depth = 1
+                while i + 1 < chars.count && depth > 0 {
+                    if chars[i] == "/" && chars[i + 1] == "*" {
+                        depth += 1
+                        i += 2
+                    } else if chars[i] == "*" && chars[i + 1] == "/" {
+                        depth -= 1
+                        i += 2
+                    } else {
+                        i += 1
+                    }
+                }
+                result.append(" ")
+            } else {
+                result.append(c)
+                i += 1
+            }
+        }
+        return result
+    }
+
+    private static func isPlainReleaseTag(_ tag: String) -> Bool {
+        guard tag.hasPrefix("v") else { return false }
+        let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3
+            && parts.allSatisfy {
+                !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber)
+            }
     }
 
     private static func generatePrimaryKey(at outputURL: URL, allowPasscode: Bool) throws {
@@ -450,22 +732,8 @@ enum ReleaseSignerCLI {
             publicKey: privateKey.publicKey)
     }
 
-    private static func runPublicKey(args: [String]) throws {
-        var keyPath: String?
-        var index = 0
-        while index < args.count {
-            guard args[index] == "--key", index + 1 < args.count else {
-                throw CLIError.usage("Usage: polycop-release-sign public-key --key <path>")
-            }
-            keyPath = args[index + 1]
-            index += 2
-        }
-        guard let keyPath else {
-            throw CLIError.usage("Usage: polycop-release-sign public-key --key <path>")
-        }
-        let data = try Data(contentsOf: URL(fileURLWithPath: keyPath))
+    private static func readPublicKey(fromKeyData data: Data) throws -> P256.Signing.PublicKey {
         let header = try JSONDecoder().decode(FormatHeader.self, from: data)
-        let publicKey: P256.Signing.PublicKey
         switch header.format {
         case seKeyFormat:
             let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: data)
@@ -480,159 +748,51 @@ enum ReleaseSignerCLI {
             guard loaded.publicKey.derRepresentation == expected.derRepresentation else {
                 throw CLIError.failed("Secure Enclave key does not match its stored public key.")
             }
-            publicKey = expected
+            return expected
         case backupKeyFormat:
             let envelope = try JSONDecoder().decode(BackupKeyEnvelope.self, from: data)
-            publicKey = try parseSinglePublicKey(envelope.publicKeyDER)
+            return try parseSinglePublicKey(envelope.publicKeyDER)
         default:
             throw CLIError.failed("Unsupported key format: \(header.format)")
         }
-        print("Public key: \(publicKey.derRepresentation.base64EncodedString())")
-        print("Fingerprint: \(UpdateSignature.fingerprint(of: publicKey))")
     }
 
-    private static func runSign(args: [String]) throws {
-        var keyPath: String?
-        var outputPath: String?
-        var repoID: Int?
-        var tag: String?
-        var asset: String?
-        var size: Int64?
-        var sha256: String?
-        var passphraseFD: Int32?
-        var nonInteractive = false
-
-        var index = 0
-        while index < args.count {
-            let flag = args[index]
-            if flag == "--non-interactive" {
-                nonInteractive = true
-                index += 1
-                continue
-            }
-            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
-            let value = args[index + 1]
-            switch flag {
-            case "--key": keyPath = value
-            case "--output": outputPath = value
-            case "--repo-id": repoID = Int(value)
-            case "--tag": tag = value
-            case "--asset": asset = value
-            case "--size": size = Int64(value)
-            case "--sha256": sha256 = value.lowercased()
-            case "--passphrase-fd":
-                // For automated tests only; interactive callers read from /dev/tty.
-                guard let fd = Int32(value), fd >= 0 else {
-                    throw CLIError.usage("Invalid --passphrase-fd value.")
-                }
-                passphraseFD = fd
-            default: throw CLIError.usage("Unknown option: \(flag)")
-            }
-            index += 2
-        }
-
-        guard let keyPath, let outputPath, let repoID, let tag, let asset, let size, let sha256
-        else {
-            throw CLIError.usage(
-                "Missing required arguments for sign (--key, --repo-id, --tag, --asset, --size, --sha256, --output)."
-            )
-        }
-        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        let statement = UpdateSignature.Statement(
-            repositoryID: repoID,
-            tag: tag,
-            version: version,
-            assetName: asset,
-            assetSize: size,
-            sha256: sha256)
-        let payload = try statement.canonicalData()
-
-        let keyData = try Data(contentsOf: URL(fileURLWithPath: keyPath))
+    private static func signPayload(
+        keyData: Data,
+        expectedPublicKey: P256.Signing.PublicKey,
+        payload: Data,
+        tag: String,
+        passphraseFD: Int32?,
+        nonInteractive: Bool
+    ) throws -> P256.Signing.ECDSASignature {
         let header = try JSONDecoder().decode(FormatHeader.self, from: keyData)
-        let signature: P256.Signing.ECDSASignature
-        let publicKey: P256.Signing.PublicKey
         switch header.format {
         case seKeyFormat:
-            (signature, publicKey) = try signWithSecureEnclaveKey(
-                keyData: keyData, payload: payload, tag: tag, nonInteractive: nonInteractive)
+            return try signWithSecureEnclaveKey(
+                keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload, tag: tag,
+                nonInteractive: nonInteractive)
         case backupKeyFormat:
-            (signature, publicKey) = try signWithBackupKey(
-                keyData: keyData, payload: payload, passphraseFD: passphraseFD)
+            return try signWithBackupKey(
+                keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload,
+                passphraseFD: passphraseFD)
         default:
             throw CLIError.failed("Unsupported key format: \(header.format)")
         }
-
-        let formatted = UpdateSignature.formatSignature(signature)
-        let formattedData = Data(formatted.utf8)
-        try UpdateSignature.verify(
-            signatureData: formattedData, statement: statement, keys: [publicKey])
-        try writePublicFile(formattedData, to: URL(fileURLWithPath: outputPath))
-        print("Signed \(asset) with key \(UpdateSignature.fingerprint(of: publicKey))")
-    }
-
-    private static func runVerify(args: [String]) throws {
-        var sigPath: String?
-        var repoID: Int?
-        var tag: String?
-        var asset: String?
-        var size: Int64?
-        var sha256: String?
-        var publicKeys: [String] = []
-
-        var index = 0
-        while index < args.count {
-            let flag = args[index]
-            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
-            let value = args[index + 1]
-            switch flag {
-            case "--sig": sigPath = value
-            case "--repo-id": repoID = Int(value)
-            case "--tag": tag = value
-            case "--asset": asset = value
-            case "--size": size = Int64(value)
-            case "--sha256": sha256 = value.lowercased()
-            case "--public-key": publicKeys.append(value)
-            default: throw CLIError.usage("Unknown option: \(flag)")
-            }
-            index += 2
-        }
-
-        guard let sigPath, let repoID, let tag, let asset, let size, let sha256,
-            !publicKeys.isEmpty
-        else {
-            throw CLIError.usage(
-                "Missing required arguments for verify (--sig, --repo-id, --tag, --asset, --size, --sha256, --public-key)."
-            )
-        }
-        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        let statement = UpdateSignature.Statement(
-            repositoryID: repoID,
-            tag: tag,
-            version: version,
-            assetName: asset,
-            assetSize: size,
-            sha256: sha256)
-        let sigURL = URL(fileURLWithPath: sigPath)
-        let fileSize = (try sigURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard fileSize > 0, fileSize <= UpdateSignature.maxFileSize else {
-            throw UpdateSignature.Failure.invalidSignature
-        }
-        let sigData = try Data(contentsOf: sigURL)
-        try UpdateSignature.verify(
-            signatureData: sigData, statement: statement, pinnedKeys: publicKeys)
-        print("Verified \(asset) signature.")
     }
 
     private static func signWithSecureEnclaveKey(
-        keyData: Data, payload: Data, tag: String, nonInteractive: Bool
-    ) throws -> (P256.Signing.ECDSASignature, P256.Signing.PublicKey) {
+        keyData: Data,
+        expectedPublicKey: P256.Signing.PublicKey,
+        payload: Data,
+        tag: String,
+        nonInteractive: Bool
+    ) throws -> P256.Signing.ECDSASignature {
         let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: keyData)
         guard envelope.algorithm == UpdateSignature.algorithmName,
             let rep = Data(base64Encoded: envelope.dataRepresentation)
         else {
             throw CLIError.failed("Invalid Secure Enclave key file.")
         }
-        let expectedPublicKey = try parseSinglePublicKey(envelope.publicKeyDER)
         let context = LAContext()
         context.localizedReason = "sign Polycop \(tag)"
         if envelope.accessControl == "biometry-any" {
@@ -644,13 +804,15 @@ enum ReleaseSignerCLI {
         guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
             throw CLIError.failed("Secure Enclave key does not match its stored public key.")
         }
-        let signature = try privateKey.signature(for: payload)
-        return (signature, expectedPublicKey)
+        return try privateKey.signature(for: payload)
     }
 
     private static func signWithBackupKey(
-        keyData: Data, payload: Data, passphraseFD: Int32?
-    ) throws -> (P256.Signing.ECDSASignature, P256.Signing.PublicKey) {
+        keyData: Data,
+        expectedPublicKey: P256.Signing.PublicKey,
+        payload: Data,
+        passphraseFD: Int32?
+    ) throws -> P256.Signing.ECDSASignature {
         let envelope = try JSONDecoder().decode(BackupKeyEnvelope.self, from: keyData)
         guard envelope.algorithm == UpdateSignature.algorithmName,
             envelope.kdf == backupKDF,
@@ -663,7 +825,6 @@ enum ReleaseSignerCLI {
         else {
             throw CLIError.failed("Invalid encrypted backup key file.")
         }
-        let expectedPublicKey = try parseSinglePublicKey(envelope.publicKeyDER)
 
         var passphraseBytes = try readSinglePassphrase(
             prompt: "Backup key passphrase: ", fromFD: passphraseFD)
@@ -693,8 +854,7 @@ enum ReleaseSignerCLI {
         guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
             throw CLIError.failed("Decrypted backup key does not match its stored public key.")
         }
-        let signature = try privateKey.signature(for: payload)
-        return (signature, expectedPublicKey)
+        return try privateKey.signature(for: payload)
     }
 
     private static func canonicalPath(_ path: String) -> String {

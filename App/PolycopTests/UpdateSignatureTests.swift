@@ -58,19 +58,23 @@ import os
     }
 }
 
-@Test func defaultEmptyPinnedKeysRefusesEverySignature() throws {
-    #expect(UpdateSignature.pinnedPublicKeys.isEmpty)
+@Test func emptyPinnedKeysListRefusesEverySignature() throws {
     let key = P256.Signing.PrivateKey()
     let statement = sampleStatement()
     let signatureData = try signStatement(statement, with: key)
 
     #expect(throws: UpdateSignature.Failure.noPinnedKeys) {
-        try UpdateSignature.verify(signatureData: signatureData, statement: statement)
-    }
-    #expect(throws: UpdateSignature.Failure.noPinnedKeys) {
         try UpdateSignature.verify(
             signatureData: signatureData, statement: statement, pinnedKeys: [])
     }
+}
+
+/// Fails on purpose until the maintainer's primary and backup P-256 public keys
+/// are pinned in `UpdateSignature.pinnedPublicKeys`, so no release ships empty.
+@Test func twoValidDistinctReleaseKeysArePinned() throws {
+    #expect(UpdateSignature.pinnedPublicKeys.count == 2)
+    let parsed = try UpdateSignature.parsePublicKeys(UpdateSignature.pinnedPublicKeys)
+    #expect(Set(parsed.map(\.derRepresentation)).count == 2)
 }
 
 @Test func malformedPinnedKeyFailsClosedEvenWhenOtherKeyIsValid() throws {

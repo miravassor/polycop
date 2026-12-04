@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Verifies a drafted GitHub release disk image against its build provenance
-# attestation, local git tag and ancestry from the last published release,
-# prints the commits and sensitive files changed since that release, signs the
-# canonical release statement, and uploads Polycop-X.Y.Z.dmg.sig to the draft.
+# attestation, local git tag, ancestry from the last published release, and
+# pinned release keys; prints the commits and sensitive files changed since
+# that release; signs the canonical release statement (appending to an existing
+# signature file on the draft unless --clobber is given); and uploads
+# Polycop-X.Y.Z.dmg.sig to the draft.
 #
 # Usage:
 #   Tools/sign-release.sh <tag> --key <key-file> [--repo miravassor/polycop] [--clobber] [--dry-run]
@@ -113,10 +115,7 @@ INSPECT_ARGS=(
 if [ "$REPO" = "$EXPECTED_CANONICAL_REPO" ]; then
     INSPECT_ARGS+=(--expected-repo-id "$EXPECTED_CANONICAL_REPO_ID")
 fi
-if [ "$CLOBBER" = "1" ]; then
-    INSPECT_ARGS+=(--clobber)
-fi
-read -r REPO_ID EXPECTED_SIZE HAS_SHA _HAS_SIG PREV_TAG <<< "$("$SIGNER" "${INSPECT_ARGS[@]}")"
+read -r REPO_ID EXPECTED_SIZE HAS_SHA HAS_SIG PREV_TAG <<< "$("$SIGNER" "${INSPECT_ARGS[@]}")"
 
 PREV_COMMIT="$(git -C "$ROOT" rev-parse --verify "refs/tags/${PREV_TAG}^{commit}" 2>/dev/null || true)"
 if [ -z "$PREV_COMMIT" ]; then
@@ -128,9 +127,23 @@ if ! git -C "$ROOT" merge-base --is-ancestor "$PREV_COMMIT" "$LOCAL_COMMIT"; the
     exit 1
 fi
 
+if ! git -C "$ROOT" show "${TAG}:App/Polycop/Application/UpdateSignature.swift" > "$WORK/tag-signature.swift" 2>/dev/null; then
+    echo "error: App/Polycop/Application/UpdateSignature.swift not found at tag '$TAG'." >&2
+    exit 1
+fi
+HAS_PREV_SIGNATURE_SWIFT=0
+if git -C "$ROOT" cat-file -e "${PREV_TAG}:App/Polycop/Application/UpdateSignature.swift" 2>/dev/null; then
+    git -C "$ROOT" show "${PREV_TAG}:App/Polycop/Application/UpdateSignature.swift" > "$WORK/prev-signature.swift"
+    HAS_PREV_SIGNATURE_SWIFT=1
+fi
+
 gh release download "$TAG" --repo "$REPO" --dir "$WORK" --pattern "$DMG_NAME"
 if [ "$HAS_SHA" = "1" ]; then
     gh release download "$TAG" --repo "$REPO" --dir "$WORK" --pattern "$SHA_NAME"
+fi
+if [ "$HAS_SIG" = "1" ] && [ "$CLOBBER" = "0" ]; then
+    gh release download "$TAG" --repo "$REPO" --dir "$WORK" --pattern "$SIG_NAME"
+    mv "$WORK/$SIG_NAME" "$WORK/existing.sig"
 fi
 
 gh attestation verify "$WORK/$DMG_NAME" \
@@ -141,24 +154,6 @@ gh attestation verify "$WORK/$DMG_NAME" \
     --predicate-type "https://slsa.dev/provenance/v1" \
     --deny-self-hosted-runners \
     --format json > "$WORK/attestation.json"
-
-CHECK_ARGS=(
-    check-draft
-    --repo-id "$REPO_ID"
-    --tag "$TAG"
-    --commit "$LOCAL_COMMIT"
-    --dmg "$WORK/$DMG_NAME"
-    --expected-size "$EXPECTED_SIZE"
-    --attestation-json "$WORK/attestation.json"
-)
-if [ "$HAS_SHA" = "1" ]; then
-    CHECK_ARGS+=(--sha256-file "$WORK/$SHA_NAME")
-fi
-LOCAL_SHA256="$("$SIGNER" "${CHECK_ARGS[@]}")"
-
-PUB_INFO="$("$SIGNER" public-key --key "$KEY_FILE")"
-PUB_KEY="$(printf '%s\n' "$PUB_INFO" | sed -n 's/^Public key: //p')"
-PUB_FP="$(printf '%s\n' "$PUB_INFO" | sed -n 's/^Fingerprint: //p')"
 
 echo "Commits since $PREV_TAG ($PREV_TAG..$TAG):"
 git -C "$ROOT" log --format='  %h %an: %s' "${PREV_TAG}..${TAG}"
@@ -174,38 +169,36 @@ if [ -n "$SENSITIVE_DIFF" ]; then
 else
     echo "  (none)"
 fi
-echo "Verified draft release before signing:"
-echo "  Repository:  $REPO (id $REPO_ID)"
-echo "  Tag:         $TAG (version $VERSION)"
-echo "  Commit:      $LOCAL_COMMIT"
-echo "  Asset:       $DMG_NAME ($EXPECTED_SIZE bytes)"
-echo "  SHA-256:     $LOCAL_SHA256"
-echo "  Signer key:  $PUB_FP"
 
 SIGN_ARGS=(
-    sign
+    sign-draft
     --key "$KEY_FILE"
     --repo-id "$REPO_ID"
     --tag "$TAG"
-    --asset "$DMG_NAME"
-    --size "$EXPECTED_SIZE"
-    --sha256 "$LOCAL_SHA256"
+    --commit "$LOCAL_COMMIT"
+    --dmg "$WORK/$DMG_NAME"
+    --expected-size "$EXPECTED_SIZE"
+    --attestation-json "$WORK/attestation.json"
+    --tag-signature-swift "$WORK/tag-signature.swift"
     --output "$WORK/$SIG_NAME"
 )
+if [ "$HAS_PREV_SIGNATURE_SWIFT" = "1" ]; then
+    SIGN_ARGS+=(--prev-signature-swift "$WORK/prev-signature.swift")
+fi
+if [ "$HAS_SHA" = "1" ]; then
+    SIGN_ARGS+=(--sha256-file "$WORK/$SHA_NAME")
+fi
+if [ "$HAS_SIG" = "1" ] && [ "$CLOBBER" = "0" ]; then
+    SIGN_ARGS+=(--existing-sig "$WORK/existing.sig")
+fi
+if [ "$CLOBBER" = "1" ]; then
+    SIGN_ARGS+=(--clobber)
+fi
 if [ -n "$PASSPHRASE_FD" ]; then
     SIGN_ARGS+=(--passphrase-fd "$PASSPHRASE_FD")
 fi
 
 "$SIGNER" "${SIGN_ARGS[@]}"
-
-"$SIGNER" verify \
-    --sig "$WORK/$SIG_NAME" \
-    --repo-id "$REPO_ID" \
-    --tag "$TAG" \
-    --asset "$DMG_NAME" \
-    --size "$EXPECTED_SIZE" \
-    --sha256 "$LOCAL_SHA256" \
-    --public-key "$PUB_KEY"
 
 if [ "$DRY_RUN" = "1" ]; then
     echo "Dry run complete; signature was not uploaded."
@@ -213,7 +206,7 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 UPLOAD_ARGS=("$TAG" "$WORK/$SIG_NAME" --repo "$REPO")
-if [ "$CLOBBER" = "1" ]; then
+if [ "$HAS_SIG" = "1" ] || [ "$CLOBBER" = "1" ]; then
     UPLOAD_ARGS+=(--clobber)
 fi
 gh release upload "${UPLOAD_ARGS[@]}"
