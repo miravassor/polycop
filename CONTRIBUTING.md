@@ -59,20 +59,38 @@ Each update is its own pull request.
    attests the disk image and the zips, then drafts a GitHub release with them,
    the debugging symbols, their SHA-256 files and the changelog section as
    notes. Releases are immutable once published.
-7. Sign the drafted release on your Mac before publishing it:
+7. From a clean checkout of tag `vX.Y.Z`, sign the drafted release on your Mac
+   before publishing it:
 
        Tools/sign-release.sh vX.Y.Z --key <primary-key-file>
 
-   The script compiles the signer fresh into a temporary folder, checks that
-   `vX.Y.Z` descends from the last published release's tag, checks that two keys
-   are pinned and that the signing key is trusted by the last published release
-   that ships the updater, downloads the draft's disk image, checks its size,
-   SHA-256 and GitHub build provenance attestation against the local tag's
-   commit, and prints the commits and sensitive files changed since the last
-   release. Match each printed commit to a pull request you merged before
-   approving Touch ID; the script then signs the canonical release statement and
-   uploads `Polycop-X.Y.Z.dmg.sig` to the draft (appending a line if a signature
-   file is already attached, unless `--clobber` is given).
+   On the very first signed release (before a local signing record exists),
+   initialize the record with the previous release tag and the two pinned key
+   fingerprints:
+
+       Tools/sign-release.sh vX.Y.Z --key <primary-key-file> \
+           --init-since <previous-tag> --allow-keys <primary-fp>,<backup-fp>
+
+   Pass `--dry-run` to run every verification check and print the review
+   without signing, uploading or updating the record. The script refuses unless
+   the checkout is clean and `HEAD` is at `vX.Y.Z`, compiles the signer fresh
+   into a temporary folder from the tag's own `UpdateSignature.swift` and
+   `FileDigest.swift`, reads the last signed tag, commit and pinned key
+   fingerprints from `release-record.json` beside the primary key (or the path
+   passed to `--record`, always outside the repository; GitHub's latest release
+   is never read), checks git ancestry and pinned-key continuity (refusing any
+   key change unless restated with `--allow-keys` and requiring the signing key
+   to be pinned by the last signed release), downloads the draft's disk image,
+   checks its size, local SHA-256 and GitHub build provenance attestation
+   against the tag's commit, and prints the commits and sensitive files changed
+   since the last signed release (without a pager and with control characters
+   stripped). Match each printed commit against your own record of changes you
+   merged (do not rely on GitHub alone if the account may be compromised)
+   before approving Touch ID (or entering the backup key passphrase); the
+   script then signs the canonical release statement, uploads
+   `Polycop-X.Y.Z.dmg.sig` to the draft (appending a line if a trusted
+   signature file is already attached, unless `--clobber` is given), and
+   updates the local signing record.
 8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
    Check for Updates finds a release only once it is published.
 
@@ -80,34 +98,63 @@ Each update is its own pull request.
 
 In-app updates verify `Polycop-X.Y.Z.dmg.sig` against two P-256 public keys
 pinned in `App/Polycop/Application/UpdateSignature.swift` (see
-[SECURITY.md](SECURITY.md) for what is checked). Neither private key ever
-touches GitHub or the repository:
+[SECURITY.md](SECURITY.md) for what is checked). Neither private key nor the
+local signing record ever touches GitHub or the repository:
 
 * **Creating keys.** Run `Tools/make-release-key.sh --primary <path>` to create
   a Secure Enclave P-256 key on the signing Mac (Touch ID required), and
   `Tools/make-release-key.sh --backup <path>` to create a passphrase-encrypted
   offline P-256 backup key (PBKDF2-HMAC-SHA256 and AES-256-GCM). Both refuse
   paths inside the repository, write mode `0600` without overwriting an existing
-  file, and print only the public key to pin in `UpdateSignature.pinnedPublicKeys`.
-  Keep the primary key file on the signing Mac and store the backup key file and
-  its passphrase apart offline (for example in a password manager).
-* **Losing the primary key (or moving to a new Mac).** Create a new primary key
-  on the new Mac with `Tools/make-release-key.sh --primary <path>`, replace the
-  old primary public key in `UpdateSignature.pinnedPublicKeys` while keeping the
-  backup public key pinned, and sign the rotation release first with the backup
-  key (`Tools/sign-release.sh vX.Y.Z --key <backup-key-file>`) and then with the
-  new primary key (`Tools/sign-release.sh vX.Y.Z --key <new-primary-key-file>`),
-  which appends a second signature line to `Polycop-X.Y.Z.dmg.sig`. Because
-  Polycop reads only the latest release, each subsequent release must be signed
-  by both the new primary key and the backup key for as long as copies from
-  before the rotation remain in use; once signing with the backup key stops,
-  copies still on a version from before the rotation refuse in-app updates and
-  their users download once by hand from the release page.
+  file, and print only the SHA-256 fingerprint and Base64 public key to pin in
+  `UpdateSignature.pinnedPublicKeys`. Keep the primary key file on the signing
+  Mac (where `Tools/sign-release.sh` keeps `release-record.json` beside it in
+  mode `0600`), and store the backup key file, its passphrase and both key
+  fingerprints apart offline (for example in a password manager).
+* **Losing the primary key (or moving to a new Mac).**
+  1. On the new Mac, create a new primary key with
+     `Tools/make-release-key.sh --primary <path>`.
+  2. Rebuild `release-record.json` beside the new primary key by hand using the
+     last published release tag and its two SHA-256 key fingerprints from your
+     offline notes (the optional `lastSignedCommit` field is filled in
+     automatically on the next signature):
+
+         {
+           "format": "polycop-release-record-v1",
+           "lastSignedTag": "vX.Y.Z",
+           "pinnedKeyFingerprints": [
+             "<old-primary-sha256-fingerprint>",
+             "<backup-sha256-fingerprint>"
+           ]
+         }
+
+  3. Replace the old primary public key in `UpdateSignature.pinnedPublicKeys`
+     while keeping the backup public key pinned, draft the rotation release
+     `vA.B.C`, and sign it from a clean checkout with the backup key alone,
+     restating the new fingerprints:
+
+         Tools/sign-release.sh vA.B.C --key <backup-key-file> \
+             --record <record-file> --allow-keys <new-primary-fp>,<backup-fp>
+
+     No signature from the new primary key is needed on the rotation release
+     itself, because copies from before the rotation verify the backup key and
+     copies of the rotation release only install strictly newer releases.
+  4. Because Polycop reads only the latest release, sign each subsequent
+     release with both the new primary key (`Tools/sign-release.sh vA.B.D --key <new-primary-key-file>`)
+     and the backup key (`Tools/sign-release.sh vA.B.D --key <backup-key-file> --record <record-file>`)
+     for as long as copies from before the rotation remain in use; once signing
+     with the backup key stops, copies still on a version from before the
+     rotation refuse in-app updates and their users download once by hand from
+     the release page.
 * **Replacing the backup key.** If the backup key is lost or suspected
   compromised, create a new backup key with
   `Tools/make-release-key.sh --backup <path>`, replace the old backup public key
-  in `UpdateSignature.pinnedPublicKeys`, and ship the next release signed with
-  the primary key (`Tools/sign-release.sh vX.Y.Z --key <primary-key-file>`).
+  in `UpdateSignature.pinnedPublicKeys`, and ship the next release from a clean
+  checkout signed with the primary key, restating the new fingerprints:
+
+      Tools/sign-release.sh vX.Y.Z --key <primary-key-file> \
+          --allow-keys <primary-fp>,<new-backup-fp>
+
   Copies that have not yet updated keep trusting the old backup key until they
   install a newer release. If both keys are lost at once, existing copies refuse
   in-app updates and users download the next release from the release page by

@@ -45,29 +45,38 @@ identifier.
   bounded helper allowing HTTPS redirects only to `github.com` or
   `*.githubusercontent.com`. Before any disk image is fetched,
   `UpdateSignature` fetches `Polycop-X.Y.Z.dmg.sig` (at most 512 bytes, one
-  line per signing key) and verifies that at least one line is a valid P-256
-  ECDSA signature under one of the two public keys built into the app (any
-  malformed line refuses the whole file): a primary key held in the maintainer's
-  Mac Secure Enclave (requiring Touch ID per release) and an encrypted offline
-  backup key. The signature covers one canonical statement naming repository
-  `1374799774`, the tag, the version, the disk image name, its exact size and
-  its SHA-256, and `Updater` passes that same statement to the attestation check
-  and the download request. With no key pinned, every in-app update is refused.
-  An update therefore requires the maintainer's signature, given only to a
-  commit they checked after reviewing the commits and sensitive files changed
-  since the last published release; a malicious change merged to `main` and not
-  noticed before signing is not stopped, nor is a compromised build step or
-  action in the release workflow (only a build reproduced and compared would
-  stop it). The first release carrying the updater is installed by hand (trust
-  on first use). Whoever controls GitHub cannot forge a signed update, but can
-  withhold updates, serve an older signed release still newer than a given copy,
-  and change the release notes, which are not signed. `UpdateCheck` then checks
-  GitHub's artifact attestations endpoint over TLS to `api.github.com` for an
-  `slsa.dev/provenance/v1` statement from `.github/workflows/release.yml` on the
-  tag push. The in-app provenance check reads the decoded payload from GitHub's
-  API over TLS rather than verifying the DSSE signature or Sigstore certificate
-  chain locally (`Tools/sign-release.sh` verifies the full Sigstore chain
-  against the local git tag and its ancestry before signing a draft).
+  line per signing key) and verifies that at least one `polycop-sig-v1 p256`
+  line is a valid P-256 ECDSA signature under one of the two public keys built
+  into the app: a primary key held in the maintainer's Mac Secure Enclave
+  (requiring Touch ID per release) and an encrypted offline backup key (stored
+  apart and used for recovery, or alongside a new primary key after a
+  primary-key rotation while earlier copies remain in use). Lines whose first
+  two words are not `polycop-sig-v1 p256` are skipped so the format can grow
+  without a new asset, while any blank line, leading space, carriage return or
+  malformed `polycop-sig-v1 p256` line refuses the whole file. The signature
+  covers one canonical statement naming repository `1374799774`, the tag, the
+  version, the disk image name, its exact size and its SHA-256, and `Updater`
+  passes that same statement to the attestation check and the download request.
+  With no key pinned, every in-app update is refused. An update therefore
+  requires the maintainer's signature, given from a clean checkout of the
+  release tag after reviewing the commits, sensitive files (printed without a
+  pager and with control characters stripped) and compiled pinned keys compared
+  against the maintainer's local signing record on their Mac rather than
+  GitHub's latest release; a malicious change merged to `main` and not noticed
+  against the maintainer's own record before signing is not stopped, nor is a
+  compromised build step or action in the release workflow (only a build
+  reproduced and compared would stop it). The first release carrying the
+  updater is installed by hand (trust on first use). Whoever controls GitHub
+  cannot forge a signed update, but can withhold updates, serve an older signed
+  release still newer than a given copy, and change the release notes, which
+  are not signed. `UpdateCheck` then checks GitHub's artifact attestations
+  endpoint over TLS to `api.github.com` for an `slsa.dev/provenance/v1`
+  statement from `.github/workflows/release.yml` on the tag push. The in-app
+  provenance check reads the decoded payload from GitHub's API over TLS rather
+  than verifying the DSSE signature or Sigstore certificate chain locally
+  (`Tools/sign-release.sh` verifies the full Sigstore chain against the local
+  tag's commit and its ancestry from the local signing record before signing a
+  draft).
   `UpdateInstaller` allows HTTPS redirects only to `github.com` or
   `*.githubusercontent.com` (reapplying `User-Agent: Polycop` and
   `Accept-Language: en`), stops if the download passes the expected size, checks
