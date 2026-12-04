@@ -24,6 +24,23 @@ nonisolated enum UpdateCheck {
         let sha256: String?
         let downloadURL: URL
         let checksumURL: URL?
+        let signatureURL: URL?
+
+        init(
+            name: String,
+            size: Int64,
+            sha256: String?,
+            downloadURL: URL,
+            checksumURL: URL?,
+            signatureURL: URL? = nil
+        ) {
+            self.name = name
+            self.size = size
+            self.sha256 = sha256
+            self.downloadURL = downloadURL
+            self.checksumURL = checksumURL
+            self.signatureURL = signatureURL
+        }
     }
 
     struct Release: Equatable, Sendable {

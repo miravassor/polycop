@@ -25,6 +25,11 @@ import os
               "name": "Polycop-0.5.0.dmg.sha256",
               "size": 84,
               "browser_download_url": "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg.sha256"
+            },
+            {
+              "name": "Polycop-0.5.0.dmg.sig",
+              "size": 109,
+              "browser_download_url": "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg.sig"
             }
           ]
         }
@@ -43,6 +48,10 @@ import os
     #expect(
         asset.checksumURL?.absoluteString
             == "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg.sha256"
+    )
+    #expect(
+        asset.signatureURL?.absoluteString
+            == "https://github.com/miravassor/polycop/releases/download/v0.5.0/Polycop-0.5.0.dmg.sig"
     )
 }
 

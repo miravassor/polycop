@@ -62,12 +62,27 @@ nonisolated extension UpdateCheck {
                 entry.downloadURL, expectedMiddle: ["releases", "download", tag, checksumName],
                 count: 6) ? entry.downloadURL : nil
         }
+        let signatureName = "\(imageName).sig"
+        let signatureMatches = assets.filter { $0.name == signatureName }
+        let signatureURL: URL? =
+            if signatureMatches.count == 1, let entry = signatureMatches.first,
+                entry.size > 0, entry.size <= Int64(UpdateSignature.maxFileSize),
+                isTrustedGitHubURL(
+                    entry.downloadURL,
+                    expectedMiddle: ["releases", "download", tag, signatureName],
+                    count: 6)
+            {
+                entry.downloadURL
+            } else {
+                nil
+            }
         return Asset(
             name: image.name,
             size: image.size,
             sha256: parseDigest(image.digest),
             downloadURL: image.downloadURL,
-            checksumURL: checksumURL)
+            checksumURL: checksumURL,
+            signatureURL: signatureURL)
     }
 
     private static func isTrustedGitHubURL(
@@ -132,7 +147,7 @@ nonisolated extension UpdateCheck {
         configuration: URLSessionConfiguration = ModelDownloader.configuration,
         allowsTestHosts: Bool = false
     ) async throws -> String {
-        let delegate = ChecksumRedirectDelegate(allowsTestHosts: allowsTestHosts)
+        let delegate = GitHubAssetRedirectDelegate(allowsTestHosts: allowsTestHosts)
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(
@@ -310,7 +325,7 @@ nonisolated extension UpdateCheck {
         }
     }
 
-    private final class ChecksumRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    final class GitHubAssetRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         private let allowsTestHosts: Bool
 
         init(allowsTestHosts: Bool) {
