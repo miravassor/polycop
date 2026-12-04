@@ -198,14 +198,7 @@ nonisolated extension UpdateCheck {
     }
 
     static func parseChecksumFile(_ data: Data, expectedName: String) -> String? {
-        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(
-            in: .whitespacesAndNewlines)
-        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard tokens.count == 2 else { return nil }
-        let hex = tokens[0].lowercased()
-        guard hex.count == 64, hex.allSatisfy(\.isHexDigit) else { return nil }
-        let filename = tokens[1].hasPrefix("*") ? String(tokens[1].dropFirst()) : tokens[1]
-        return filename == expectedName ? hex : nil
+        FileDigest.parseChecksumFile(data, expectedName: expectedName)
     }
 
     /// Queries GitHub's artifact attestations endpoint to confirm `digest` was

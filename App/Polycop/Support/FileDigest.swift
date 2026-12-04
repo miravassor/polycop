@@ -19,4 +19,22 @@ nonisolated enum FileDigest {
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
+
+    /// Parses a `shasum -a 256` sidecar (`<64-hex>  [*]<filename>`) and returns
+    /// the lowercased digest when the filename matches `expectedName`.
+    static func parseChecksumFile(_ data: Data, expectedName: String) -> String? {
+        guard data.count <= 4096, let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        let tokens = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        guard tokens.count == 2 else { return nil }
+        let hex = tokens[0].lowercased()
+        guard hex.count == 64, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+            return nil
+        }
+        let filename = tokens[1].hasPrefix("*") ? String(tokens[1].dropFirst()) : tokens[1]
+        return filename == expectedName ? hex : nil
+    }
 }

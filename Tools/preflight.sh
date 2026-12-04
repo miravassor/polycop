@@ -58,7 +58,7 @@ cmp -s THIRD_PARTY_NOTICES.md App/Polycop/Resources/Licenses/ThirdPartyNotices.t
 if grep -q '^\.github/' <<< "$files"; then
     Tools/lint-workflows.sh || fail "Tools/lint-workflows.sh"
 fi
-if grep -qE '^(Tools/(make-release-key\.sh|sign-release\.sh|release-signer\.swift|test-release-tools\.sh)|App/Polycop/Application/UpdateSignature\.swift)$' <<< "$files"; then
+if grep -qE '^(Tools/(make-release-key\.sh|sign-release\.sh|release-signer\.swift|test-release-tools\.sh)|App/Polycop/(Application/UpdateSignature|Support/FileDigest)\.swift)$' <<< "$files"; then
     Tools/test-release-tools.sh || fail "Tools/test-release-tools.sh"
 fi
 if [ "$tests" -eq 1 ]; then
