@@ -8,6 +8,11 @@ import os
 @MainActor
 @Observable
 final class Updater {
+    private enum Restart {
+        case afterSheetCloses
+        case quitting
+    }
+
     private(set) var availableRelease: UpdateCheck.Release?
     private(set) var asksToEnableAutomaticChecks = false
     private var automaticChecks: Bool
@@ -22,18 +27,16 @@ final class Updater {
             }
         }
     }
-    var phase: Phase = .idle
-    var isNoticeDismissed = false
+    private(set) var phase: Phase = .idle
+    private(set) var isNoticeDismissed = false
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored let environment: Environment
+    @ObservationIgnored private let environment: Environment
     @ObservationIgnored private let isHostingTests: Bool
-    @ObservationIgnored var activeTask: Task<Void, Never>?
+    @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedAtLaunch = false
-    @ObservationIgnored var relaunchOnQuit = false
-    @ObservationIgnored var isAwaitingTermination = false
-    @ObservationIgnored var pendingTerminationAfterDismiss = false
-    @ObservationIgnored var activeJob = 0
+    @ObservationIgnored private var restart: Restart?
+    @ObservationIgnored private var activeJob = 0
 
     init(
         defaults: UserDefaults = .standard,
@@ -91,7 +94,7 @@ final class Updater {
     }
 
     func openAvailableUpdate() {
-        guard !isAwaitingTermination else { return }
+        guard restart == nil else { return }
         if let release = availableRelease {
             switch phase {
             case .idle, .upToDate, .updateAvailable:
@@ -104,7 +107,7 @@ final class Updater {
     }
 
     func checkForUpdates(openMainWindow: (() -> Void)? = nil) {
-        guard !isAwaitingTermination else { return }
+        guard restart == nil else { return }
         openMainWindow?()
         environment.activateApp()
         isSheetPresented = true
@@ -123,7 +126,7 @@ final class Updater {
     }
 
     func startInstall() {
-        guard !isAwaitingTermination else { return }
+        guard restart == nil else { return }
         if case .readyToRestart(let staged) = phase {
             requestRestart(staged)
             return
@@ -162,6 +165,51 @@ final class Updater {
     func openReleasePage() {
         guard let release = availableRelease else { return }
         environment.openURL(release.page)
+    }
+
+    /// Completes a restart deferred until SwiftUI finishes dismissing the
+    /// update sheet, whose modal window otherwise blocks `terminate(_:)`.
+    func sheetDidDismiss() {
+        guard restart == .afterSheetCloses else { return }
+        guard case .readyToRestart = phase else {
+            restart = nil
+            return
+        }
+        restart = .quitting
+        requestTermination()
+    }
+
+    /// Starts the swap helper once termination is committed in
+    /// `AppDelegate.applicationShouldTerminate(_:)`. Returns `false` only when
+    /// an explicit restart fails, so Polycop stays open and shows the error
+    /// while normal quits never block on a broken staged update.
+    func commitPendingInstallForTermination() -> Bool {
+        guard case .readyToRestart(let staged) = phase else { return true }
+        let shouldRelaunch = restart != nil
+        restart = nil
+        switch environment.commitSwap(
+            staged, currentVersion: currentVersion, relaunch: shouldRelaunch)
+        {
+        case .completed:
+            phase = .idle
+            return true
+        case .revealInFinder(let reason):
+            phase = .stagedInFinder(staged, reason: reason)
+            environment.reveal(staged)
+            isSheetPresented = true
+            return false
+        case .failed(let message):
+            phase = .failed(message)
+            isSheetPresented = true
+            return false
+        }
+    }
+
+    func handleTerminationCancelled() {
+        restart = nil
+        if case .readyToRestart = phase {
+            isNoticeDismissed = false
+        }
     }
 }
 
@@ -239,6 +287,88 @@ extension Updater {
                 Log.updates.error("the update check failed: \(error, privacy: .private)")
                 phase = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    private func performInstall(release: UpdateCheck.Release, asset: UpdateCheck.Asset, job: Int)
+        async
+    {
+        defer { if self.activeJob == job { self.activeTask = nil } }
+        do {
+            let staged = try await environment.downloadAndStage(
+                release: release, asset: asset, currentVersion: currentVersion
+            ) { [weak self] progress in
+                guard let self, self.activeJob == job else { return }
+                switch progress {
+                case .downloadStarted:
+                    self.phase = .downloading(0)
+                case .downloadProgress(let fraction):
+                    if case .downloading = self.phase {
+                        self.phase = .downloading(fraction)
+                    }
+                case .staging:
+                    self.phase = .staging
+                }
+            }
+            guard self.activeJob == job else {
+                try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                return
+            }
+            finishStaging(staged)
+        } catch is CancellationError {
+        } catch {
+            guard self.activeJob == job else { return }
+            Log.updates.error("the update installation failed: \(error, privacy: .private)")
+            phase = .failed(error.localizedDescription)
+            isSheetPresented = true
+        }
+    }
+
+    private func finishStaging(_ staged: UpdateInstaller.StagedUpdate) {
+        switch environment.installability() {
+        case .canReplace:
+            phase = .readyToRestart(staged)
+            isNoticeDismissed = false
+            if isSheetPresented { requestRestart(staged) }
+        case .cannotReplace(let reason):
+            phase = .stagedInFinder(staged, reason: reason)
+            environment.reveal(staged)
+        }
+    }
+
+    private func requestRestart(_ staged: UpdateInstaller.StagedUpdate) {
+        switch environment.preflightRestart(staged, currentVersion: currentVersion) {
+        case .ready:
+            if isSheetPresented {
+                restart = .afterSheetCloses
+                isSheetPresented = false
+            } else {
+                restart = .quitting
+                requestTermination()
+            }
+        case .revealInFinder(let reason):
+            phase = .stagedInFinder(staged, reason: reason)
+            environment.reveal(staged)
+            isSheetPresented = true
+        case .failed(let message):
+            phase = .failed(message)
+            isSheetPresented = true
+        }
+    }
+
+    private func clearStagedIfAny() {
+        switch phase {
+        case .readyToRestart(let staged), .stagedInFinder(let staged, _):
+            try? FileManager.default.removeItem(at: staged.stagingDirectory)
+        default:
+            break
+        }
+        restart = nil
+    }
+
+    private func requestTermination() {
+        environment.requestTerminate { [weak self] in
+            self?.handleTerminationCancelled()
         }
     }
 

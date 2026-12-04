@@ -2,6 +2,7 @@
 
 import AppKit
 import Foundation
+import os
 
 extension Updater {
     enum Phase: Equatable {
@@ -15,6 +16,24 @@ extension Updater {
         case readyToRestart(UpdateInstaller.StagedUpdate)
         case stagedInFinder(
             UpdateInstaller.StagedUpdate, reason: UpdateInstaller.CannotReplaceReason)
+        case failed(String)
+    }
+
+    enum StageProgress: Sendable {
+        case downloadStarted
+        case downloadProgress(Double)
+        case staging
+    }
+
+    enum RestartPreflight {
+        case ready
+        case revealInFinder(UpdateInstaller.CannotReplaceReason)
+        case failed(String)
+    }
+
+    enum SwapOutcome {
+        case completed
+        case revealInFinder(UpdateInstaller.CannotReplaceReason)
         case failed(String)
     }
 
@@ -90,6 +109,78 @@ extension Updater {
                 }
             },
             currentVersion: Bundle.main.shortVersion ?? "0")
+
+        func downloadAndStage(
+            release: UpdateCheck.Release,
+            asset: UpdateCheck.Asset,
+            currentVersion: String,
+            onStage: @escaping @MainActor @Sendable (StageProgress) -> Void
+        ) async throws -> UpdateInstaller.StagedUpdate {
+            let digest = try await resolveDigest(asset)
+            try await checkAttestation(digest, release.tag, asset.name)
+            try Task.checkCancellation()
+
+            onStage(.downloadStarted)
+            let request = UpdateInstaller.DownloadRequest(
+                url: asset.downloadURL, expectedSize: asset.size, expectedSHA256: digest)
+            let dmg = try await download(request) { progress in
+                Task { @MainActor in onStage(.downloadProgress(progress)) }
+            }
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: dmg)
+                throw CancellationError()
+            }
+
+            onStage(.staging)
+            let staged = try await stageAndVerify(dmg, release.version, currentVersion)
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                throw CancellationError()
+            }
+            return staged
+        }
+
+        func preflightRestart(
+            _ staged: UpdateInstaller.StagedUpdate, currentVersion: String
+        ) -> RestartPreflight {
+            do {
+                try verifyStaged(staged, currentVersion)
+            } catch {
+                try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                Log.updates.error(
+                    "the staged update failed verification: \(error, privacy: .private)")
+                return .failed(error.localizedDescription)
+            }
+            if case .cannotReplace(let reason) = installability() {
+                return .revealInFinder(reason)
+            }
+            return .ready
+        }
+
+        func commitSwap(
+            _ staged: UpdateInstaller.StagedUpdate,
+            currentVersion: String,
+            relaunch: Bool
+        ) -> SwapOutcome {
+            switch preflightRestart(staged, currentVersion: currentVersion) {
+            case .ready:
+                do {
+                    try launchSwap(staged, relaunch)
+                    return .completed
+                } catch {
+                    try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                    Log.updates.error("the update swap did not run: \(error, privacy: .private)")
+                    return relaunch ? .failed(error.localizedDescription) : .completed
+                }
+            case .revealInFinder(let reason):
+                if relaunch { return .revealInFinder(reason) }
+                try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                Log.updates.error("the staged update could not replace the running app on quit")
+                return .completed
+            case .failed(let message):
+                return relaunch ? .failed(message) : .completed
+            }
+        }
     }
 
     #if DEBUG
