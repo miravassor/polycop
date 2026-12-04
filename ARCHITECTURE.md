@@ -272,10 +272,10 @@ change (see `AGENTS.md`).
    `DispatchQueue.main`. At the commit point of
    `AppDelegate.applicationShouldTerminate(_:)`, after quit alerts and
    `AppModel.shutDown()` finish, `Updater.commitPendingInstallForTermination()`
-   re-verifies the staged copy and starts one detached shell helper (relaunching
-   only on an explicit restart, and keeping Polycop open with the error if an
-   explicit restart cannot start it). The helper ignores TERM and HUP, waits for
-   the process to exit, moves the staged copy to a hidden sibling beside the
+   re-verifies the staged copy and starts one shell helper (relaunching only on
+   an explicit restart, and keeping Polycop open with the error if an explicit
+   restart cannot start it). The helper ignores TERM and HUP, waits for the
+   process to exit, moves the staged copy to a hidden sibling beside the
    target, renames the old bundle to a visible versioned sibling in the same
    folder, renames the new copy into place, moves the old sibling to the Trash
    and opens the new copy when restarting. Otherwise the sheet offers Show in

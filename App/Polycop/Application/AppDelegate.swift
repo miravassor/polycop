@@ -3,9 +3,10 @@
 import AppKit
 import SwiftUI
 
-/// Releases the engine before the process exits. A loaded context alive at
-/// termination aborts inside the framework's static Metal teardown, which is a
-/// crash a user would see on quitting after a transcription.
+/// Releases the engine and starts any staged update swap before the process
+/// exits. A loaded context alive at termination aborts inside the framework's
+/// static Metal teardown, which is a crash a user would see on quitting after a
+/// transcription.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
     var updater: Updater?
