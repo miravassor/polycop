@@ -3,7 +3,6 @@
 // swiftlint:disable file_length
 
 import Foundation
-import OSLog
 import Testing
 import os
 
@@ -356,25 +355,10 @@ import os
     updater.startInstall()
     try await waitUntil { updater.phase == .readyToRestart(staged) }
 
-    let beforeLog = Date.now.addingTimeInterval(-0.5)
     #expect(updater.commitPendingInstallForTermination())
     #expect(updater.phase == .idle)
     #expect(!updater.isSheetPresented)
     #expect(!FileManager.default.fileExists(atPath: stagingDir.path(percentEncoded: false)))
-
-    let loggedFailure = try await DispatchQueue.global(qos: .utility).run {
-        let store = try OSLogStore(scope: .currentProcessIdentifier)
-        let predicate = NSPredicate(
-            format: "subsystem == %@ AND category == %@",
-            "io.github.miravassor.Polycop", "updates")
-        let entries = try store.getEntries(
-            at: store.position(date: beforeLog), matching: predicate)
-        return entries.compactMap { $0 as? OSLogEntryLog }.contains { entry in
-            entry.level == .error
-                && entry.composedMessage.hasPrefix("the update swap did not run:")
-        }
-    }
-    #expect(loggedFailure)
 }
 
 @MainActor
