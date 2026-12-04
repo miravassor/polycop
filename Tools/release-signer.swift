@@ -334,12 +334,11 @@ enum ReleaseSignerCLI {
                     "signing record already exists at \(recordURL.path(percentEncoded: false)); omit --init-since."
                 )
             }
-            // A base without the updater has no keys to compare with, which only
-            // the first signed release can say. After it, the keys come from the
-            // record, whichever key signs.
-            guard !gitPathExists(updaterSignaturePath, at: initSince, repoRoot: repoRoot) else {
+            // Only the first release to ship the updater has no keys to compare
+            // with. After it, the keys come from the record, whichever key signs.
+            if let earlier = try earlierReleaseShippingUpdater(than: tag, repoRoot: repoRoot) {
                 throw CLIError.failed(
-                    "--init-since is for the first signed release only: \(initSince) already ships the updater. Sign against the signing record, rebuilt from your notes if it is lost (CONTRIBUTING.md)."
+                    "--init-since is for the first signed release only: \(earlier) already ships the updater. Sign against the signing record, rebuilt from your notes if it is lost (CONTRIBUTING.md)."
                 )
             }
             (baseTag, recordedCommit, baseFPs) = (initSince, nil, tagFPs)
@@ -682,10 +681,19 @@ enum ReleaseSignerCLI {
         return value.isEmpty ? nil : value
     }
 
-    private static func gitPathExists(_ path: String, at rev: String, repoRoot: String) -> Bool {
-        (try? runTool(
-            "/usr/bin/git", arguments: ["-C", repoRoot, "cat-file", "-e", "\(rev):\(path)"],
-            silenceStderr: true)) != nil
+    /// A tag merged into `tag`, other than `tag`, that holds the updater's
+    /// signature file, if any.
+    private static func earlierReleaseShippingUpdater(than tag: String, repoRoot: String) throws
+        -> String?
+    {
+        let merged = try runGit(["tag", "--merged", "refs/tags/\(tag)"], repoRoot: repoRoot)
+        return merged.split(separator: "\n").map(String.init).first { other in
+            let file = "refs/tags/\(other):\(updaterSignaturePath)"
+            return other != tag
+                && (try? runTool(
+                    "/usr/bin/git", arguments: ["-C", repoRoot, "cat-file", "-e", file],
+                    silenceStderr: true)) != nil
+        }
     }
 
     /// One place for the record whichever key signs, so that a key kept in

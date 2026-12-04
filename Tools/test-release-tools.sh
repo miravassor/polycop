@@ -509,6 +509,9 @@ expect_fail "signing record not found" run_sign "$PASS" v0.6.0 --key "$KEY_B" --
 expect_no_paste
 expect_fail "for the first signed release only" \
     run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$ELSEWHERE" --init-since v0.5.5 --allow-keys "$FP_C,$FP_B"
+# The ninth review's probe P1: a base from before the updater, at a later release.
+expect_fail "v0.5.0 already ships the updater" \
+    run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$ELSEWHERE" --init-since v0.4.0 --allow-keys "$FP_C,$FP_B"
 [ ! -e "$ELSEWHERE" ] || fail "a second signing record was written"
 
 run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$RECORD" --allow-keys "$FP_C,$FP_B" >/dev/null
