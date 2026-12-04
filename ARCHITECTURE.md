@@ -278,8 +278,11 @@ change (see `AGENTS.md`).
    process to exit, moves the staged copy to a hidden sibling beside the
    target, renames the old bundle to a visible versioned sibling in the same
    folder, renames the new copy into place, moves the old sibling to the Trash
-   and opens the new copy when restarting. Otherwise the sheet offers Show in
-   Finder.
+   and opens the new copy when restarting. Each failing step is logged through
+   `/usr/bin/logger` with only the step name and exit status (no paths or
+   command output), readable with
+   `log show --predicate 'process == "logger" AND eventMessage BEGINSWITH "polycop-update-helper:"'`.
+   Otherwise the sheet offers Show in Finder.
 
 ## Tests
 
