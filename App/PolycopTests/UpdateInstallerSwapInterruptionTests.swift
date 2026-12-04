@@ -84,6 +84,38 @@ func failingMoveAtAnyStepRollsBackToOriginalPolycop(step: Int) async throws {
     #expect(!FileManager.default.fileExists(atPath: fixture.stagingDir.path(percentEncoded: false)))
 }
 
+@Test func failingSwapStepLogsStepAndReasonToUnifiedLog() async throws {
+    let token = "polycop-swap-log-\(UUID().uuidString)"
+    let expectedSteps: [(step: Int, name: String)] = [
+        (1, "stage-to-sibling"),
+        (2, "target-to-backup"),
+        (3, "sibling-to-target"),
+    ]
+    for entry in expectedSteps {
+        let fixture = try await SwapFixture.make()
+        defer { fixture.cleanup() }
+        let env = try fixture.makeMoveShimEnvironment(
+            mode: "fail-log", targetStep: entry.step, message: token)
+        let pid = try UpdateInstaller.launchSwapHelper(plan: fixture.plan, environment: env)
+        await waitForChildExit(pid)
+    }
+
+    let messages = try await readSwapHelperUnifiedLogMessages(
+        containing: token, expectedCount: expectedSteps.count)
+    #expect(messages.count == expectedSteps.count)
+    for entry in expectedSteps {
+        let matching = messages.filter { $0.contains(entry.name) }
+        #expect(matching.count == 1)
+        if let line = matching.first {
+            #expect(line.hasPrefix("\(UpdateInstaller.swapHelperLogTag): "))
+            #expect(line.contains("exit 1"))
+            #expect(line.contains(token))
+            #expect(line.contains("second line"))
+            #expect(!line.contains("\n"))
+        }
+    }
+}
+
 private struct SwapFixture {
     let work: URL
     let appsDir: URL
@@ -116,7 +148,9 @@ private struct SwapFixture {
             work: work, appsDir: appsDir, stagingDir: stagingDir, trashDir: trashDir, plan: plan)
     }
 
-    func makeMoveShimEnvironment(mode: String, targetStep: Int) throws -> [String: String] {
+    func makeMoveShimEnvironment(
+        mode: String, targetStep: Int, message: String = ""
+    ) throws -> [String: String] {
         let shimDir = work.appending(path: "bin")
         try FileManager.default.createDirectory(at: shimDir, withIntermediateDirectories: true)
         let counterFile = work.appending(path: "mv.count").path(percentEncoded: false)
@@ -140,6 +174,10 @@ private struct SwapFixture {
                     fail)
                         exit 1
                         ;;
+                    fail-log)
+                        printf 'simulated failure %s\\nsecond line\\n' "\(message)" >&2
+                        exit 1
+                        ;;
                     partial-fail)
                         mkdir -p "$2"
                         exit 1
@@ -156,7 +194,10 @@ private struct SwapFixture {
         try Data(script.utf8).write(to: shimURL)
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o755], ofItemAtPath: shimURL.path(percentEncoded: false))
-        return ["PATH": "\(shimDir.path(percentEncoded: false)):/usr/bin:/bin"]
+        return [
+            "PATH": "\(shimDir.path(percentEncoded: false)):/usr/bin:/bin",
+            "TMPDIR": work.path(percentEncoded: false),
+        ]
     }
 
     func cleanup() {
@@ -214,4 +255,59 @@ private func waitForChildExit(_ pid: Int32) async {
         try? await Task.sleep(for: .milliseconds(50))
     }
     Issue.record("swap helper \(pid) did not exit before timeout")
+}
+
+private func readSwapHelperUnifiedLogMessages(
+    containing token: String, expectedCount: Int
+) async throws -> [String] {
+    var latest: [String] = []
+    for attempt in 0..<5 {
+        let output = try await runLogShow(containing: token)
+        latest = parseEventMessages(fromNDJSON: output)
+        if latest.count >= expectedCount { return latest }
+        if attempt < 4 {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+    return latest
+}
+
+private func runLogShow(containing token: String) async throws -> String {
+    let process = Process()
+    let stdout = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+    process.arguments = [
+        "show", "--last", "30s", "--style", "ndjson",
+        "--predicate", "process == \"logger\" AND eventMessage CONTAINS \"\(token)\"",
+    ]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = stdout
+    process.standardError = FileHandle.nullDevice
+    let (stream, continuation) = AsyncStream<Int32>.makeStream()
+    process.terminationHandler = { finished in
+        continuation.yield(finished.terminationStatus)
+        continuation.finish()
+    }
+    try process.run()
+    try? stdout.fileHandleForWriting.close()
+    let data = await DispatchQueue.global(qos: .utility).run {
+        let result = stdout.fileHandleForReading.readDataToEndOfFile()
+        try? stdout.fileHandleForReading.close()
+        return result
+    }
+    var status: Int32 = -1
+    for await code in stream { status = code }
+    #expect(status == 0, "/usr/bin/log show exited \(status)")
+    return String(decoding: data, as: UTF8.self)
+}
+
+private func parseEventMessages(fromNDJSON output: String) -> [String] {
+    output.split(separator: "\n").compactMap { line in
+        guard line.first == "{",
+            let data = line.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let message = object["eventMessage"] as? String
+        else { return nil }
+        return message
+    }
 }
