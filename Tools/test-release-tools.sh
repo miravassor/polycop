@@ -33,6 +33,13 @@ expect_fail() {
     fi
 }
 
+# A refusal lists keys to compare with the owner's notes, never an argument to paste.
+expect_no_paste() {
+    if grep -Eq -- '--allow-keys [0-9a-f]{64},' "$WORK/last.err"; then
+        fail "refusal offered fingerprints as an argument to pass"
+    fi
+}
+
 # 1. Strict Swift 6 compile with warnings as errors.
 xcrun swiftc -O -swift-version 6 -warnings-as-errors -parse-as-library \
     "$ROOT/App/Polycop/Application/UpdateSignature.swift" \
@@ -370,11 +377,12 @@ expect_fail "refusing to store or read a signing record inside the repository" \
 # 7. Missing record, invalid key lists, non-ancestor base, unpinned signer.
 setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
 expect_fail "signing record not found" run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD"
-expect_fail "first signed release requires --allow-keys" \
+expect_fail "first signed release restates the keys" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.4.0
+expect_no_paste
 expect_fail "different from v0.5.0" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.5.0 --allow-keys "$FP_A,$FP_B"
-expect_fail "first signed release requires --allow-keys" \
+expect_fail "first signed release restates the keys" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_C,$FP_B"
 expect_fail "not pinned in the signing record" \
     run_sign "$PASS" v0.5.0 --key "$KEY_C" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_A,$FP_B"
@@ -523,10 +531,20 @@ run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$RECORD" >/dev/null
 git -C "$REPO_DIR" checkout -q v0.6.0
 setup_mock_draft v0.6.0 "$COMMIT_060" true github-hosted
 expect_fail "differ from signing record" run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$RECORD"
+expect_no_paste
 expect_fail "differ from signing record" \
     run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$RECORD" --allow-keys "$FP_A,$FP_B"
 expect_fail "not pinned in the signing record" \
     run_sign "$PASS" v0.6.0 --key "$KEY_C" --record "$RECORD" --allow-keys "$FP_C,$FP_B"
+
+# The eighth review's probe B: a key kept in another folder finds no record there,
+# and the first-release path refuses a base that already ships the updater.
+ELSEWHERE="$WORK/elsewhere/release-record.json"
+expect_fail "signing record not found" run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$ELSEWHERE"
+expect_no_paste
+expect_fail "for the first signed release only" \
+    run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$ELSEWHERE" --init-since v0.5.5 --allow-keys "$FP_C,$FP_B"
+[ ! -e "$ELSEWHERE" ] || fail "a second signing record was written"
 
 run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$RECORD" --allow-keys "$FP_C,$FP_B" >/dev/null
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.0.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.0"
@@ -550,7 +568,7 @@ setup_mock_draft v0.6.1 "$COMMIT_061" true github-hosted
 run_sign "$PASS" v0.6.1 --key "$KEY_B" --record "$RECORD" >/dev/null
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.1.dmg.sig" | tr -d ' ')" = "2" ] || fail "expected 2 sig lines on v0.6.1"
 
-# 14. Disaster recovery (hand-rebuilt record without lastSignedCommit) and default record path beside --key.
+# 14. Disaster recovery (hand-rebuilt record without lastSignedCommit) and the default record path.
 RECOVERY_RECORD="$WORK/recovery/release-record.json"
 mkdir -p "$WORK/recovery"
 cat > "$RECOVERY_RECORD" <<JSON
@@ -570,9 +588,11 @@ run_sign "$PASS" v0.6.2 --key "$KEY_C" --record "$RECOVERY_RECORD" --allow-keys 
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.2.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.2"
 grep -q "\"lastSignedCommit\" : \"$COMMIT_062\"" "$RECOVERY_RECORD" || fail "recovery record did not persist lastSignedCommit"
 
-cp "$RECOVERY_RECORD" "$WORK/keys/release-record.json"
+# The record's default place does not depend on the key's folder.
+mkdir -p "$WORK/home/.config/polycop"
+cp "$RECOVERY_RECORD" "$WORK/home/.config/polycop/release-record.json"
 setup_mock_draft v0.6.2 "$COMMIT_062" true github-hosted
-PATH="$MOCK_BIN:$PATH" "$REPO_DIR/Tools/sign-release.sh" v0.6.2 --key "$KEY_C" --clobber --dry-run </dev/null >/dev/null
+HOME="$WORK/home" PATH="$MOCK_BIN:$PATH" "$REPO_DIR/Tools/sign-release.sh" v0.6.2 --key "$KEY_C" --clobber --dry-run </dev/null >/dev/null
 
 # 15. Signer binary was compiled only in temporary folders, never kept in build/.
 [ ! -e "$REPO_DIR/build/polycop-release-sign" ] || fail "signer binary persisted in build/"

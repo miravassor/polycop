@@ -23,6 +23,7 @@ enum ReleaseSignerCLI {
         UpdateSignature.signatureHeader.utf8.count + 1
         + UpdateSignature.algorithmName.utf8.count + 1
         + UpdateSignature.base64SignatureLength + 1
+    private static let updaterSignaturePath = "App/Polycop/Application/UpdateSignature.swift"
     private static let sensitivePaths = [
         ".github", "Tools", "App/Polycop/Application/Update*",
         "App/Polycop/Application/AppDelegate.swift", "App/Polycop/Application/PolycopApp.swift",
@@ -212,10 +213,7 @@ enum ReleaseSignerCLI {
         let tag = try parsed.require("--tag")
         let localCommit = try parsed.require("--commit")
         let keyPath = try parsed.require("--key")
-        let recordPath =
-            parsed.values["--record"]
-            ?? URL(fileURLWithPath: keyPath).deletingLastPathComponent()
-            .appendingPathComponent("release-record.json").path(percentEncoded: false)
+        let recordPath = parsed.values["--record"] ?? defaultRecordPath()
         let clobber = parsed.flags.contains("--clobber")
         let dryRun = parsed.flags.contains("--dry-run")
         let passphraseFD = try parsed.optionalFD("--passphrase-fd")
@@ -365,6 +363,14 @@ enum ReleaseSignerCLI {
                     "signing record already exists at \(recordURL.path(percentEncoded: false)); omit --init-since."
                 )
             }
+            // A base without the updater has no keys to compare with, which only
+            // the first signed release can say. After it, the keys come from the
+            // record, whichever key signs.
+            guard !gitPathExists(updaterSignaturePath, at: initSince, repoRoot: repoRoot) else {
+                throw CLIError.failed(
+                    "--init-since is for the first signed release only: \(initSince) already ships the updater. Sign against the signing record, rebuilt from your notes if it is lost (CONTRIBUTING.md)."
+                )
+            }
             (baseTag, recordedCommit, baseFPs) = (initSince, nil, tagFPs)
         } else {
             let record = try loadReleaseRecord(at: recordURL)
@@ -401,12 +407,14 @@ enum ReleaseSignerCLI {
         tag: String, baseTag: String, tagFPs: [String], baseFPs: [String],
         allowed: [String]?, isInitial: Bool, keysChanged: Bool, isResigningSameTag: Bool
     ) throws -> [String] {
+        // Refusals list the keys one per line to compare with the owner's notes,
+        // never as an argument ready to pass back.
         let tagSet = Set(tagFPs)
+        let tagLines = tagFPs.map { "\n  \(tag) pins: \($0)" }.joined()
         if !isInitial && !keysChanged {
             if let allowed, Set(allowed) != tagSet {
                 throw CLIError.failed(
-                    "--allow-keys does not match compiled pinned keys at \(tag): \(tagFPs.joined(separator: ","))."
-                )
+                    "--allow-keys does not match the keys \(tag) pins.\(tagLines)")
             }
             return ["Pinned release keys (unchanged since \(baseTag)):"] + tagFPs.map { "  \($0)" }
         }
@@ -414,17 +422,16 @@ enum ReleaseSignerCLI {
             throw CLIError.failed("cannot change pinned keys while re-signing \(tag).")
         }
         guard let allowed, Set(allowed) == tagSet else {
-            let argList = tagFPs.joined(separator: ",")
             if isInitial {
                 throw CLIError.failed(
-                    "first signed release requires --allow-keys \(argList) to confirm the compiled pinned keys."
+                    "the first signed release restates the keys \(tag) pins with --allow-keys, after comparing each with your notes.\(tagLines)"
                 )
             }
+            let recordLines = baseFPs.map { "\n  record (\(baseTag)): \($0)" }.joined()
             throw CLIError.failed(
-                "pinned release keys at \(tag) differ from signing record (\(baseTag)).\n"
-                    + "  record keys: \(baseFPs.joined(separator: ", "))\n"
-                    + "  tag keys:    \(tagFPs.joined(separator: ", "))\n"
-                    + "  Pass --allow-keys \(argList) if you intended this key change.")
+                "pinned release keys at \(tag) differ from signing record (\(baseTag)).\(recordLines)\(tagLines)\n"
+                    + "  If you made this change, compare the new keys with your notes and restate them with --allow-keys."
+            )
         }
         if isInitial {
             return ["Pinned release keys (initial record since \(baseTag), restated):"]
@@ -669,7 +676,7 @@ enum ReleaseSignerCLI {
         let path = url.path(percentEncoded: false)
         guard FileManager.default.fileExists(atPath: path) else {
             throw CLIError.failed(
-                "signing record not found at \(path) (pass --record <file>, or --init-since <base-tag> --allow-keys <fp1>,<fp2> for the first signed release)."
+                "signing record not found at \(path). If it is lost, rebuild it from your notes as CONTRIBUTING.md says."
             )
         }
         let record = try JSONDecoder().decode(ReleaseRecord.self, from: try Data(contentsOf: url))
@@ -769,6 +776,20 @@ enum ReleaseSignerCLI {
         let value = String(decoding: data, as: UTF8.self).trimmingCharacters(
             in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
+    }
+
+    private static func gitPathExists(_ path: String, at rev: String, repoRoot: String) -> Bool {
+        (try? runTool(
+            "/usr/bin/git", arguments: ["-C", repoRoot, "cat-file", "-e", "\(rev):\(path)"],
+            silenceStderr: true)) != nil
+    }
+
+    /// One place for the record whichever key signs, so that a key kept in
+    /// another folder never finds it missing.
+    private static func defaultRecordPath() -> String {
+        let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+        return URL(fileURLWithPath: home).appending(path: ".config/polycop/release-record.json")
+            .path(percentEncoded: false)
     }
 
     private static func isGitAncestor(_ ancestor: String, of commit: String, repoRoot: String)
