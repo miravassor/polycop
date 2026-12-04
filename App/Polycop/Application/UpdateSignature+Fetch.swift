@@ -22,27 +22,18 @@ nonisolated extension UpdateSignature {
         }
     }
 
-    /// Fails closed unless pinned keys exist, a `.dmg.sig` asset is present,
-    /// and its signature verifies over the canonical statement for `release`
-    /// and `digest`. `allowsTestHosts` is for loopback tests only.
+    /// Fails closed unless pinned keys exist, `signatureURL` is present, and
+    /// its signature verifies over `statement`. `allowsTestHosts` is for
+    /// loopback tests only.
     static func verifyRelease(
-        _ release: UpdateCheck.Release,
-        digest: String,
+        statement: Statement,
+        signatureURL: URL?,
         pinnedKeys: [String] = pinnedPublicKeys,
         configuration: URLSessionConfiguration = ModelDownloader.configuration,
         allowsTestHosts: Bool = false
     ) async throws {
         let keys = try parsePublicKeys(pinnedKeys)
-        guard let asset = release.asset, let signatureURL = asset.signatureURL else {
-            throw Failure.missingSignature
-        }
-        let statement = Statement(
-            repositoryID: UpdateCheck.repositoryID,
-            tag: release.tag,
-            version: release.version,
-            assetName: asset.name,
-            assetSize: asset.size,
-            sha256: digest.lowercased())
+        guard let signatureURL else { throw Failure.missingSignature }
         _ = try statement.canonicalData()
         let signatureData = try await fetchSignature(
             from: signatureURL, configuration: configuration, allowsTestHosts: allowsTestHosts)

@@ -39,8 +39,8 @@ extension Updater {
         var fetchLatest: @Sendable () async throws -> UpdateCheck.Release
         var resolveDigest: @Sendable (UpdateCheck.Asset) async throws -> String
         var verifyReleaseSignature:
-            @Sendable (_ release: UpdateCheck.Release, _ digest: String, _ currentVersion: String)
-                async throws -> Void
+            @Sendable (_ statement: UpdateSignature.Statement, _ signatureURL: URL?) async throws ->
+                Void
         var checkAttestation:
             @Sendable (_ digest: String, _ tag: String, _ assetName: String) async throws -> Void
         var download:
@@ -70,8 +70,9 @@ extension Updater {
         static let live = Environment(
             fetchLatest: { try await UpdateCheck.latest() },
             resolveDigest: { try await UpdateCheck.resolveDigest(for: $0) },
-            verifyReleaseSignature: { release, digest, _ in
-                try await UpdateSignature.verifyRelease(release, digest: digest)
+            verifyReleaseSignature: { statement, signatureURL in
+                try await UpdateSignature.verifyRelease(
+                    statement: statement, signatureURL: signatureURL)
             },
             checkAttestation: { digest, tag, name in
                 try await UpdateCheck.checkAttestation(
@@ -119,13 +120,22 @@ extension Updater {
             onStage: @escaping @MainActor @Sendable (StageProgress) -> Void
         ) async throws -> UpdateInstaller.StagedUpdate {
             let digest = try await resolveDigest(asset)
-            try await verifyReleaseSignature(release, digest, currentVersion)
-            try await checkAttestation(digest, release.tag, asset.name)
+            let statement = UpdateSignature.Statement(
+                repositoryID: UpdateCheck.repositoryID,
+                tag: release.tag,
+                version: release.version,
+                assetName: asset.name,
+                assetSize: asset.size,
+                sha256: digest.lowercased())
+            try await verifyReleaseSignature(statement, asset.signatureURL)
+            try await checkAttestation(statement.sha256, statement.tag, statement.assetName)
             try Task.checkCancellation()
 
             onStage(.downloadStarted)
             let request = UpdateInstaller.DownloadRequest(
-                url: asset.downloadURL, expectedSize: asset.size, expectedSHA256: digest)
+                url: asset.downloadURL,
+                expectedSize: statement.assetSize,
+                expectedSHA256: statement.sha256)
             let dmg = try await download(request) { progress in
                 Task { @MainActor in onStage(.downloadProgress(progress)) }
             }
@@ -135,7 +145,7 @@ extension Updater {
             }
 
             onStage(.staging)
-            let staged = try await stageAndVerify(dmg, release.version, currentVersion)
+            let staged = try await stageAndVerify(dmg, statement.version, currentVersion)
             if Task.isCancelled {
                 try? FileManager.default.removeItem(at: staged.stagingDirectory)
                 throw CancellationError()

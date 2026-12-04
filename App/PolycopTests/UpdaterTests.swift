@@ -119,7 +119,7 @@ import os
     let openedPages = OSAllocatedUnfairLock(initialState: [URL]())
     var env = makeTestEnvironment(
         fetchLatest: { release },
-        verifyReleaseSignature: { _, _, _ in throw UpdateSignature.Failure.invalidSignature },
+        verifyReleaseSignature: { _, _ in throw UpdateSignature.Failure.invalidSignature },
         checkAttestation: { _, _, _ in attested.withLock { $0 = true } },
         download: { _, _ in
             downloaded.withLock { $0 = true }
@@ -167,6 +167,49 @@ import os
     #expect(!downloaded.withLock { $0 })
     #expect(updater.isSheetPresented)
     #expect(updater.availableRelease == release)
+}
+
+@MainActor
+@Test func downloadAndStageUsesOneStatementForSignatureAttestationDownloadAndStaging() async throws
+{
+    let release = try sampleRelease(version: "0.5.0")
+    let downloadURL = try #require(release.asset?.downloadURL)
+    let sigURL = try #require(URL(string: "\(downloadURL.absoluteString).sig"))
+    let digest = String(repeating: "f", count: 64)
+    let explicitAsset = UpdateCheck.Asset(
+        name: "Polycop-0.5.0.dmg", size: 4096, sha256: digest.uppercased(),
+        downloadURL: downloadURL, checksumURL: nil, signatureURL: sigURL)
+
+    let signed = OSAllocatedUnfairLock<(UpdateSignature.Statement, URL?)?>(initialState: nil)
+    let attested = OSAllocatedUnfairLock<(String, String, String)?>(initialState: nil)
+    let downloadRequest = OSAllocatedUnfairLock<UpdateInstaller.DownloadRequest?>(initialState: nil)
+    let stagedVersion = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    var env = makeTestEnvironment(
+        fetchLatest: { release },
+        verifyReleaseSignature: { statement, url in signed.withLock { $0 = (statement, url) } },
+        checkAttestation: { sha, tag, name in attested.withLock { $0 = (sha, tag, name) } },
+        download: { request, _ in
+            downloadRequest.withLock { $0 = request }
+            return URL(filePath: "/tmp/test.dmg")
+        })
+    env.stageAndVerify = { _, expectedVersion, _ in
+        stagedVersion.withLock { $0 = expectedVersion }
+        return UpdateInstaller.StagedUpdate(
+            appURL: URL(filePath: "/tmp/staged/Polycop.app"),
+            stagingDirectory: URL(filePath: "/tmp/staged"), version: expectedVersion)
+    }
+
+    _ = try await env.downloadAndStage(release: release, asset: explicitAsset) { _ in }
+    let (statement, url) = try #require(signed.withLock { $0 })
+    let request = try #require(downloadRequest.withLock { $0 })
+    let att = try #require(attested.withLock { $0 })
+    #expect(url == sigURL)
+    #expect(statement.assetSize == 4096 && statement.sha256 == digest)
+    #expect(request.expectedSize == statement.assetSize)
+    #expect(request.expectedSHA256 == statement.sha256)
+    #expect(att == (statement.sha256, statement.tag, statement.assetName))
+    #expect(stagedVersion.withLock { $0 } == statement.version)
 }
 
 @MainActor

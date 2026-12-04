@@ -234,17 +234,20 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
 
     let configuration = SignatureStubProtocol.register(for: path) { (200, signatureData, nil) }
     defer { SignatureStubProtocol.unregister(path) }
-    let release = try makeSignedRelease(
-        version: "0.5.0", size: 2048, digest: digest, sigURL: sigURL)
 
     try await UpdateSignature.verifyRelease(
-        release, digest: digest, pinnedKeys: pinned, configuration: configuration)
+        statement: statement, signatureURL: sigURL, pinnedKeys: pinned,
+        configuration: configuration)
     #expect(UpdateSignature.fingerprint(of: key.publicKey).count == 64)
 }
 
 @Test func verifyReleaseRejectsEmptyKeysWithoutNetworkAndRejectsContentLengthOverflow() async throws
 {
     let digest = String(repeating: "d", count: 64)
+    let statement = UpdateSignature.Statement(
+        repositoryID: UpdateCheck.repositoryID,
+        tag: "v0.5.0", version: "0.5.0", assetName: "Polycop-0.5.0.dmg",
+        assetSize: 1024, sha256: digest)
     let called = OSAllocatedUnfairLock(initialState: false)
     let untouchedPath = "/sig-never-called-\(UUID().uuidString).sig"
     let untouchedURL = try #require(URL(string: "https://github.com\(untouchedPath)"))
@@ -254,11 +257,10 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
     }
     defer { SignatureStubProtocol.unregister(untouchedPath) }
 
-    let release = try makeSignedRelease(
-        version: "0.5.0", size: 1024, digest: digest, sigURL: untouchedURL)
     await #expect(throws: UpdateSignature.Failure.noPinnedKeys) {
         try await UpdateSignature.verifyRelease(
-            release, digest: digest, pinnedKeys: [], configuration: untouchedConfig)
+            statement: statement, signatureURL: untouchedURL, pinnedKeys: [],
+            configuration: untouchedConfig)
     }
     #expect(!called.withLock { $0 })
 
@@ -270,11 +272,10 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         (200, Data("short".utf8), ["Content-Length": "\(UpdateSignature.maxFileSize + 1)"])
     }
     defer { SignatureStubProtocol.unregister(headerHugePath) }
-    let headerRelease = try makeSignedRelease(
-        version: "0.5.0", size: 1024, digest: digest, sigURL: headerHugeURL)
     await #expect(throws: UpdateSignature.Failure.invalidSignature) {
         try await UpdateSignature.verifyRelease(
-            headerRelease, digest: digest, pinnedKeys: pinned, configuration: headerHugeConfig)
+            statement: statement, signatureURL: headerHugeURL, pinnedKeys: pinned,
+            configuration: headerHugeConfig)
     }
 }
 
@@ -282,13 +283,15 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
     let key = P256.Signing.PrivateKey()
     let pinned = [key.publicKey.derRepresentation.base64EncodedString()]
     let digest = String(repeating: "d", count: 64)
+    let statement = UpdateSignature.Statement(
+        repositoryID: UpdateCheck.repositoryID,
+        tag: "v0.5.0", version: "0.5.0", assetName: "Polycop-0.5.0.dmg",
+        assetSize: 1024, sha256: digest)
 
     // Missing .dmg.sig asset
-    let noSigRelease = try makeSignedRelease(
-        version: "0.5.0", size: 1024, digest: digest, sigURL: nil)
     await #expect(throws: UpdateSignature.Failure.missingSignature) {
         try await UpdateSignature.verifyRelease(
-            noSigRelease, digest: digest, pinnedKeys: pinned)
+            statement: statement, signatureURL: nil, pinnedKeys: pinned)
     }
 
     // 404 response
@@ -296,11 +299,10 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
     let missingURL = try #require(URL(string: "https://github.com\(missingPath)"))
     let missingConfig = SignatureStubProtocol.register(for: missingPath) { (404, Data(), nil) }
     defer { SignatureStubProtocol.unregister(missingPath) }
-    let missingRelease = try makeSignedRelease(
-        version: "0.5.0", size: 1024, digest: digest, sigURL: missingURL)
     await #expect(throws: UpdateSignature.Failure.missingSignature) {
         try await UpdateSignature.verifyRelease(
-            missingRelease, digest: digest, pinnedKeys: pinned, configuration: missingConfig)
+            statement: statement, signatureURL: missingURL, pinnedKeys: pinned,
+            configuration: missingConfig)
     }
 
     // Oversized body streamed without Content-Length
@@ -309,11 +311,10 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
     let hugeBody = Data(repeating: 0x41, count: UpdateSignature.maxFileSize + 64)
     let hugeConfig = SignatureStubProtocol.register(for: hugePath) { (200, hugeBody, nil) }
     defer { SignatureStubProtocol.unregister(hugePath) }
-    let hugeRelease = try makeSignedRelease(
-        version: "0.5.0", size: 1024, digest: digest, sigURL: hugeURL)
     await #expect(throws: UpdateSignature.Failure.invalidSignature) {
         try await UpdateSignature.verifyRelease(
-            hugeRelease, digest: digest, pinnedKeys: pinned, configuration: hugeConfig)
+            statement: statement, signatureURL: hugeURL, pinnedKeys: pinned,
+            configuration: hugeConfig)
     }
 
     // Untrusted redirect on .dmg.sig
@@ -341,30 +342,6 @@ private func signStatement(
     let payload = try statement.canonicalData()
     let signature = try key.signature(for: payload)
     return Data(UpdateSignature.formatSignature(signature).utf8)
-}
-
-private func makeSignedRelease(
-    version: String, size: Int64, digest: String, sigURL: URL?
-) throws -> UpdateCheck.Release {
-    let tag = "v\(version)"
-    let page = try #require(
-        URL(string: "https://github.com/miravassor/polycop/releases/tag/\(tag)"))
-    let download = try #require(
-        URL(
-            string:
-                "https://github.com/miravassor/polycop/releases/download/\(tag)/Polycop-\(version).dmg"
-        ))
-    return UpdateCheck.Release(
-        tag: tag,
-        page: page,
-        body: "### Added\n\n* Signed update.",
-        asset: UpdateCheck.Asset(
-            name: "Polycop-\(version).dmg",
-            size: size,
-            sha256: digest,
-            downloadURL: download,
-            checksumURL: nil,
-            signatureURL: sigURL))
 }
 
 private final class SignatureStubProtocol: URLProtocol, @unchecked Sendable {

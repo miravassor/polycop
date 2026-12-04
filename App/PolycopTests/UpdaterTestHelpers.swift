@@ -29,9 +29,7 @@ func sampleRelease(version: String) throws -> UpdateCheck.Release {
 func makeTestEnvironment(
     fetchLatest: @escaping @Sendable () async throws -> UpdateCheck.Release,
     verifyReleaseSignature:
-        @escaping @Sendable (UpdateCheck.Release, String, String) async throws -> Void = {
-            _, _, _ in
-        },
+        @escaping @Sendable (UpdateSignature.Statement, URL?) async throws -> Void = { _, _ in },
     checkAttestation: @escaping @Sendable (String, String, String) async throws -> Void = {
         _, _, _ in
     },
