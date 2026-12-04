@@ -35,10 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Typing not handed over yet reaches the model before it is saved.
         TypingBuffer.flush()
-        guard let model else {
-            return updater?.commitPendingInstallForTermination() == false
-                ? .terminateCancel : .terminateNow
-        }
+        guard let model else { return .terminateNow }
         model.rememberPlace(in: model.pane)
         guard !model.isShuttingDown else { return .terminateLater }
         // Recordings that only wait lose nothing by quitting: they stay queued.
