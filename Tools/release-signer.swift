@@ -40,9 +40,11 @@ enum ReleaseSignerCLI {
         let salt, cipher, publicKeyDER, sealedBox: String
     }
 
+    /// The owner's own account of the last release they signed: the base of
+    /// the next review and the keys it is compared with. Its tag and commit
+    /// are kept with the backup key's notes, never taken from GitHub.
     struct ReleaseRecord: Codable {
-        let format, lastSignedTag: String
-        let lastSignedCommit: String?
+        let format, lastSignedTag, lastSignedCommit: String
         let pinnedKeyFingerprints: [String]
     }
 
@@ -326,6 +328,10 @@ enum ReleaseSignerCLI {
         print("Signed \(dmgName) with key \(UpdateSignature.fingerprint(of: loadedKey.publicKey))")
         print(
             "Uploaded \(sigName) to draft \(tag) and updated signing record. Review the draft on GitHub before publishing."
+        )
+        print("Signing record: \(tag) at \(localCommit).")
+        print(
+            "Keep that line with your backup key's notes: it rebuilds the record if this Mac is lost."
         )
     }
 
@@ -679,17 +685,22 @@ enum ReleaseSignerCLI {
                 "signing record not found at \(path). If it is lost, rebuild it from your notes as CONTRIBUTING.md says."
             )
         }
-        let record = try JSONDecoder().decode(ReleaseRecord.self, from: try Data(contentsOf: url))
+        let record: ReleaseRecord
+        do {
+            record = try JSONDecoder().decode(ReleaseRecord.self, from: try Data(contentsOf: url))
+        } catch DecodingError.keyNotFound(let key, _) {
+            throw CLIError.failed(
+                "signing record at \(path) lacks \(key.stringValue); rebuild it from your notes as CONTRIBUTING.md says."
+            )
+        }
         guard record.format == recordFormat else {
             throw CLIError.failed("unsupported signing record format: \(record.format)")
         }
         guard isPlainReleaseTag(record.lastSignedTag) else {
             throw CLIError.failed("invalid lastSignedTag in signing record.")
         }
-        if let commit = record.lastSignedCommit {
-            guard isCanonicalHex(commit, length: 40) else {
-                throw CLIError.failed("invalid lastSignedCommit in signing record.")
-            }
+        guard isCanonicalHex(record.lastSignedCommit, length: 40) else {
+            throw CLIError.failed("invalid lastSignedCommit in signing record.")
         }
         _ = try validateFingerprintPair(record.pinnedKeyFingerprints, label: "signing record")
         return record

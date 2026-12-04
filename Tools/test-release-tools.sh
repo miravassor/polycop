@@ -522,7 +522,8 @@ setup_mock_draft v0.5.5 "$COMMIT_055" true github-hosted
 sed "s/$COMMIT_050/$(printf '0%.0s' {1..40})/" "$RECORD" > "$WORK/moved-tag-record.json"
 expect_fail "expected 00000000" run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$WORK/moved-tag-record.json"
 
-run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$RECORD" >/dev/null
+run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$RECORD" > "$WORK/sign-055.out"
+grep -q "^Signing record: v0.5.5 at $COMMIT_055.$" "$WORK/sign-055.out" || fail "missing the record line to keep"
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.5.5.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.5.5"
 
 # 12. Key rotation on v0.6.0 (v0.5.5 pinned A+B; v0.6.0 pins C+B):
@@ -568,13 +569,14 @@ setup_mock_draft v0.6.1 "$COMMIT_061" true github-hosted
 run_sign "$PASS" v0.6.1 --key "$KEY_B" --record "$RECORD" >/dev/null
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.1.dmg.sig" | tr -d ' ')" = "2" ] || fail "expected 2 sig lines on v0.6.1"
 
-# 14. Disaster recovery (hand-rebuilt record without lastSignedCommit) and the default record path.
+# 14. Disaster recovery (record rebuilt by hand from the owner's notes) and the default record path.
 RECOVERY_RECORD="$WORK/recovery/release-record.json"
 mkdir -p "$WORK/recovery"
 cat > "$RECOVERY_RECORD" <<JSON
 {
   "format": "polycop-release-record-v1",
   "lastSignedTag": "v0.6.1",
+  "lastSignedCommit": "$COMMIT_061",
   "pinnedKeyFingerprints": [
     "$FP_C",
     "$FP_B"
@@ -584,6 +586,9 @@ JSON
 
 git -C "$REPO_DIR" checkout -q v0.6.2
 setup_mock_draft v0.6.2 "$COMMIT_062" true github-hosted
+grep -v lastSignedCommit "$RECOVERY_RECORD" > "$WORK/no-commit-record.json"
+expect_fail "lacks lastSignedCommit" \
+    run_sign "$PASS" v0.6.2 --key "$KEY_C" --record "$WORK/no-commit-record.json" --allow-keys "$FP_C,$FP_D"
 run_sign "$PASS" v0.6.2 --key "$KEY_C" --record "$RECOVERY_RECORD" --allow-keys "$FP_C,$FP_D" >/dev/null
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.2.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.2"
 grep -q "\"lastSignedCommit\" : \"$COMMIT_062\"" "$RECOVERY_RECORD" || fail "recovery record did not persist lastSignedCommit"
