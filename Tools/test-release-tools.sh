@@ -194,7 +194,10 @@ COMMIT_063="$(git -C "$REPO_DIR" rev-parse 'refs/tags/v0.6.3^{commit}')"
 # v0.5.5: normal descendant of v0.5.0 keeping A+B unchanged
 git -C "$REPO_DIR" checkout -q main
 printf 'release notes 0.5.5\n' > "$REPO_DIR/notes.txt"
-git -C "$REPO_DIR" add notes.txt
+mkdir -p "$REPO_DIR/Packages/WhisperFramework" "$REPO_DIR/App/Polycop.xcodeproj"
+printf '// build settings\n' > "$REPO_DIR/Packages/WhisperFramework/Package.swift"
+printf '// build phases\n' > "$REPO_DIR/App/Polycop.xcodeproj/project.pbxproj"
+git -C "$REPO_DIR" add notes.txt Packages/WhisperFramework/Package.swift App/Polycop.xcodeproj/project.pbxproj
 git -C "$REPO_DIR" commit -q -m "normal release 0.5.5"
 git -C "$REPO_DIR" tag v0.5.5
 COMMIT_055="$(git -C "$REPO_DIR" rev-parse 'refs/tags/v0.5.5^{commit}')"
@@ -488,6 +491,9 @@ printf 'polycop-sig-v1 p256 not-base64\n' > "$ASSETS_DIR/Polycop-0.5.5.dmg.sig"
 setup_mock_draft v0.5.5 "$COMMIT_055" true github-hosted
 run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$RECORD" > "$WORK/sign-055.out"
 grep -q "^Signing record: v0.5.5 at $COMMIT_055.$" "$WORK/sign-055.out" || fail "missing the record line to keep"
+for path in Packages/WhisperFramework/Package.swift App/Polycop.xcodeproj/project.pbxproj; do
+    grep -q "^ $path " "$WORK/sign-055.out" || fail "the review does not list $path"
+done
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.5.5.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.5.5"
 
 # 12. Key rotation on v0.6.0 (v0.5.5 pinned A+B; v0.6.0 pins C+B):

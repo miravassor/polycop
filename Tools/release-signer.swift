@@ -21,7 +21,7 @@ enum ReleaseSignerCLI {
     private static let minPassphraseLength = 16
     private static let updaterSignaturePath = "App/Polycop/Application/UpdateSignature.swift"
     private static let sensitivePaths = [
-        ".github", "Tools", "App/Polycop/Application/Update*",
+        ".github", "Tools", "Packages", "App/Polycop.xcodeproj", "App/Polycop/Application/Update*",
         "App/Polycop/Application/AppDelegate.swift", "App/Polycop/Application/PolycopApp.swift",
         "App/Polycop/Support/FileDigest.swift", "App/Polycop/Views/UpdateView.swift",
     ]
@@ -542,7 +542,9 @@ enum ReleaseSignerCLI {
         let logArgs = ["log", "--format=  %h %an: %s", "\(baseTag)..\(tag)"]
         let logText = stripControlCharacters(try runGit(logArgs, repoRoot: repoRoot))
         print(logText, terminator: logText.hasSuffix("\n") ? "" : "\n")
-        print("Sensitive files changed since \(baseTag) (.github, Tools, updater):")
+        print(
+            "Sensitive files changed since \(baseTag) (.github, Tools, Packages, the project, updater):"
+        )
         let diffArgs =
             ["-c", "core.quotePath=true", "diff", "--stat", "\(baseTag)..\(tag)", "--"]
             + sensitivePaths
