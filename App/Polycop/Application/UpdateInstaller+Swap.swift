@@ -47,37 +47,19 @@ nonisolated extension UpdateInstaller {
         OLD_VERSION="$7"
         LOGGER="$8"
 
-        ERR_FILE="$(/usr/bin/mktemp -t "$LOG_TAG" 2>/dev/null || echo /dev/null)"
-        cleanup_err() {
-            if [ "$ERR_FILE" != "/dev/null" ]; then
-                rm -f "$ERR_FILE" || true
-            fi
-        }
-        trap cleanup_err EXIT
-
         log_failure() {
-            step="$1"
-            detail="$(printf '%s' "$2" | /usr/bin/tr '\r\n\t' '   ' | /usr/bin/sed 's/  */ /g; s/^ //; s/ $//')"
-            "$LOGGER" -p user.err -t "$LOG_TAG" -- "$LOG_TAG: $step failed: $detail" || true
+            "$LOGGER" -p user.err -t "$LOG_TAG" -- "$LOG_TAG: $1 failed: $2" || true
         }
 
         run_step() {
             step="$1"
             shift
-            if "$@" >/dev/null 2>"$ERR_FILE"; then
+            if "$@" >/dev/null 2>&1; then
                 return 0
             else
                 rc=$?
             fi
-            detail=""
-            if [ "$ERR_FILE" != "/dev/null" ] && [ -s "$ERR_FILE" ]; then
-                detail="$(/usr/bin/tr '\r\n\t' '   ' <"$ERR_FILE" | /usr/bin/sed 's/  */ /g; s/^ //; s/ $//')"
-            fi
-            if [ -n "$detail" ]; then
-                log_failure "$step" "exit $rc ($detail)"
-            else
-                log_failure "$step" "exit $rc"
-            fi
+            log_failure "$step" "exit $rc"
             return "$rc"
         }
 
@@ -85,7 +67,7 @@ nonisolated extension UpdateInstaller {
         while kill -0 "$PID" 2>/dev/null; do
             i=$((i + 1))
             if [ "$i" -ge 300 ]; then
-                log_failure "wait-parent" "timed out waiting for process $PID to exit"
+                log_failure "wait-parent" "timeout"
                 exit 1
             fi
             sleep 0.1

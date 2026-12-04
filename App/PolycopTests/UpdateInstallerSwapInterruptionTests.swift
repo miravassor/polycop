@@ -84,18 +84,20 @@ func failingMoveAtAnyStepRollsBackToOriginalPolycop(step: Int) async throws {
     #expect(!FileManager.default.fileExists(atPath: fixture.stagingDir.path(percentEncoded: false)))
 }
 
-@Test func failingSwapStepLogsStepAndReasonToLogger() async throws {
-    let token = "polycop-swap-log-\(UUID().uuidString)"
-    let expectedSteps: [(step: Int, name: String)] = [
-        (1, "stage-to-sibling"),
-        (2, "target-to-backup"),
-        (3, "sibling-to-target"),
+@Test func failingSwapStepLogsOnlyStepAndExitStatusWithoutPathsOrStderr() async throws {
+    let secretStderr =
+        "mv: rename /Users/student-name/Applications/Polycop.app: Operation not permitted"
+    let expectedSteps: [(step: Int, name: String, exitCode: Int)] = [
+        (1, "stage-to-sibling", 11),
+        (2, "target-to-backup", 12),
+        (3, "sibling-to-target", 13),
     ]
     for entry in expectedSteps {
         let fixture = try await SwapFixture.make()
         defer { fixture.cleanup() }
         let env = try fixture.makeMoveShimEnvironment(
-            mode: "fail-log", targetStep: entry.step, message: token)
+            mode: "fail-log", targetStep: entry.step, message: secretStderr,
+            exitCode: entry.exitCode)
         let logger = try fixture.makeLoggerShim()
         let pid = try UpdateInstaller.launchSwapHelper(
             plan: fixture.plan, environment: env, loggerExecutable: logger.executable)
@@ -110,11 +112,13 @@ func failingMoveAtAnyStepRollsBackToOriginalPolycop(step: Int) async throws {
             ])
         #expect(args.count == 6)
         let line = args[5]
-        #expect(line.hasPrefix("\(UpdateInstaller.swapHelperLogTag): \(entry.name) failed: "))
-        #expect(line.contains("exit 1"))
-        #expect(line.contains(token))
-        #expect(line.contains("second line"))
-        #expect(!line.contains("\n"))
+        #expect(
+            line
+                == "\(UpdateInstaller.swapHelperLogTag): \(entry.name) failed: exit \(entry.exitCode)"
+        )
+        #expect(!line.contains("student-name"))
+        #expect(!line.contains("Operation not permitted"))
+        #expect(!line.contains("/"))
     }
 }
 
@@ -151,7 +155,7 @@ private struct SwapFixture {
     }
 
     func makeMoveShimEnvironment(
-        mode: String, targetStep: Int, message: String = ""
+        mode: String, targetStep: Int, message: String = "", exitCode: Int = 1
     ) throws -> [String: String] {
         let shimDir = work.appending(path: "bin")
         try FileManager.default.createDirectory(at: shimDir, withIntermediateDirectories: true)
@@ -177,8 +181,8 @@ private struct SwapFixture {
                         exit 1
                         ;;
                     fail-log)
-                        printf 'simulated failure %s\\nsecond line\\n' "\(message)" >&2
-                        exit 1
+                        printf '%s\\nsecond line\\n' "\(message)" >&2
+                        exit \(exitCode)
                         ;;
                     partial-fail)
                         mkdir -p "$2"
