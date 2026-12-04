@@ -287,8 +287,9 @@ enum ReleaseSignerCLI {
         let updatedRecord = ReleaseRecord(
             format: recordFormat, lastSignedTag: tag, lastSignedCommit: localCommit,
             pinnedKeyFingerprints: tagKeys.map(UpdateSignature.fingerprint(of:)))
-        // The script's umask (077) makes the record 0600; an atomic write
-        // replaces a link at the path rather than writing through it.
+        // The script's umask (077) makes a new record 0600, and one written
+        // by hand keeps its mode; an atomic write replaces a link at the path
+        // rather than writing through it.
         try FileManager.default.createDirectory(
             at: recordURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encodeJSON(updatedRecord).write(to: recordURL, options: .atomic)
@@ -409,11 +410,13 @@ enum ReleaseSignerCLI {
     ) throws {
         guard let baseCommit = gitRevParse("refs/tags/\(baseTag)^{commit}", repoRoot: repoRoot)
         else {
-            throw CLIError.failed("local git tag '\(baseTag)' (from signing record) not found.")
+            throw CLIError.failed(
+                "local git tag '\(baseTag)' (from signing record) not found. If you discarded its signed draft, set the record back (CONTRIBUTING.md)."
+            )
         }
         if let recordedCommit, baseCommit != recordedCommit {
             throw CLIError.failed(
-                "local git tag '\(baseTag)' points to \(baseCommit), expected \(recordedCommit) from signing record."
+                "local git tag '\(baseTag)' points to \(baseCommit), expected \(recordedCommit) from signing record. If you discarded its signed draft and tagged again, set the record back (CONTRIBUTING.md)."
             )
         }
         guard tag != baseTag else {

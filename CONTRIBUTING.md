@@ -65,7 +65,7 @@ Each update is its own pull request.
        Tools/sign-release.sh vX.Y.Z --key <primary-key-file>
 
    The script keeps its signing record at `~/.config/polycop/release-record.json`
-   (mode `0600`; `--record <file>` names another): the last signed tag, its
+   (`--record <file>` names another): the last signed tag, its
    commit and the two key fingerprints that release pins. It never reads
    GitHub's latest release. The first signed release, the first to ship the
    updater, creates the record from the release before it, restating the two
@@ -74,8 +74,8 @@ Each update is its own pull request.
        Tools/sign-release.sh vX.Y.Z --key <primary-key-file> \
            --init-since <previous-tag> --allow-keys <primary-fp>,<backup-fp>
 
-   `--init-since` is refused from a release that already ships the updater: a
-   lost record is rebuilt as "Losing the primary key" below says.
+   `--init-since` is refused once an earlier release ships the updater: a lost
+   record is rebuilt as "Losing the primary key" below says.
 
    Pass `--dry-run` to run every check and print the review without signing,
    uploading or updating the record. The script refuses unless the checkout is
@@ -98,13 +98,14 @@ Each update is its own pull request.
    script then signs the canonical release statement, uploads
    `Polycop-X.Y.Z.dmg.sig` to the draft in place of any file of that name,
    updates the record and prints it as `Signing record: vX.Y.Z at <commit>.`
-   Keep that line with the backup key's notes: it rebuilds the record if this
-   Mac is lost.
+   Add that line to the backup key's notes: it rebuilds the record if this Mac
+   is lost.
 
-   The record's last release is never signed again. If a signed draft is
-   discarded rather than published, set the record back to the release signed
-   before it, as step 2 of "Losing the primary key" writes it, before signing a
-   new draft.
+   Discarding a draft does not withdraw its signature: whoever holds the account
+   could still publish that build, so sign only a build you would publish. The
+   record's last release is never signed again. If a signed draft is discarded,
+   or drafted again, set the record back to the release signed before it, from
+   its line in your notes, as step 2 of "Losing the primary key" writes it.
 8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
    Check for Updates finds a release only once it is published.
 
@@ -112,8 +113,9 @@ Each update is its own pull request.
 
 In-app updates verify `Polycop-X.Y.Z.dmg.sig` against two P-256 public keys
 pinned in `App/Polycop/Application/UpdateSignature.swift` (see
-[SECURITY.md](SECURITY.md) for what is checked). Neither private key nor the
-local signing record ever touches GitHub or the repository:
+[SECURITY.md](SECURITY.md) for what is checked). Neither private key ever
+touches GitHub or the repository, and the signing record stays on the signing
+Mac:
 
 * **Creating keys.** Run `Tools/make-release-key.sh --primary <path>` to create
   a Secure Enclave P-256 key on the signing Mac (Touch ID required), and
@@ -123,14 +125,14 @@ local signing record ever touches GitHub or the repository:
   file or writing through a link, and print only the SHA-256 fingerprint and
   Base64 public key to pin in `UpdateSignature.pinnedPublicKeys`. Keep the
   primary key file on the signing Mac, and store the backup key file, its
-  passphrase, both key fingerprints and the last `Signing record` line apart
+  passphrase, both key fingerprints and each `Signing record` line apart
   offline (for example in a password manager).
 * **Losing the primary key (or moving to a new Mac).**
   1. On the new Mac, create a new primary key with
      `Tools/make-release-key.sh --primary <path>`.
   2. Rebuild `~/.config/polycop/release-record.json` by hand from your offline
      notes, never from the release page: the tag and commit of the last
-     `Signing record` line you kept, and the two fingerprints that release pins:
+     `Signing record` line in them, and the two fingerprints that release pins:
 
          {
            "format": "polycop-release-record-v1",
