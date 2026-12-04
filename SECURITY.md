@@ -49,8 +49,8 @@ identifier.
   line is a valid P-256 ECDSA signature under one of the two public keys built
   into the app: a primary key held in the maintainer's Mac Secure Enclave
   (requiring Touch ID per release) and an encrypted offline backup key (stored
-  apart and used for recovery, or alongside a new primary key after a
-  primary-key rotation while earlier copies remain in use). Lines whose first
+  apart, used for recovery and, after a primary-key rotation, alone for as long
+  as earlier copies remain in use). Lines whose first
   two words are not `polycop-sig-v1 p256` are skipped so the format can grow
   without a new asset, while any blank line, leading space, carriage return or
   malformed `polycop-sig-v1 p256` line refuses the whole file. The signature

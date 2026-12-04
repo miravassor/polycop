@@ -64,33 +64,47 @@ Each update is its own pull request.
 
        Tools/sign-release.sh vX.Y.Z --key <primary-key-file>
 
-   On the very first signed release (before a local signing record exists),
-   initialize the record with the previous release tag and the two pinned key
-   fingerprints:
+   The script keeps its signing record at `~/.config/polycop/release-record.json`
+   (mode `0600`; `--record <file>` names another): the last signed tag, its
+   commit and the two key fingerprints that release pins. It never reads
+   GitHub's latest release. The first signed release, the first to ship the
+   updater, creates the record from the release before it, restating the two
+   fingerprints after comparing them with your notes:
 
        Tools/sign-release.sh vX.Y.Z --key <primary-key-file> \
            --init-since <previous-tag> --allow-keys <primary-fp>,<backup-fp>
 
-   Pass `--dry-run` to run every verification check and print the review
-   without signing, uploading or updating the record. The script refuses unless
-   the checkout is clean and `HEAD` is at `vX.Y.Z`, compiles the signer fresh
-   into a temporary folder from the tag's own `UpdateSignature.swift` and
-   `FileDigest.swift`, reads the last signed tag, commit and pinned key
-   fingerprints from `release-record.json` beside the primary key (or the path
-   passed to `--record`, always outside the repository; GitHub's latest release
-   is never read), checks git ancestry and pinned-key continuity (refusing any
-   key change unless restated with `--allow-keys` and requiring the signing key
-   to be pinned by the last signed release), downloads the draft's disk image,
-   checks its size, local SHA-256 and GitHub build provenance attestation
-   against the tag's commit, and prints the commits and sensitive files changed
-   since the last signed release (without a pager and with control characters
-   stripped). Match each printed commit against your own record of changes you
-   merged (do not rely on GitHub alone if the account may be compromised)
-   before approving Touch ID (or entering the backup key passphrase); the
+   `--init-since` is refused from a release that already ships the updater: a
+   lost record is rebuilt as "Losing the primary key" below says.
+
+   Pass `--dry-run` to run every check and print the review without signing,
+   uploading or updating the record. The script refuses unless the checkout is
+   clean and `HEAD` is at `vX.Y.Z`. It compiles the signer fresh into a
+   temporary folder from the tag's own `UpdateSignature.swift` and
+   `FileDigest.swift`, checks that the tag descends from the record's commit and
+   that the keys in the tag's `UpdateSignature.pinnedPublicKeys` are the
+   record's (refusing a change not restated with `--allow-keys`, and a signing
+   key the record does not pin), downloads the draft's disk image, and checks
+   its size, its SHA-256 and GitHub's build provenance attestation against the
+   tag's commit. It then prints the commits and the sensitive files (`.github`,
+   `Tools`, `Packages`, the Xcode project and the updater's files) changed since
+   the record's release, without a pager and with control characters stripped.
+
+   Before approving Touch ID (or entering the backup key's passphrase), match
+   each commit against your own list of what you merged, not GitHub alone, which
+   a compromised account controls. The key check covers
+   `UpdateSignature.pinnedPublicKeys` only, so read each updater file in the
+   sensitive list in full: code there could verify against another list. The
    script then signs the canonical release statement, uploads
-   `Polycop-X.Y.Z.dmg.sig` to the draft (appending a line if a trusted
-   signature file is already attached, unless `--clobber` is given), and
-   updates the local signing record.
+   `Polycop-X.Y.Z.dmg.sig` to the draft in place of any file of that name,
+   updates the record and prints it as `Signing record: vX.Y.Z at <commit>.`
+   Keep that line with the backup key's notes: it rebuilds the record if this
+   Mac is lost.
+
+   The record's last release is never signed again. If a signed draft is
+   discarded rather than published, set the record back to the release signed
+   before it, as step 2 of "Losing the primary key" writes it, before signing a
+   new draft.
 8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
    Check for Updates finds a release only once it is published.
 
@@ -106,22 +120,22 @@ local signing record ever touches GitHub or the repository:
   `Tools/make-release-key.sh --backup <path>` to create a passphrase-encrypted
   offline P-256 backup key (PBKDF2-HMAC-SHA256 and AES-256-GCM). Both refuse
   paths inside the repository, write mode `0600` without overwriting an existing
-  file, and print only the SHA-256 fingerprint and Base64 public key to pin in
-  `UpdateSignature.pinnedPublicKeys`. Keep the primary key file on the signing
-  Mac (where `Tools/sign-release.sh` keeps `release-record.json` beside it in
-  mode `0600`), and store the backup key file, its passphrase and both key
-  fingerprints apart offline (for example in a password manager).
+  file or writing through a link, and print only the SHA-256 fingerprint and
+  Base64 public key to pin in `UpdateSignature.pinnedPublicKeys`. Keep the
+  primary key file on the signing Mac, and store the backup key file, its
+  passphrase, both key fingerprints and the last `Signing record` line apart
+  offline (for example in a password manager).
 * **Losing the primary key (or moving to a new Mac).**
   1. On the new Mac, create a new primary key with
      `Tools/make-release-key.sh --primary <path>`.
-  2. Rebuild `release-record.json` beside the new primary key by hand using the
-     last published release tag and its two SHA-256 key fingerprints from your
-     offline notes (the optional `lastSignedCommit` field is filled in
-     automatically on the next signature):
+  2. Rebuild `~/.config/polycop/release-record.json` by hand from your offline
+     notes, never from the release page: the tag and commit of the last
+     `Signing record` line you kept, and the two fingerprints that release pins:
 
          {
            "format": "polycop-release-record-v1",
            "lastSignedTag": "vX.Y.Z",
+           "lastSignedCommit": "<commit>",
            "pinnedKeyFingerprints": [
              "<old-primary-sha256-fingerprint>",
              "<backup-sha256-fingerprint>"
@@ -134,18 +148,17 @@ local signing record ever touches GitHub or the repository:
      restating the new fingerprints:
 
          Tools/sign-release.sh vA.B.C --key <backup-key-file> \
-             --record <record-file> --allow-keys <new-primary-fp>,<backup-fp>
+             --allow-keys <new-primary-fp>,<backup-fp>
 
      No signature from the new primary key is needed on the rotation release
      itself, because copies from before the rotation verify the backup key and
      copies of the rotation release only install strictly newer releases.
-  4. Because Polycop reads only the latest release, sign each subsequent
-     release with both the new primary key (`Tools/sign-release.sh vA.B.D --key <new-primary-key-file>`)
-     and the backup key (`Tools/sign-release.sh vA.B.D --key <backup-key-file> --record <record-file>`)
-     for as long as copies from before the rotation remain in use; once signing
-     with the backup key stops, copies still on a version from before the
-     rotation refuse in-app updates and their users download once by hand from
-     the release page.
+  4. Sign each later release with the backup key alone
+     (`Tools/sign-release.sh vA.B.D --key <backup-key-file>`) for as long as
+     copies from before the rotation remain in use: both they and later copies
+     pin the backup key. Then sign with the new primary key; copies still on a
+     version from before the rotation refuse in-app updates from that release,
+     and their users download it once by hand from the release page.
 * **Replacing the backup key.** If the backup key is lost or suspected
   compromised, create a new backup key with
   `Tools/make-release-key.sh --backup <path>`, replace the old backup public key
