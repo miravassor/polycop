@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// swiftlint:disable file_length
+
 import Foundation
+import OSLog
 import Testing
 import os
 
@@ -226,6 +229,49 @@ import os
 
     #expect(updater.commitPendingInstallForTermination())
     #expect(relaunches.withLock { $0 } == [false])
+}
+
+@MainActor
+@Test func plainQuitStillQuitsAndRemovesStagedCopyWhenHelperCannotStart() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let stagingDir = URL.temporaryDirectory.appending(
+        path: "polycop-staged-plain-quit-\(UUID().uuidString)")
+    let appURL = stagingDir.appending(path: "Polycop.app")
+    try FileManager.default.createDirectory(at: appURL, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: stagingDir) }
+
+    let staged = UpdateInstaller.StagedUpdate(
+        appURL: appURL, stagingDirectory: stagingDir, version: "0.5.0")
+    var env = makeTestEnvironment(fetchLatest: { release }, staged: staged)
+    env.launchSwap = { _, _ in throw UpdateError.swapHelperFailed }
+
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease != nil }
+    updater.isSheetPresented = false
+
+    updater.startInstall()
+    try await waitUntil { updater.phase == .readyToRestart(staged) }
+
+    let beforeLog = Date.now.addingTimeInterval(-0.5)
+    #expect(updater.commitPendingInstallForTermination())
+    #expect(updater.phase == .idle)
+    #expect(!updater.isSheetPresented)
+    #expect(!FileManager.default.fileExists(atPath: stagingDir.path(percentEncoded: false)))
+
+    let loggedFailure = try await DispatchQueue.global(qos: .utility).run {
+        let store = try OSLogStore(scope: .currentProcessIdentifier)
+        let predicate = NSPredicate(
+            format: "subsystem == %@ AND category == %@",
+            "io.github.miravassor.Polycop", "updates")
+        let entries = try store.getEntries(
+            at: store.position(date: beforeLog), matching: predicate)
+        return entries.compactMap { $0 as? OSLogEntryLog }.contains { entry in
+            entry.level == .error
+                && entry.composedMessage.hasPrefix("the update swap did not run:")
+        }
+    }
+    #expect(loggedFailure)
 }
 
 @MainActor
