@@ -57,7 +57,7 @@ write_update_signature() {
         /^[[:space:]]*static let pinnedPublicKeys: \[String\] = \[/ {
             print "    static let pinnedPublicKeys: [String] = [" pins "]"
             replaced++
-            if ($0 !~ /\]/) in_array = 1
+            if ($0 !~ /= \[.*\]/) in_array = 1
             next
         }
         in_array {
