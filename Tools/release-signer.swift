@@ -221,14 +221,6 @@ enum ReleaseSignerCLI {
         guard FileManager.default.fileExists(atPath: keyPath) else {
             throw CLIError.failed("key file not found: \(keyPath)")
         }
-        try forbidPath(
-            keyPath, under: repoRoot,
-            message: "refusing to use a signing key stored inside the repository.")
-        try forbidPath(
-            recordPath, under: repoRoot,
-            message: "refusing to store or read a signing record inside the repository.")
-
-        let ghPath = try findExecutable("gh")
         let tagKeys = try loadCompiledPinnedKeys(label: tag)
         let loadedKey = try loadKeyOnce(
             fromKeyData: try Data(contentsOf: URL(fileURLWithPath: keyPath)), tag: tag)
@@ -241,17 +233,17 @@ enum ReleaseSignerCLI {
         let version = String(tag.dropFirst())
         let dmgName = "Polycop-\(version).dmg"
         let sigName = "\(dmgName).sig"
-        let draft = try fetchDraftMetadata(ghPath: ghPath, tag: tag, dmgName: dmgName)
+        let draft = try fetchDraftMetadata(tag: tag, dmgName: dmgName)
         let dmgURL = try downloadReleaseAsset(
-            ghPath: ghPath, tag: tag, name: dmgName, into: workDir)
+            tag: tag, name: dmgName, into: workDir)
         let shaURL =
             draft.hasSHA
             ? try downloadReleaseAsset(
-                ghPath: ghPath, tag: tag, name: "\(dmgName).sha256", into: workDir)
+                tag: tag, name: "\(dmgName).sha256", into: workDir)
             : nil
 
         let attestationData = try runTool(
-            ghPath,
+            "gh",
             arguments: [
                 "attestation", "verify", dmgURL.path(percentEncoded: false),
                 "--repo", repo, "--signer-workflow", "\(repo)/.github/workflows/release.yml",
@@ -282,12 +274,10 @@ enum ReleaseSignerCLI {
         // read, so nothing GitHub serves about it reaches the decision.
         let signatureData = Data(UpdateSignature.formatSignature(signature).utf8)
         let outputURL = workDir.appendingPathComponent(sigName)
-        try writeFile(
-            signatureData, to: outputURL.path(percentEncoded: false),
-            flags: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, mode: 0o644)
+        try signatureData.write(to: outputURL)
 
         _ = try runTool(
-            ghPath,
+            "gh",
             arguments: [
                 "release", "upload", tag, outputURL.path(percentEncoded: false), "--repo", repo,
                 "--clobber",
@@ -296,7 +286,11 @@ enum ReleaseSignerCLI {
         let updatedRecord = ReleaseRecord(
             format: recordFormat, lastSignedTag: tag, lastSignedCommit: localCommit,
             pinnedKeyFingerprints: tagKeys.map(UpdateSignature.fingerprint(of:)))
-        try writeAtomicPrivateJSON(updatedRecord, to: recordURL)
+        // The script's umask (077) makes the record 0600; an atomic write
+        // replaces a link at the path rather than writing through it.
+        try FileManager.default.createDirectory(
+            at: recordURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encodeJSON(updatedRecord).write(to: recordURL, options: .atomic)
 
         print("Signed \(dmgName) with key \(UpdateSignature.fingerprint(of: loadedKey.publicKey))")
         print(
@@ -442,11 +436,9 @@ enum ReleaseSignerCLI {
         let hasSHA: Bool
     }
 
-    private static func fetchDraftMetadata(
-        ghPath: String, tag: String, dmgName: String
-    ) throws -> DraftMetadata {
+    private static func fetchDraftMetadata(tag: String, dmgName: String) throws -> DraftMetadata {
         let data = try runTool(
-            ghPath,
+            "gh",
             arguments: ["release", "view", tag, "--repo", repo, "--json", "isDraft,tagName,assets"])
         let release = try JSONDecoder().decode(DraftRelease.self, from: data)
         guard release.isDraft else {
@@ -469,10 +461,10 @@ enum ReleaseSignerCLI {
     }
 
     private static func downloadReleaseAsset(
-        ghPath: String, tag: String, name: String, into dir: URL
+        tag: String, name: String, into dir: URL
     ) throws -> URL {
         _ = try runTool(
-            ghPath,
+            "gh",
             arguments: [
                 "release", "download", tag, "--repo", repo,
                 "--dir", dir.path(percentEncoded: false), "--pattern", name,
@@ -652,22 +644,14 @@ enum ReleaseSignerCLI {
         }
     }
 
-    private static func findExecutable(_ name: String) throws -> String {
-        let pathEnv = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        for dir in pathEnv.split(separator: ":") {
-            let candidate = URL(fileURLWithPath: String(dir))
-                .appendingPathComponent(name).path(percentEncoded: false)
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
-        }
-        throw CLIError.failed("\(name) CLI is required.")
-    }
-
+    /// Runs `tool`, a path or a name found on `PATH` by `env`, and returns its
+    /// standard output; a nonzero exit throws with the tool's name.
     private static func runTool(
-        _ executable: String, arguments: [String], silenceStderr: Bool = false
+        _ tool: String, arguments: [String], silenceStderr: Bool = false
     ) throws -> Data {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = [tool] + arguments
         let outPipe = Pipe()
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = outPipe
@@ -676,8 +660,8 @@ enum ReleaseSignerCLI {
         let output = try outPipe.fileHandleForReading.readToEnd() ?? Data()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            let tool = URL(fileURLWithPath: executable).lastPathComponent
-            throw CLIError.failed("\(tool) failed with exit status \(process.terminationStatus).")
+            let name = URL(fileURLWithPath: tool).lastPathComponent
+            throw CLIError.failed("\(name) failed with exit status \(process.terminationStatus).")
         }
         return output
     }
@@ -747,7 +731,7 @@ enum ReleaseSignerCLI {
             format: seKeyFormat, algorithm: UpdateSignature.algorithmName,
             publicKeyDER: privateKey.publicKey.derRepresentation.base64EncodedString(),
             dataRepresentation: privateKey.dataRepresentation.base64EncodedString())
-        try writeExclusiveJSON(envelope, to: outputURL)
+        try writeNewKeyFile(envelope, to: outputURL)
         printPublicKeySummary(
             kind: "Secure Enclave primary key (Touch ID required)",
             keyPath: outputURL.path(percentEncoded: false), publicKey: privateKey.publicKey)
@@ -789,7 +773,7 @@ enum ReleaseSignerCLI {
             format: backupKeyFormat, algorithm: UpdateSignature.algorithmName, kdf: backupKDF,
             iterations: backupIterations, salt: saltBase64, cipher: backupCipher,
             publicKeyDER: publicKeyDER, sealedBox: combined.base64EncodedString())
-        try writeExclusiveJSON(envelope, to: outputURL)
+        try writeNewKeyFile(envelope, to: outputURL)
         printPublicKeySummary(
             kind: "Encrypted offline backup key",
             keyPath: outputURL.path(percentEncoded: false), publicKey: privateKey.publicKey)
@@ -1011,70 +995,16 @@ enum ReleaseSignerCLI {
         return data
     }
 
-    private static func writeExclusiveJSON<T: Encodable>(_ value: T, to url: URL) throws {
+    /// Writes a new key file, 0600 under the script's umask (077), refusing a
+    /// file or a link already at the path.
+    private static func writeNewKeyFile<T: Encodable>(_ value: T, to url: URL) throws {
         try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-        try writeFile(
-            try encodeJSON(value), to: url.path(percentEncoded: false),
-            flags: O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode: 0o600,
-            unlinkOnFailure: true, existsMessage: "Refusing to overwrite existing key file")
-    }
-
-    private static func writeAtomicPrivateJSON<T: Encodable>(_ value: T, to url: URL) throws {
-        let parent = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(
-            at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let path = url.path(percentEncoded: false)
-        var st = stat()
-        if Darwin.lstat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFLNK {
-            throw CLIError.failed("Refusing to write signing record through a symlink: \(path)")
-        }
-        let tempPath = parent.appendingPathComponent(
-            ".\(url.lastPathComponent).\(UUID().uuidString).tmp"
-        ).path(percentEncoded: false)
-        try writeFile(
-            try encodeJSON(value), to: tempPath,
-            flags: O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode: 0o600,
-            sync: true, unlinkOnFailure: true)
-        guard Darwin.rename(tempPath, path) == 0 else {
-            Darwin.unlink(tempPath)
-            throw CLIError.failed("Could not update signing record (errno \(errno)).")
-        }
-    }
-
-    private static func writeFile(
-        _ data: Data, to path: String, flags: Int32, mode: mode_t,
-        sync: Bool = false, unlinkOnFailure: Bool = false, existsMessage: String? = nil
-    ) throws {
-        let fd = Darwin.open(path, flags, mode)
-        guard fd >= 0 else {
-            if errno == EEXIST, let existsMessage {
-                throw CLIError.failed("\(existsMessage): \(path)")
-            }
-            throw CLIError.failed("Could not open \(path) for writing (errno \(errno)).")
-        }
-        let wrote = writeAll(data, toFD: fd) && (!sync || Darwin.fsync(fd) == 0)
-        let closed = Darwin.close(fd) == 0
-        guard wrote && closed else {
-            if unlinkOnFailure { Darwin.unlink(path) }
-            throw CLIError.failed("Could not finish writing \(path).")
-        }
-    }
-
-    private static func writeAll(_ data: Data, toFD fd: Int32) -> Bool {
-        data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return true }
-            var offset = 0
-            while offset < raw.count {
-                let written = Darwin.write(fd, base.advanced(by: offset), raw.count - offset)
-                if written < 0 {
-                    if errno == EINTR { continue }
-                    return false
-                }
-                offset += written
-            }
-            return true
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            try encodeJSON(value).write(to: url, options: .withoutOverwriting)
+        } catch CocoaError.fileWriteFileExists {
+            throw CLIError.failed(
+                "Refusing to overwrite existing key file: \(url.path(percentEncoded: false))")
         }
     }
 

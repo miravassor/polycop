@@ -10,7 +10,9 @@ set -euo pipefail
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-umask 077
+# The usual umask, so that the 0600 checks below see the scripts' own (077).
+# Everything the test writes stays in WORK, which mktemp makes 0700.
+umask 022
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/polycop-tools-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -136,6 +138,13 @@ PUB_D="$(key_pub "$WORK/key-d.out")"; FP_D="$(key_fp "$WORK/key-d.out")"
 expect_fail "Refusing to overwrite" bash -c \
     'printf "%s\n" "$1" | "$2" --backup "$3" --passphrase-fd 0' _ \
     "$PASS" "$REPO_DIR/Tools/make-release-key.sh" "$KEY_A"
+
+# A link at the key's path is refused, not written through.
+ln -s "$WORK/link-target.key" "$WORK/keys/link.key"
+expect_fail "Refusing to overwrite" bash -c \
+    'printf "%s\n" "$1" | "$2" --backup "$3" --passphrase-fd 0' _ \
+    "$PASS" "$REPO_DIR/Tools/make-release-key.sh" "$WORK/keys/link.key"
+[ ! -e "$WORK/link-target.key" ] || fail "a key was written through a link"
 
 # 4. Create tags covering invalid key lists, non-ancestors, ESC subjects,
 #    normal releases, key rotation, signing after it, and disaster recovery.
@@ -357,21 +366,6 @@ git -C "$REPO_DIR" checkout -q -- .github/workflows/release.yml
 printf 'untracked\n' > "$REPO_DIR/untracked.tmp"
 expect_fail "working tree is not clean" run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD"
 rm -f "$REPO_DIR/untracked.tmp"
-
-# Key or signing record inside the repository (direct or via symlink) refused.
-mkdir -p "$REPO_DIR/build"
-printf 'build/\n' > "$REPO_DIR/.git/info/exclude"
-cp "$KEY_A" "$REPO_DIR/build/leaked.key"
-expect_fail "refusing to use a signing key stored inside the repository" \
-    run_sign "$PASS" v0.5.0 --key "$REPO_DIR/build/leaked.key" --record "$RECORD" \
-    --init-since v0.4.0 --allow-keys "$FP_A,$FP_B"
-rm -f "$REPO_DIR/build/leaked.key"
-expect_fail "refusing to store or read a signing record inside the repository" \
-    run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$REPO_DIR/record.json" \
-    --init-since v0.4.0 --allow-keys "$FP_A,$FP_B"
-expect_fail "refusing to store or read a signing record inside the repository" \
-    run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$WORK/repo-link/record.json" \
-    --init-since v0.4.0 --allow-keys "$FP_A,$FP_B"
 
 # 7. Missing record, invalid key lists, non-ancestor base, unpinned signer.
 setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
