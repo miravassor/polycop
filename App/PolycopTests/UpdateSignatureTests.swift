@@ -220,7 +220,7 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
     }
 }
 
-@Test func verifyReleaseSucceedsEndToEndAndRejectsOlderOrEqualVersions() async throws {
+@Test func verifyReleaseSucceedsEndToEnd() async throws {
     let key = P256.Signing.PrivateKey()
     let pinned = [key.publicKey.derRepresentation.base64EncodedString()]
     let digest = String(repeating: "c", count: 64)
@@ -236,21 +236,10 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
     defer { SignatureStubProtocol.unregister(path) }
     let release = try makeSignedRelease(
         version: "0.5.0", size: 2048, digest: digest, sigURL: sigURL)
-    let policy = UpdateSignature.FetchPolicy(configuration: configuration, allowsTestHosts: false)
 
     try await UpdateSignature.verifyRelease(
-        release, digest: digest, currentVersion: "0.4.0", pinnedKeys: pinned, policy: policy)
+        release, digest: digest, pinnedKeys: pinned, configuration: configuration)
     #expect(UpdateSignature.fingerprint(of: key.publicKey).count == 64)
-
-    // Rollback attack: valid signature over an older or equal version is refused.
-    await #expect(throws: UpdateSignature.Failure.notNewerVersion) {
-        try await UpdateSignature.verifyRelease(
-            release, digest: digest, currentVersion: "0.5.0", pinnedKeys: pinned, policy: policy)
-    }
-    await #expect(throws: UpdateSignature.Failure.notNewerVersion) {
-        try await UpdateSignature.verifyRelease(
-            release, digest: digest, currentVersion: "0.6.0", pinnedKeys: pinned, policy: policy)
-    }
 }
 
 @Test func verifyReleaseRejectsEmptyKeysWithoutNetworkAndRejectsContentLengthOverflow() async throws
@@ -269,9 +258,7 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         version: "0.5.0", size: 1024, digest: digest, sigURL: untouchedURL)
     await #expect(throws: UpdateSignature.Failure.noPinnedKeys) {
         try await UpdateSignature.verifyRelease(
-            release, digest: digest, currentVersion: "0.4.0", pinnedKeys: [],
-            policy: UpdateSignature.FetchPolicy(
-                configuration: untouchedConfig, allowsTestHosts: false))
+            release, digest: digest, pinnedKeys: [], configuration: untouchedConfig)
     }
     #expect(!called.withLock { $0 })
 
@@ -287,9 +274,7 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         version: "0.5.0", size: 1024, digest: digest, sigURL: headerHugeURL)
     await #expect(throws: UpdateSignature.Failure.invalidSignature) {
         try await UpdateSignature.verifyRelease(
-            headerRelease, digest: digest, currentVersion: "0.4.0", pinnedKeys: pinned,
-            policy: UpdateSignature.FetchPolicy(
-                configuration: headerHugeConfig, allowsTestHosts: false))
+            headerRelease, digest: digest, pinnedKeys: pinned, configuration: headerHugeConfig)
     }
 }
 
@@ -303,7 +288,7 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         version: "0.5.0", size: 1024, digest: digest, sigURL: nil)
     await #expect(throws: UpdateSignature.Failure.missingSignature) {
         try await UpdateSignature.verifyRelease(
-            noSigRelease, digest: digest, currentVersion: "0.4.0", pinnedKeys: pinned)
+            noSigRelease, digest: digest, pinnedKeys: pinned)
     }
 
     // 404 response
@@ -315,9 +300,7 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         version: "0.5.0", size: 1024, digest: digest, sigURL: missingURL)
     await #expect(throws: UpdateSignature.Failure.missingSignature) {
         try await UpdateSignature.verifyRelease(
-            missingRelease, digest: digest, currentVersion: "0.4.0", pinnedKeys: pinned,
-            policy: UpdateSignature.FetchPolicy(
-                configuration: missingConfig, allowsTestHosts: false))
+            missingRelease, digest: digest, pinnedKeys: pinned, configuration: missingConfig)
     }
 
     // Oversized body streamed without Content-Length
@@ -330,19 +313,15 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         version: "0.5.0", size: 1024, digest: digest, sigURL: hugeURL)
     await #expect(throws: UpdateSignature.Failure.invalidSignature) {
         try await UpdateSignature.verifyRelease(
-            hugeRelease, digest: digest, currentVersion: "0.4.0", pinnedKeys: pinned,
-            policy: UpdateSignature.FetchPolicy(configuration: hugeConfig, allowsTestHosts: false))
+            hugeRelease, digest: digest, pinnedKeys: pinned, configuration: hugeConfig)
     }
 
     // Untrusted redirect on .dmg.sig
     let server = try RedirectingServer(location: "https://example.com/Polycop-0.5.0.dmg.sig")
     defer { server.stop() }
     let redirectURL = try await server.start()
-    await #expect(throws: UpdateSignature.Failure.untrustedRedirect) {
-        _ = try await UpdateSignature.fetchSignature(
-            from: redirectURL,
-            policy: UpdateSignature.FetchPolicy(
-                configuration: ModelDownloader.configuration, allowsTestHosts: true))
+    await #expect(throws: UpdateCheck.Failure.unexpectedPage) {
+        _ = try await UpdateSignature.fetchSignature(from: redirectURL, allowsTestHosts: true)
     }
 }
 

@@ -82,7 +82,7 @@ func untrustedAssetDownloadURLsAreIgnored(assetURL: String) throws {
 @Test func checksumFallbackFileProvidesDigestWhenFieldIsAbsent() async throws {
     let digest = String(repeating: "b", count: 64)
     let path = "/checksum-\(UUID().uuidString).sha256"
-    let url = try stubURL(path: path)
+    let url = try stubURL(host: "github.com", path: path)
     let configuration = AttestationStubProtocol.register(for: path) {
         (200, Data("\(digest)  Polycop-0.5.0.dmg\n".utf8))
     }
@@ -166,6 +166,23 @@ func mismatchedAttestationIsRejected(kind: AttestationMismatch) {
     await #expect(throws: UpdateCheck.Failure.unexpectedPage) {
         _ = try await UpdateCheck.fetchChecksum(
             from: url, expectedName: "Polycop-0.5.0.dmg", allowsTestHosts: true)
+    }
+}
+
+@Test func checksumFetchRejectsContentLengthOverflow() async throws {
+    let digest = String(repeating: "b", count: 64)
+    let path = "/checksum-overflow-\(UUID().uuidString).sha256"
+    let url = try stubURL(host: "github.com", path: path)
+    let configuration = AttestationStubProtocol.register(
+        for: path, headers: ["Content-Length": "4097"]
+    ) {
+        (200, Data("\(digest)  Polycop-0.5.0.dmg\n".utf8))
+    }
+    defer { AttestationStubProtocol.unregister(path) }
+
+    await #expect(throws: UpdateCheck.Failure.missingChecksum) {
+        _ = try await UpdateCheck.fetchChecksum(
+            from: url, expectedName: "Polycop-0.5.0.dmg", configuration: configuration)
     }
 }
 
@@ -254,12 +271,19 @@ private func provenanceJSON(_ sample: ProvenanceSample) -> Data {
 
 private final class AttestationStubProtocol: URLProtocol, @unchecked Sendable {
     private static let handlers = OSAllocatedUnfairLock(
-        initialState: [String: @Sendable () -> (Int, Data)]())
+        initialState: [String: @Sendable () -> (Int, Data, [String: String]?)]())
 
     static func register(
-        for path: String, handler: @escaping @Sendable () -> (Int, Data)
+        for path: String,
+        headers: [String: String]? = nil,
+        handler: @escaping @Sendable () -> (Int, Data)
     ) -> URLSessionConfiguration {
-        handlers.withLock { $0[path] = handler }
+        handlers.withLock {
+            $0[path] = {
+                let (status, data) = handler()
+                return (status, data, headers)
+            }
+        }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [AttestationStubProtocol.self]
         return configuration
@@ -275,10 +299,10 @@ private final class AttestationStubProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let url = request.url else { return }
         let handler = Self.handlers.withLock { $0[url.path()] }
-        let (status, body) = handler?() ?? (404, Data())
+        let (status, body, headers) = handler?() ?? (404, Data(), nil)
         guard
             let response = HTTPURLResponse(
-                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)
+                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)

@@ -70,9 +70,8 @@ extension Updater {
         static let live = Environment(
             fetchLatest: { try await UpdateCheck.latest() },
             resolveDigest: { try await UpdateCheck.resolveDigest(for: $0) },
-            verifyReleaseSignature: { release, digest, currentVersion in
-                try await UpdateSignature.verifyRelease(
-                    release, digest: digest, currentVersion: currentVersion)
+            verifyReleaseSignature: { release, digest, _ in
+                try await UpdateSignature.verifyRelease(release, digest: digest)
             },
             checkAttestation: { digest, tag, name in
                 try await UpdateCheck.checkAttestation(

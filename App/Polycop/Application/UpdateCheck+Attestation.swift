@@ -138,6 +138,43 @@ nonisolated extension UpdateCheck {
             from: checksumURL, expectedName: asset.name, configuration: configuration)
     }
 
+    struct SmallAssetTooLarge: Error {}
+
+    /// Downloads a small sidecar asset (`.sha256` or `.sig`) over an ephemeral
+    /// session with fixed headers, restricting redirects to GitHub release
+    /// hosts and aborting once `maxBytes` would be exceeded. `allowsTestHosts`
+    /// is for loopback tests only.
+    static func fetchSmallAsset(
+        from url: URL,
+        maxBytes: Int,
+        configuration: URLSessionConfiguration = ModelDownloader.configuration,
+        allowsTestHosts: Bool = false
+    ) async throws -> Data {
+        guard UpdateInstaller.isTrustedDownloadURL(url, allowsTestHosts: allowsTestHosts) else {
+            throw Failure.unexpectedPage
+        }
+        let delegate = GitHubAssetRedirectDelegate(allowsTestHosts: allowsTestHosts)
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        let (bytes, response) = try await session.bytes(
+            for: ModelDownloader.request(for: url), delegate: delegate)
+        guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
+        if (300..<400).contains(http.statusCode) { throw Failure.unexpectedPage }
+        guard (200..<300).contains(http.statusCode) else {
+            throw Failure.unavailable(http.statusCode)
+        }
+        if http.expectedContentLength > Int64(maxBytes) {
+            throw SmallAssetTooLarge()
+        }
+        var data = Data()
+        data.reserveCapacity(maxBytes)
+        for try await byte in bytes {
+            if data.count >= maxBytes { throw SmallAssetTooLarge() }
+            data.append(byte)
+        }
+        return data
+    }
+
     /// Downloads and parses a `.sha256` sidecar file, blocking untrusted
     /// redirects and stripping OS headers on redirects. `allowsTestHosts` is for
     /// loopback tests only.
@@ -147,21 +184,17 @@ nonisolated extension UpdateCheck {
         configuration: URLSessionConfiguration = ModelDownloader.configuration,
         allowsTestHosts: Bool = false
     ) async throws -> String {
-        let delegate = GitHubAssetRedirectDelegate(allowsTestHosts: allowsTestHosts)
-        let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(
-            for: ModelDownloader.request(for: url), delegate: delegate)
-        guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
-        if (300..<400).contains(http.statusCode) { throw Failure.unexpectedPage }
-        guard (200..<300).contains(http.statusCode) else {
-            throw Failure.unavailable(http.statusCode)
-        }
-        guard data.count <= 4096, let parsed = parseChecksumFile(data, expectedName: expectedName)
-        else {
+        do {
+            let data = try await fetchSmallAsset(
+                from: url, maxBytes: 4096, configuration: configuration,
+                allowsTestHosts: allowsTestHosts)
+            guard let parsed = parseChecksumFile(data, expectedName: expectedName) else {
+                throw Failure.missingChecksum
+            }
+            return parsed
+        } catch is SmallAssetTooLarge {
             throw Failure.missingChecksum
         }
-        return parsed
     }
 
     static func parseChecksumFile(_ data: Data, expectedName: String) -> String? {
@@ -325,7 +358,7 @@ nonisolated extension UpdateCheck {
         }
     }
 
-    final class GitHubAssetRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    private final class GitHubAssetRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         private let allowsTestHosts: Bool
 
         init(allowsTestHosts: Bool) {

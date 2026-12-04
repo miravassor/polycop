@@ -57,10 +57,6 @@ nonisolated enum UpdateSignature {
         case noPinnedKeys
         case missingSignature
         case invalidSignature
-        case notNewerVersion
-        case untrustedRedirect
-        case unavailable(Int)
-        case invalidResponse
 
         var errorDescription: String? {
             switch self {
@@ -71,14 +67,6 @@ nonisolated enum UpdateSignature {
                 )
             case .missingSignature, .invalidSignature:
                 String(localized: "The update has no valid release signature.")
-            case .notNewerVersion:
-                String(localized: "The update version is not newer than the current one.")
-            case .untrustedRedirect:
-                String(localized: "The release signature server pointed to an unexpected address.")
-            case .unavailable(let code):
-                String(localized: "The release signature could not be reached (code \(code)).")
-            case .invalidResponse:
-                String(localized: "The release signature could not be read.")
             }
         }
     }
