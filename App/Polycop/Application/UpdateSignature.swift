@@ -75,9 +75,12 @@ nonisolated enum UpdateSignature {
         "\(signatureHeader) \(algorithmName) \(signature.rawRepresentation.base64EncodedString())\n"
     }
 
-    /// Parses one or more signature lines within `maxFileSize` bytes. Every
-    /// line must be well formed; any blank line, carriage return, or malformed
-    /// line refuses the whole file.
+    /// Parses `polycop-sig-v1 p256` signature lines within `maxFileSize` bytes.
+    /// Lines whose first two words are not `polycop-sig-v1 p256` are skipped so
+    /// the format can grow with new versions or algorithms without a new asset;
+    /// any blank line, leading space, carriage return, or malformed
+    /// `polycop-sig-v1 p256` line refuses the whole file, and at least one
+    /// `polycop-sig-v1 p256` line must be present.
     static func parseSignatures(_ data: Data) throws -> [P256.Signing.ECDSASignature] {
         guard !data.isEmpty, data.count <= maxFileSize,
             let text = String(data: data, encoding: .utf8),
@@ -88,18 +91,23 @@ nonisolated enum UpdateSignature {
         let body = text.hasSuffix("\n") ? String(text.dropLast()) : text
         let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
         guard !lines.isEmpty else { throw Failure.invalidSignature }
-        return try lines.map(parseSignatureLine)
+        let signatures = try lines.compactMap(parseSignatureLine)
+        guard !signatures.isEmpty else { throw Failure.invalidSignature }
+        return signatures
     }
 
-    private static func parseSignatureLine(_ line: Substring) throws -> P256.Signing.ECDSASignature
+    private static func parseSignatureLine(_ line: Substring) throws -> P256.Signing.ECDSASignature?
     {
+        guard !line.isEmpty else { throw Failure.invalidSignature }
         let parts = line.split(separator: " ", omittingEmptySubsequences: false)
-        guard parts.count == 3,
+        guard !parts[0].isEmpty else { throw Failure.invalidSignature }
+        guard parts.count >= 2,
             parts[0] == Substring(signatureHeader),
             parts[1] == Substring(algorithmName)
         else {
-            throw Failure.invalidSignature
+            return nil
         }
+        guard parts.count == 3 else { throw Failure.invalidSignature }
         let encoded = String(parts[2])
         guard encoded.count == base64SignatureLength,
             let raw = Data(base64Encoded: encoded),

@@ -58,6 +58,37 @@ import os
     }
 }
 
+@Test func futureVersionOrAlgorithmLinesAreSkippedAlongsideValidSignature() throws {
+    let key = P256.Signing.PrivateKey()
+    let pinned = [key.publicKey.derRepresentation.base64EncodedString()]
+    let statement = sampleStatement()
+    let validData = try signStatement(statement, with: key)
+    let validLine = String(decoding: validData, as: UTF8.self)
+
+    let acceptedPayloads: [Data] = [
+        Data(("polycop-sig-v2 p256 futurepayload\n" + validLine).utf8),
+        Data((validLine + "polycop-sig-v1 ed25519 futurepayload\n").utf8),
+        Data(("polycop-sig-v2 ed25519 extra tokens here\n" + validLine).utf8),
+    ]
+    for payload in acceptedPayloads {
+        try UpdateSignature.verify(
+            signatureData: payload, statement: statement, pinnedKeys: pinned)
+    }
+
+    let rejectedPayloads: [Data] = [
+        Data("polycop-sig-v2 p256 futurepayload\n".utf8),
+        Data("polycop-sig-v1 ed25519 futurepayload\n".utf8),
+        Data((validLine + "polycop-sig-v1 p256\n").utf8),
+        Data((validLine + "polycop-sig-v1 p256 not-base64\n").utf8),
+    ]
+    for payload in rejectedPayloads {
+        #expect(throws: UpdateSignature.Failure.invalidSignature) {
+            try UpdateSignature.verify(
+                signatureData: payload, statement: statement, pinnedKeys: pinned)
+        }
+    }
+}
+
 @Test func emptyPinnedKeysListRefusesEverySignature() throws {
     let key = P256.Signing.PrivateKey()
     let statement = sampleStatement()
@@ -189,7 +220,8 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         validData.prefix(validData.count / 2),
         validData.prefix(validData.count - 5),
         Data((validLine + "polycop-sig-v1 p256 not-base64\n").utf8),
-        Data(("garbage\n" + validLine).utf8),
+        Data((validLine + "polycop-sig-v1 p256\n").utf8),
+        Data("garbage\n".utf8),
         Data((validLine + "\n").utf8),
         Data((validLine + "\n" + validLine).utf8),
         Data((trimmed + "\r\n").utf8),
