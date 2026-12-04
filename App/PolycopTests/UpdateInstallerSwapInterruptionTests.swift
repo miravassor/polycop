@@ -84,7 +84,7 @@ func failingMoveAtAnyStepRollsBackToOriginalPolycop(step: Int) async throws {
     #expect(!FileManager.default.fileExists(atPath: fixture.stagingDir.path(percentEncoded: false)))
 }
 
-@Test func failingSwapStepLogsStepAndReasonToUnifiedLog() async throws {
+@Test func failingSwapStepLogsStepAndReasonToLogger() async throws {
     let token = "polycop-swap-log-\(UUID().uuidString)"
     let expectedSteps: [(step: Int, name: String)] = [
         (1, "stage-to-sibling"),
@@ -96,23 +96,25 @@ func failingMoveAtAnyStepRollsBackToOriginalPolycop(step: Int) async throws {
         defer { fixture.cleanup() }
         let env = try fixture.makeMoveShimEnvironment(
             mode: "fail-log", targetStep: entry.step, message: token)
-        let pid = try UpdateInstaller.launchSwapHelper(plan: fixture.plan, environment: env)
+        let logger = try fixture.makeLoggerShim()
+        let pid = try UpdateInstaller.launchSwapHelper(
+            plan: fixture.plan, environment: env, loggerExecutable: logger.executable)
         await waitForChildExit(pid)
-    }
 
-    let messages = try await readSwapHelperUnifiedLogMessages(
-        containing: token, expectedCount: expectedSteps.count)
-    #expect(messages.count == expectedSteps.count)
-    for entry in expectedSteps {
-        let matching = messages.filter { $0.contains(entry.name) }
-        #expect(matching.count == 1)
-        if let line = matching.first {
-            #expect(line.hasPrefix("\(UpdateInstaller.swapHelperLogTag): "))
-            #expect(line.contains("exit 1"))
-            #expect(line.contains(token))
-            #expect(line.contains("second line"))
-            #expect(!line.contains("\n"))
-        }
+        let invocations = try readLoggerInvocations(at: logger.output)
+        #expect(invocations.count == 1)
+        let args = try #require(invocations.first)
+        #expect(
+            Array(args.prefix(5)) == [
+                "-p", "user.err", "-t", UpdateInstaller.swapHelperLogTag, "--",
+            ])
+        #expect(args.count == 6)
+        let line = args[5]
+        #expect(line.hasPrefix("\(UpdateInstaller.swapHelperLogTag): \(entry.name) failed: "))
+        #expect(line.contains("exit 1"))
+        #expect(line.contains(token))
+        #expect(line.contains("second line"))
+        #expect(!line.contains("\n"))
     }
 }
 
@@ -200,6 +202,25 @@ private struct SwapFixture {
         ]
     }
 
+    func makeLoggerShim() throws -> (executable: URL, output: URL) {
+        let shimDir = work.appending(path: "bin")
+        try FileManager.default.createDirectory(at: shimDir, withIntermediateDirectories: true)
+        let outputURL = work.appending(path: "logger.bin")
+        let shimURL = shimDir.appending(path: "logger")
+        let script = """
+            #!/bin/sh
+            OUT_FILE="\(outputURL.path(percentEncoded: false))"
+            for arg in "$@"; do
+                printf '%s\\0' "$arg" >> "$OUT_FILE"
+            done
+            printf '\\036' >> "$OUT_FILE"
+            """
+        try Data(script.utf8).write(to: shimURL)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: shimURL.path(percentEncoded: false))
+        return (shimURL, outputURL)
+    }
+
     func cleanup() {
         try? FileManager.default.removeItem(at: work)
     }
@@ -257,57 +278,14 @@ private func waitForChildExit(_ pid: Int32) async {
     Issue.record("swap helper \(pid) did not exit before timeout")
 }
 
-private func readSwapHelperUnifiedLogMessages(
-    containing token: String, expectedCount: Int
-) async throws -> [String] {
-    var latest: [String] = []
-    for attempt in 0..<5 {
-        let output = try await runLogShow(containing: token)
-        latest = parseEventMessages(fromNDJSON: output)
-        if latest.count >= expectedCount { return latest }
-        if attempt < 4 {
-            try? await Task.sleep(for: .milliseconds(250))
-        }
+private func readLoggerInvocations(at url: URL) throws -> [[String]] {
+    guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+        return []
     }
-    return latest
-}
-
-private func runLogShow(containing token: String) async throws -> String {
-    let process = Process()
-    let stdout = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-    process.arguments = [
-        "show", "--last", "30s", "--style", "ndjson",
-        "--predicate", "process == \"logger\" AND eventMessage CONTAINS \"\(token)\"",
-    ]
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = stdout
-    process.standardError = FileHandle.nullDevice
-    let (stream, continuation) = AsyncStream<Int32>.makeStream()
-    process.terminationHandler = { finished in
-        continuation.yield(finished.terminationStatus)
-        continuation.finish()
-    }
-    try process.run()
-    try? stdout.fileHandleForWriting.close()
-    let data = await DispatchQueue.global(qos: .utility).run {
-        let result = stdout.fileHandleForReading.readDataToEndOfFile()
-        try? stdout.fileHandleForReading.close()
-        return result
-    }
-    var status: Int32 = -1
-    for await code in stream { status = code }
-    #expect(status == 0, "/usr/bin/log show exited \(status)")
-    return String(decoding: data, as: UTF8.self)
-}
-
-private func parseEventMessages(fromNDJSON output: String) -> [String] {
-    output.split(separator: "\n").compactMap { line in
-        guard line.first == "{",
-            let data = line.data(using: .utf8),
-            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let message = object["eventMessage"] as? String
-        else { return nil }
-        return message
+    let data = try Data(contentsOf: url)
+    return data.split(separator: 0x1E, omittingEmptySubsequences: true).map { record in
+        record.split(separator: 0x00, omittingEmptySubsequences: false)
+            .dropLast()
+            .map { String(decoding: $0, as: UTF8.self) }
     }
 }
