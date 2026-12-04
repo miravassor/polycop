@@ -40,6 +40,51 @@ enum ReleaseSignerCLI {
         let format: String
     }
 
+    private struct RepoInfo: Decodable {
+        let id: Int
+    }
+
+    private struct DraftRelease: Decodable {
+        let isDraft: Bool
+        let tagName: String
+        let assets: [DraftAsset]
+    }
+
+    private struct DraftAsset: Decodable {
+        let name: String
+        let size: Int64
+    }
+
+    private struct AttestationEntry: Decodable {
+        let verificationResult: VerificationResult
+    }
+
+    private struct VerificationResult: Decodable {
+        let signature: AttestationSignature
+        let statement: AttestationStatement
+    }
+
+    private struct AttestationSignature: Decodable {
+        let certificate: AttestationCertificate
+    }
+
+    private struct AttestationCertificate: Decodable {
+        let sourceRepositoryIdentifier: String
+        let sourceRepositoryRef: String
+        let sourceRepositoryDigest: String
+        let buildTrigger: String
+        let runnerEnvironment: String
+    }
+
+    private struct AttestationStatement: Decodable {
+        let subject: [AttestationSubject]
+    }
+
+    private struct AttestationSubject: Decodable {
+        let name: String?
+        let digest: [String: String]
+    }
+
     enum CLIError: LocalizedError {
         case usage(String)
         case failed(String)
@@ -62,11 +107,15 @@ enum ReleaseSignerCLI {
 
     private static func run(arguments: [String]) throws {
         guard let command = arguments.first else {
-            throw CLIError.usage("Usage: polycop-release-sign <keygen|public-key|sign|verify> ...")
+            throw CLIError.usage(
+                "Usage: polycop-release-sign <keygen|inspect-draft|check-draft|public-key|sign|verify> ..."
+            )
         }
         let rest = Array(arguments.dropFirst())
         switch command {
         case "keygen": try runKeygen(args: rest)
+        case "inspect-draft": try runInspectDraft(args: rest)
+        case "check-draft": try runCheckDraft(args: rest)
         case "public-key": try runPublicKey(args: rest)
         case "sign": try runSign(args: rest)
         case "verify": try runVerify(args: rest)
@@ -77,6 +126,7 @@ enum ReleaseSignerCLI {
     private static func runKeygen(args: [String]) throws {
         var mode: String?
         var outputPath: String?
+        var forbiddenRoot: String?
         var allowPasscode = false
         var passphraseFD: Int32?
         var index = 0
@@ -96,6 +146,12 @@ enum ReleaseSignerCLI {
                 mode = "backup"
                 outputPath = args[index + 1]
                 index += 2
+            case "--forbid-under":
+                guard index + 1 < args.count else {
+                    throw CLIError.usage("Missing value for --forbid-under.")
+                }
+                forbiddenRoot = args[index + 1]
+                index += 2
             case "--user-presence":
                 allowPasscode = true
                 index += 1
@@ -113,6 +169,13 @@ enum ReleaseSignerCLI {
         guard let mode, let outputPath else {
             throw CLIError.usage("Pass --primary <path> or --backup <path>.")
         }
+        if let forbiddenRoot {
+            let root = canonicalPath(forbiddenRoot)
+            let target = canonicalPath(outputPath)
+            if target == root || target.hasPrefix(root + "/") {
+                throw CLIError.failed("refusing to store a signing key inside the repository.")
+            }
+        }
         let outputURL = URL(fileURLWithPath: outputPath)
         if mode == "primary" {
             guard passphraseFD == nil else {
@@ -125,6 +188,142 @@ enum ReleaseSignerCLI {
             }
             try generateBackupKey(at: outputURL, passphraseFD: passphraseFD)
         }
+    }
+
+    private static func runInspectDraft(args: [String]) throws {
+        var repoJSONPath: String?
+        var releaseJSONPath: String?
+        var expectedRepoID: Int?
+        var tag: String?
+        var clobber = false
+        var index = 0
+        while index < args.count {
+            let flag = args[index]
+            if flag == "--clobber" {
+                clobber = true
+                index += 1
+                continue
+            }
+            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
+            let value = args[index + 1]
+            switch flag {
+            case "--repo-json": repoJSONPath = value
+            case "--release-json": releaseJSONPath = value
+            case "--expected-repo-id": expectedRepoID = Int(value)
+            case "--tag": tag = value
+            default: throw CLIError.usage("Unknown option: \(flag)")
+            }
+            index += 2
+        }
+        guard let repoJSONPath, let releaseJSONPath, let tag else {
+            throw CLIError.usage("Missing required arguments for inspect-draft.")
+        }
+        let repoInfo = try JSONDecoder().decode(
+            RepoInfo.self, from: try Data(contentsOf: URL(fileURLWithPath: repoJSONPath)))
+        guard repoInfo.id > 0 else {
+            throw CLIError.failed("could not resolve repository ID.")
+        }
+        if let expectedRepoID, repoInfo.id != expectedRepoID {
+            throw CLIError.failed(
+                "repository ID mismatch (expected \(expectedRepoID), got \(repoInfo.id)).")
+        }
+        let release = try JSONDecoder().decode(
+            DraftRelease.self, from: try Data(contentsOf: URL(fileURLWithPath: releaseJSONPath)))
+        guard release.isDraft else {
+            throw CLIError.failed(
+                "release \(tag) is not a draft; refusing to sign a published release.")
+        }
+        guard release.tagName == tag else {
+            throw CLIError.failed(
+                "release tag mismatch (expected \(tag), got \(release.tagName)).")
+        }
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let dmgName = "Polycop-\(version).dmg"
+        let shaName = "\(dmgName).sha256"
+        let sigName = "\(dmgName).sig"
+        let dmgs = release.assets.filter { $0.name == dmgName }
+        guard dmgs.count == 1, let dmg = dmgs.first, dmg.size > 0 else {
+            throw CLIError.failed(
+                "expected exactly one valid \(dmgName) asset in draft \(tag), found \(dmgs.count)."
+            )
+        }
+        let hasSig = release.assets.contains { $0.name == sigName }
+        if hasSig && !clobber {
+            throw CLIError.failed(
+                "\(sigName) already exists on draft \(tag) (pass --clobber to replace it).")
+        }
+        let hasSHA = release.assets.contains { $0.name == shaName }
+        print("\(repoInfo.id) \(dmg.size) \(hasSHA ? 1 : 0) \(hasSig ? 1 : 0)")
+    }
+
+    private static func runCheckDraft(args: [String]) throws {
+        var repoID: Int?
+        var tag: String?
+        var commit: String?
+        var dmgPath: String?
+        var expectedSize: Int64?
+        var sha256FilePath: String?
+        var attestationPath: String?
+        var index = 0
+        while index < args.count {
+            let flag = args[index]
+            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
+            let value = args[index + 1]
+            switch flag {
+            case "--repo-id": repoID = Int(value)
+            case "--tag": tag = value
+            case "--commit": commit = value
+            case "--dmg": dmgPath = value
+            case "--expected-size": expectedSize = Int64(value)
+            case "--sha256-file": sha256FilePath = value
+            case "--attestation-json": attestationPath = value
+            default: throw CLIError.usage("Unknown option: \(flag)")
+            }
+            index += 2
+        }
+        guard let repoID, let tag, let commit, let dmgPath, let expectedSize, let attestationPath
+        else {
+            throw CLIError.usage("Missing required arguments for check-draft.")
+        }
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let dmgName = "Polycop-\(version).dmg"
+        let dmgURL = URL(fileURLWithPath: dmgPath)
+        let actualSize = Int64((try dmgURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
+        guard actualSize == expectedSize else {
+            throw CLIError.failed(
+                "downloaded \(dmgName) size (\(actualSize)) does not match draft metadata (\(expectedSize))."
+            )
+        }
+        let localSHA256 = try sha256Hex(of: dmgURL)
+        if let sha256FilePath {
+            let sidecarData = try Data(contentsOf: URL(fileURLWithPath: sha256FilePath))
+            guard parseChecksumSidecar(sidecarData, expectedName: dmgName) == localSHA256 else {
+                throw CLIError.failed(".sha256 sidecar does not match downloaded disk image.")
+            }
+        }
+        let attestationData = try Data(contentsOf: URL(fileURLWithPath: attestationPath))
+        let entries = try JSONDecoder().decode([AttestationEntry].self, from: attestationData)
+        let expectedRef = "refs/tags/\(tag)"
+        let matched = entries.contains { entry in
+            let cert = entry.verificationResult.signature.certificate
+            let certOK =
+                cert.sourceRepositoryIdentifier == String(repoID)
+                && cert.sourceRepositoryRef == expectedRef
+                && cert.sourceRepositoryDigest == commit
+                && cert.buildTrigger == "push"
+                && cert.runnerEnvironment == "github-hosted"
+            let subjectOK = entry.verificationResult.statement.subject.contains { subject in
+                subject.digest["sha256"]?.lowercased() == localSHA256
+                    && (subject.name == nil || subject.name == dmgName)
+            }
+            return certOK && subjectOK
+        }
+        guard matched else {
+            throw CLIError.failed(
+                "verified attestation did not match repository ID, tag, local commit, push event, hosted runner, and digest."
+            )
+        }
+        print(localSHA256)
     }
 
     private static func generatePrimaryKey(at outputURL: URL, allowPasscode: Bool) throws {
@@ -471,6 +670,53 @@ enum ReleaseSignerCLI {
         }
         let signature = try privateKey.signature(for: payload)
         return (signature, expectedPublicKey)
+    }
+
+    private static func canonicalPath(_ path: String) -> String {
+        let absolute = URL(fileURLWithPath: path).standardizedFileURL
+        var existing = absolute
+        var tail: [String] = []
+        let manager = FileManager.default
+        while !manager.fileExists(atPath: existing.path(percentEncoded: false)) {
+            let name = existing.lastPathComponent
+            let parent = existing.deletingLastPathComponent()
+            if parent == existing { break }
+            tail.append(name)
+            existing = parent
+        }
+        var resolved = existing.resolvingSymlinksInPath()
+        for component in tail.reversed() {
+            resolved.append(path: component)
+        }
+        return resolved.standardizedFileURL.path(percentEncoded: false)
+    }
+
+    private static func sha256Hex(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 65_536), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func parseChecksumSidecar(_ data: Data, expectedName: String) -> String? {
+        guard data.count <= 4096, let text = String(data: data, encoding: .utf8) else { return nil }
+        let tokens = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        guard tokens.count == 2 else { return nil }
+        let hex = tokens[0].lowercased()
+        guard hex.count == 64,
+            hex.unicodeScalars.allSatisfy({
+                ($0.value >= 0x30 && $0.value <= 0x39) || ($0.value >= 0x61 && $0.value <= 0x66)
+            })
+        else {
+            return nil
+        }
+        let filename = tokens[1].hasPrefix("*") ? String(tokens[1].dropFirst()) : tokens[1]
+        return filename == expectedName ? hex : nil
     }
 
     private static func parseSinglePublicKey(_ derBase64: String) throws -> P256.Signing.PublicKey {

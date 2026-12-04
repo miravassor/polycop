@@ -16,59 +16,11 @@ SIGNER="$ROOT/build/polycop-release-sign"
 VERIFIER_SRC="$ROOT/App/Polycop/Application/UpdateSignature.swift"
 SIGNER_SRC="$ROOT/Tools/release-signer.swift"
 
-usage() {
+if [ "$#" -lt 2 ]; then
     echo "Usage:" >&2
     echo "  Tools/make-release-key.sh --primary <output-file> [--user-presence]" >&2
     echo "  Tools/make-release-key.sh --backup <output-file>" >&2
     exit 2
-}
-
-if [ "$#" -lt 2 ]; then
-    usage
-fi
-
-TARGET=""
-i=1
-while [ "$i" -le "$#" ]; do
-    arg="${!i}"
-    case "$arg" in
-        --primary | --backup)
-            next=$((i + 1))
-            if [ "$next" -gt "$#" ]; then usage; fi
-            TARGET="${!next}"
-            i=$((i + 2))
-            ;;
-        --passphrase-fd)
-            next=$((i + 1))
-            if [ "$next" -gt "$#" ]; then usage; fi
-            i=$((i + 2))
-            ;;
-        --user-presence)
-            i=$((i + 1))
-            ;;
-        *)
-            usage
-            ;;
-    esac
-done
-
-if [ -z "$TARGET" ]; then
-    usage
-fi
-
-# Refuse any output path inside the repository so keys cannot be committed.
-if ! python3 - "$ROOT" "$TARGET" <<'PY'
-import os
-import sys
-
-root = os.path.realpath(sys.argv[1])
-target = os.path.realpath(os.path.abspath(sys.argv[2]))
-if target == root or target.startswith(root + os.sep):
-    sys.stderr.write("error: refusing to store a signing key inside the repository.\n")
-    sys.exit(1)
-PY
-then
-    exit 1
 fi
 
 if [ ! -x "$SIGNER" ] || [ "$VERIFIER_SRC" -nt "$SIGNER" ] || [ "$SIGNER_SRC" -nt "$SIGNER" ]; then
@@ -77,4 +29,4 @@ if [ ! -x "$SIGNER" ] || [ "$VERIFIER_SRC" -nt "$SIGNER" ] || [ "$SIGNER_SRC" -n
         "$VERIFIER_SRC" "$SIGNER_SRC" -o "$SIGNER"
 fi
 
-exec "$SIGNER" keygen "$@"
+exec "$SIGNER" keygen --forbid-under "$ROOT" "$@"
