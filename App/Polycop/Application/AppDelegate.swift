@@ -46,6 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updater?.handleTerminationCancelled()
             return .terminateCancel
         }
+        // Returning .terminateLater spins a nested modal run loop inside
+        // NSApplication.terminate(_:) until reply(toApplicationShouldTerminate:)
+        // runs. Because MainActor executes on the serial main dispatch queue,
+        // terminate(nil) must not be called from a main queue block or a main
+        // actor Task while this delegate answers .terminateLater, or that queue
+        // stays held and deadlocks this Task before it can reply.
         Task { await finishTermination(of: model) }
         return .terminateLater
     }

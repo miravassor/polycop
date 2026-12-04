@@ -97,10 +97,9 @@ extension Updater {
             openURL: { NSWorkspace.shared.open($0) },
             activateApp: { NSApplication.shared.activate() },
             requestTerminate: { onDidNotTerminate in
-                // Run on the main run loop outside DispatchQueue.main so
-                // NSApplication.terminate(_:) does not deadlock AppDelegate's
-                // .terminateLater shutdown Task, and after AppKit detaches a
-                // dismissed sheet.
+                // Run on RunLoop.main (.default) after AppKit detaches a
+                // dismissed sheet and outside the main queue; see
+                // AppDelegate.applicationShouldTerminate(_:).
                 RunLoop.main.perform(inModes: [.default]) {
                     MainActor.assumeIsolated {
                         NSApplication.shared.terminate(nil)
