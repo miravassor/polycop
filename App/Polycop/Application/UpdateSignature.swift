@@ -75,16 +75,24 @@ nonisolated enum UpdateSignature {
         "\(signatureHeader) \(algorithmName) \(signature.rawRepresentation.base64EncodedString())\n"
     }
 
-    static func parseSignature(_ data: Data) throws -> P256.Signing.ECDSASignature {
+    /// Parses one or more signature lines within `maxFileSize` bytes. Every
+    /// line must be well formed; any blank line, carriage return, or malformed
+    /// line refuses the whole file.
+    static func parseSignatures(_ data: Data) throws -> [P256.Signing.ECDSASignature] {
         guard !data.isEmpty, data.count <= maxFileSize,
-            let text = String(data: data, encoding: .utf8)
+            let text = String(data: data, encoding: .utf8),
+            !text.contains("\r")
         else {
             throw Failure.invalidSignature
         }
-        let line = text.hasSuffix("\n") ? String(text.dropLast()) : text
-        guard !line.contains("\n"), !line.contains("\r") else {
-            throw Failure.invalidSignature
-        }
+        let body = text.hasSuffix("\n") ? String(text.dropLast()) : text
+        let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
+        guard !lines.isEmpty else { throw Failure.invalidSignature }
+        return try lines.map(parseSignatureLine)
+    }
+
+    private static func parseSignatureLine(_ line: Substring) throws -> P256.Signing.ECDSASignature
+    {
         let parts = line.split(separator: " ", omittingEmptySubsequences: false)
         guard parts.count == 3,
             parts[0] == Substring(signatureHeader),
@@ -134,10 +142,11 @@ nonisolated enum UpdateSignature {
     ) throws {
         guard !keys.isEmpty else { throw Failure.noPinnedKeys }
         let payload = try statement.canonicalData()
-        let signature = try parseSignature(signatureData)
-        guard keys.contains(where: { $0.isValidSignature(signature, for: payload) }) else {
-            throw Failure.invalidSignature
+        let signatures = try parseSignatures(signatureData)
+        let verified = signatures.contains { signature in
+            keys.contains { $0.isValidSignature(signature, for: payload) }
         }
+        guard verified else { throw Failure.invalidSignature }
     }
 
     static func fingerprint(of publicKey: P256.Signing.PublicKey) -> String {

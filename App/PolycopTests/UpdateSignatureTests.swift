@@ -27,6 +27,37 @@ import os
         signatureData: backupSig, statement: statement, pinnedKeys: pinned)
 }
 
+@Test func multiLineSignatureAcceptsPinnedKeyAlongsideUnknownKeyAndRejectsUnknownOnly() throws {
+    let primary = P256.Signing.PrivateKey()
+    let backup = P256.Signing.PrivateKey()
+    let rotated = P256.Signing.PrivateKey()
+    let attacker = P256.Signing.PrivateKey()
+    let pinned = [
+        primary.publicKey.derRepresentation.base64EncodedString(),
+        backup.publicKey.derRepresentation.base64EncodedString(),
+    ]
+    let statement = sampleStatement()
+    let backupLine = String(decoding: try signStatement(statement, with: backup), as: UTF8.self)
+    let rotatedLine = String(decoding: try signStatement(statement, with: rotated), as: UTF8.self)
+    let attackerLine = String(
+        decoding: try signStatement(statement, with: attacker), as: UTF8.self)
+
+    // Unknown new key first, pinned backup key second (rotation release).
+    try UpdateSignature.verify(
+        signatureData: Data((rotatedLine + backupLine).utf8), statement: statement,
+        pinnedKeys: pinned)
+    // Pinned backup key first, unknown new key second (without trailing newline).
+    try UpdateSignature.verify(
+        signatureData: Data((backupLine + rotatedLine.dropLast()).utf8), statement: statement,
+        pinnedKeys: pinned)
+    // Only unknown keys: refused.
+    #expect(throws: UpdateSignature.Failure.invalidSignature) {
+        try UpdateSignature.verify(
+            signatureData: Data((rotatedLine + attackerLine).utf8), statement: statement,
+            pinnedKeys: pinned)
+    }
+}
+
 @Test func defaultEmptyPinnedKeysRefusesEverySignature() throws {
     #expect(UpdateSignature.pinnedPublicKeys.isEmpty)
     let key = P256.Signing.PrivateKey()
@@ -153,14 +184,17 @@ func validSignatureOverDifferentStatementFieldIsRejected(tampering: StatementTam
         Data(),
         validData.prefix(validData.count / 2),
         validData.prefix(validData.count - 5),
-        Data((validLine + validLine).utf8),
+        Data((validLine + "polycop-sig-v1 p256 not-base64\n").utf8),
+        Data(("garbage\n" + validLine).utf8),
         Data((validLine + "\n").utf8),
+        Data((validLine + "\n" + validLine).utf8),
         Data((trimmed + "\r\n").utf8),
         Data((" " + validLine).utf8),
         Data((trimmed + " extra\n").utf8),
         Data(validLine.replacingOccurrences(of: "polycop-sig-v1", with: "polycop-sig-v2").utf8),
         Data(validLine.replacingOccurrences(of: " p256 ", with: " ed25519 ").utf8),
         Data(repeating: 0xFF, count: 109),
+        Data(String(repeating: validLine, count: 5).utf8),
         Data((trimmed + String(repeating: " ", count: UpdateSignature.maxFileSize)).utf8),
     ]
     for payload in hostilePayloads {
