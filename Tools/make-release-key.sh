@@ -6,13 +6,13 @@
 #   --backup  <file>  Passphrase-encrypted offline P-256 key (AES-256-GCM + PBKDF2)
 #
 # Never prints or writes a private key in clear, refuses to overwrite an
-# existing file, and refuses any path inside the repository working tree.
+# existing file, refuses any path inside the repository working tree, and
+# compiles the signer fresh into a temporary directory each run.
 
 set -euo pipefail
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SIGNER="$ROOT/build/polycop-release-sign"
 VERIFIER_SRC="$ROOT/App/Polycop/Application/UpdateSignature.swift"
 SIGNER_SRC="$ROOT/Tools/release-signer.swift"
 
@@ -23,10 +23,12 @@ if [ "$#" -lt 2 ]; then
     exit 2
 fi
 
-if [ ! -x "$SIGNER" ] || [ "$VERIFIER_SRC" -nt "$SIGNER" ] || [ "$SIGNER_SRC" -nt "$SIGNER" ]; then
-    mkdir -p "$ROOT/build"
-    xcrun swiftc -O -swift-version 6 -parse-as-library \
-        "$VERIFIER_SRC" "$SIGNER_SRC" -o "$SIGNER"
-fi
+umask 077
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/polycop-keygen.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+SIGNER="$WORK/polycop-release-sign"
 
-exec "$SIGNER" keygen --forbid-under "$ROOT" "$@"
+xcrun swiftc -O -swift-version 6 -parse-as-library \
+    "$VERIFIER_SRC" "$SIGNER_SRC" -o "$SIGNER"
+
+"$SIGNER" keygen --forbid-under "$ROOT" "$@"

@@ -44,6 +44,14 @@ enum ReleaseSignerCLI {
         let id: Int
     }
 
+    private struct LatestRelease: Decodable {
+        let tagName: String
+
+        enum CodingKeys: String, CodingKey {
+            case tagName = "tag_name"
+        }
+    }
+
     private struct DraftRelease: Decodable {
         let isDraft: Bool
         let tagName: String
@@ -192,6 +200,7 @@ enum ReleaseSignerCLI {
 
     private static func runInspectDraft(args: [String]) throws {
         var repoJSONPath: String?
+        var latestJSONPath: String?
         var releaseJSONPath: String?
         var expectedRepoID: Int?
         var tag: String?
@@ -208,6 +217,7 @@ enum ReleaseSignerCLI {
             let value = args[index + 1]
             switch flag {
             case "--repo-json": repoJSONPath = value
+            case "--latest-json": latestJSONPath = value
             case "--release-json": releaseJSONPath = value
             case "--expected-repo-id": expectedRepoID = Int(value)
             case "--tag": tag = value
@@ -215,7 +225,7 @@ enum ReleaseSignerCLI {
             }
             index += 2
         }
-        guard let repoJSONPath, let releaseJSONPath, let tag else {
+        guard let repoJSONPath, let latestJSONPath, let releaseJSONPath, let tag else {
             throw CLIError.usage("Missing required arguments for inspect-draft.")
         }
         let repoInfo = try JSONDecoder().decode(
@@ -226,6 +236,12 @@ enum ReleaseSignerCLI {
         if let expectedRepoID, repoInfo.id != expectedRepoID {
             throw CLIError.failed(
                 "repository ID mismatch (expected \(expectedRepoID), got \(repoInfo.id)).")
+        }
+        let latest = try JSONDecoder().decode(
+            LatestRelease.self, from: try Data(contentsOf: URL(fileURLWithPath: latestJSONPath)))
+        guard isPlainReleaseTag(latest.tagName), latest.tagName != tag else {
+            throw CLIError.failed(
+                "unexpected last published release tag '\(latest.tagName)' for draft \(tag).")
         }
         let release = try JSONDecoder().decode(
             DraftRelease.self, from: try Data(contentsOf: URL(fileURLWithPath: releaseJSONPath)))
@@ -253,7 +269,16 @@ enum ReleaseSignerCLI {
                 "\(sigName) already exists on draft \(tag) (pass --clobber to replace it).")
         }
         let hasSHA = release.assets.contains { $0.name == shaName }
-        print("\(repoInfo.id) \(dmg.size) \(hasSHA ? 1 : 0) \(hasSig ? 1 : 0)")
+        print("\(repoInfo.id) \(dmg.size) \(hasSHA ? 1 : 0) \(hasSig ? 1 : 0) \(latest.tagName)")
+    }
+
+    private static func isPlainReleaseTag(_ tag: String) -> Bool {
+        guard tag.hasPrefix("v") else { return false }
+        let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3
+            && parts.allSatisfy {
+                !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber)
+            }
     }
 
     private static func runCheckDraft(args: [String]) throws {
