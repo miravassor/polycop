@@ -138,7 +138,7 @@ expect_fail "Refusing to overwrite" bash -c \
     "$PASS" "$REPO_DIR/Tools/make-release-key.sh" "$KEY_A"
 
 # 4. Create tags covering invalid key lists, non-ancestors, ESC subjects,
-#    normal releases, key rotation, dual signing, and disaster recovery.
+#    normal releases, key rotation, signing after it, and disaster recovery.
 rm -f "$REPO_DIR/App/Polycop/Application/UpdateSignature.swift"
 
 # v0.5.2: explicit empty pinnedPublicKeys (must be refused)
@@ -206,7 +206,7 @@ git -C "$REPO_DIR" commit -q -m "rotate primary signing key"
 git -C "$REPO_DIR" tag v0.6.0
 COMMIT_060="$(git -C "$REPO_DIR" rev-parse 'refs/tags/v0.6.0^{commit}')"
 
-# v0.6.1: post-rotation release keeping C+B (dual-signed by C and B)
+# v0.6.1: post-rotation release keeping C+B (signed by the backup B alone)
 printf 'release notes 0.6.1\n' > "$REPO_DIR/notes.txt"
 git -C "$REPO_DIR" add notes.txt
 git -C "$REPO_DIR" commit -q -m "post rotation release 0.6.1"
@@ -242,6 +242,7 @@ case "$1 ${2:-}" in
         [ "$3" = "$MOCK_EXPECTED_TAG" ] || { echo "unexpected tag in download: $3" >&2; exit 99; }
         [ "$4" = "--repo" ] && [ "$5" = "miravassor/polycop" ] || { echo "unexpected repo in download: $*" >&2; exit 99; }
         [ "$6" = "--dir" ] && [ "$8" = "--pattern" ] || { echo "unexpected flags in download: $*" >&2; exit 99; }
+        [[ "$9" != *.sig ]] || { echo "the signer read a signature file on the draft: $9" >&2; exit 99; }
         cp "$MOCK_ASSETS_DIR/$9" "$7/$9"
         ;;
     "attestation verify")
@@ -280,12 +281,7 @@ case "$1 ${2:-}" in
         [ "$1" = "$MOCK_EXPECTED_TAG" ] || { echo "unexpected tag in upload: $1" >&2; exit 99; }
         UPLOAD_FILE="$2"
         [ "$3" = "--repo" ] && [ "$4" = "miravassor/polycop" ] || { echo "unexpected repo in upload: $*" >&2; exit 99; }
-        if [ "$#" -eq 5 ]; then
-            [ "$5" = "--clobber" ] || { echo "unexpected upload flag: $5" >&2; exit 99; }
-        elif [ "$#" -ne 4 ]; then
-            echo "unexpected upload arg count: $*" >&2
-            exit 99
-        fi
+        [ "$#" -eq 5 ] && [ "$5" = "--clobber" ] || { echo "upload must replace any file: $*" >&2; exit 99; }
         cp "$UPLOAD_FILE" "$MOCK_ASSETS_DIR/$(basename "$UPLOAD_FILE")"
         ;;
     *)
@@ -469,51 +465,16 @@ fi
 [ ! -e "$ASSETS_DIR/Polycop-0.5.0.dmg.sig" ] || fail "dry run uploaded a signature"
 [ ! -e "$RECORD" ] || fail "dry run created signing record"
 
-# 10. First signing of v0.5.0 creates record; hostile existing .sig files refused; append & --clobber work.
+# 10. First signing of v0.5.0 creates the record; the record's last release is not signed again.
 run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_A,$FP_B" >/dev/null
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.5.0.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line"
 [ "$(stat -f '%Lp' "$RECORD")" = "600" ] || fail "signing record mode is not 0600"
-VALID_A_SIG="$(cat "$ASSETS_DIR/Polycop-0.5.0.dmg.sig")"
 
 setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
 expect_fail "signing record already exists" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_A,$FP_B"
-expect_fail "already signed" \
-    run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD"
-
-# Hostile existing .sig #1: malformed v1 line
-printf 'polycop-sig-v1 p256 not-base64\n' > "$ASSETS_DIR/Polycop-0.5.0.dmg.sig"
-setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
-expect_fail "no valid release signature" run_sign "$PASS" v0.5.0 --key "$KEY_B" --record "$RECORD"
-
-# Hostile existing .sig #2: unrecognized future-version line alongside valid line
-printf 'polycop-sig-v2 p256 futureline\n%s\n' "$VALID_A_SIG" > "$ASSETS_DIR/Polycop-0.5.0.dmg.sig"
-setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
-expect_fail "unrecognized lines" run_sign "$PASS" v0.5.0 --key "$KEY_B" --record "$RECORD"
-
-# Hostile existing .sig #3: syntactically valid P-256 signature by an unknown key
-UNKNOWN_SIG_B64="$(printf '\001%.0s' {1..64} | base64)"
-printf 'polycop-sig-v1 p256 %s\n' "$UNKNOWN_SIG_B64" > "$ASSETS_DIR/Polycop-0.5.0.dmg.sig"
-setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
-expect_fail "not trusted by the signing record" run_sign "$PASS" v0.5.0 --key "$KEY_B" --record "$RECORD"
-
-# Hostile existing .sig #4: four valid lines leaving no room within 512 bytes
-printf '%s\n%s\n%s\n%s\n' "$VALID_A_SIG" "$VALID_A_SIG" "$VALID_A_SIG" "$VALID_A_SIG" > "$ASSETS_DIR/Polycop-0.5.0.dmg.sig"
-setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
-expect_fail "would exceed 512 bytes" run_sign "$PASS" v0.5.0 --key "$KEY_B" --record "$RECORD"
-
-# Valid append of B onto A's line, missing .sig refusal without --clobber, then --clobber with A
-printf '%s\n' "$VALID_A_SIG" > "$ASSETS_DIR/Polycop-0.5.0.dmg.sig"
-setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
-run_sign "$PASS" v0.5.0 --key "$KEY_B" --record "$RECORD" >/dev/null
-[ "$(wc -l < "$ASSETS_DIR/Polycop-0.5.0.dmg.sig" | tr -d ' ')" = "2" ] || fail "expected 2 sig lines after append"
-
-rm -f "$ASSETS_DIR/Polycop-0.5.0.dmg.sig"
-setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
-expect_fail "no .sig asset" run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD"
-
-run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --clobber >/dev/null
-[ "$(wc -l < "$ASSETS_DIR/Polycop-0.5.0.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line after --clobber"
+expect_fail "v0.5.0 is the last release in the signing record" \
+    run_sign "$PASS" v0.5.0 --key "$KEY_B" --record "$RECORD"
 
 # 11. Normal release v0.5.5 (same keys, no --allow-keys); moved base tag refused.
 git -C "$REPO_DIR" checkout -q v0.5.5
@@ -522,6 +483,9 @@ setup_mock_draft v0.5.5 "$COMMIT_055" true github-hosted
 sed "s/$COMMIT_050/$(printf '0%.0s' {1..40})/" "$RECORD" > "$WORK/moved-tag-record.json"
 expect_fail "expected 00000000" run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$WORK/moved-tag-record.json"
 
+# A file already on the draft is replaced, never read: the fake gh refuses to download it.
+printf 'polycop-sig-v1 p256 not-base64\n' > "$ASSETS_DIR/Polycop-0.5.5.dmg.sig"
+setup_mock_draft v0.5.5 "$COMMIT_055" true github-hosted
 run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$RECORD" > "$WORK/sign-055.out"
 grep -q "^Signing record: v0.5.5 at $COMMIT_055.$" "$WORK/sign-055.out" || fail "missing the record line to keep"
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.5.5.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.5.5"
@@ -556,18 +520,14 @@ setup_mock_draft v0.6.3 "$COMMIT_063" true github-hosted
 expect_fail "does not descend from signing record base 'v0.6.0'" \
     run_sign "$PASS" v0.6.3 --key "$KEY_B" --record "$RECORD" --allow-keys "$FP_A,$FP_B"
 
-# 13. Post-rotation dual signing on v0.6.1 (pins C+B): old key A refused;
-#     primary C then backup B produces 2 lines.
+# 13. After the rotation the record pins C+B: the old key A is refused, and the
+#     backup B alone signs v0.6.1 for the copies that still pin A+B.
 git -C "$REPO_DIR" checkout -q v0.6.1
 setup_mock_draft v0.6.1 "$COMMIT_061" true github-hosted
 expect_fail "not pinned in the signing record" run_sign "$PASS" v0.6.1 --key "$KEY_A" --record "$RECORD"
 
-run_sign "$PASS" v0.6.1 --key "$KEY_C" --record "$RECORD" >/dev/null
-[ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.1.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.1"
-
-setup_mock_draft v0.6.1 "$COMMIT_061" true github-hosted
 run_sign "$PASS" v0.6.1 --key "$KEY_B" --record "$RECORD" >/dev/null
-[ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.1.dmg.sig" | tr -d ' ')" = "2" ] || fail "expected 2 sig lines on v0.6.1"
+[ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.1.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.1"
 
 # 14. Disaster recovery (record rebuilt by hand from the owner's notes) and the default record path.
 RECOVERY_RECORD="$WORK/recovery/release-record.json"
@@ -593,11 +553,13 @@ run_sign "$PASS" v0.6.2 --key "$KEY_C" --record "$RECOVERY_RECORD" --allow-keys 
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.2.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.2"
 grep -q "\"lastSignedCommit\" : \"$COMMIT_062\"" "$RECOVERY_RECORD" || fail "recovery record did not persist lastSignedCommit"
 
-# The record's default place does not depend on the key's folder.
+# The record's default place does not depend on the key's folder: without --record
+# the tool reads the one under $HOME, whose last release is v0.6.2.
 mkdir -p "$WORK/home/.config/polycop"
 cp "$RECOVERY_RECORD" "$WORK/home/.config/polycop/release-record.json"
 setup_mock_draft v0.6.2 "$COMMIT_062" true github-hosted
-HOME="$WORK/home" PATH="$MOCK_BIN:$PATH" "$REPO_DIR/Tools/sign-release.sh" v0.6.2 --key "$KEY_C" --clobber --dry-run </dev/null >/dev/null
+expect_fail "v0.6.2 is the last release in the signing record" env HOME="$WORK/home" PATH="$MOCK_BIN:$PATH" \
+    "$REPO_DIR/Tools/sign-release.sh" v0.6.2 --key "$KEY_C" --dry-run </dev/null
 
 # 15. Signer binary was compiled only in temporary folders, never kept in build/.
 [ ! -e "$REPO_DIR/build/polycop-release-sign" ] || fail "signer binary persisted in build/"

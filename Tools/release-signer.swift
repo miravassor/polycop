@@ -19,10 +19,6 @@ enum ReleaseSignerCLI {
     private static let backupIterations: UInt32 = 600_000
     private static let backupSaltByteCount = 32
     private static let minPassphraseLength = 16
-    private static let formattedSignatureLineBytes =
-        UpdateSignature.signatureHeader.utf8.count + 1
-        + UpdateSignature.algorithmName.utf8.count + 1
-        + UpdateSignature.base64SignatureLength + 1
     private static let updaterSignaturePath = "App/Polycop/Application/UpdateSignature.swift"
     private static let sensitivePaths = [
         ".github", "Tools", "App/Polycop/Application/Update*",
@@ -209,14 +205,13 @@ enum ReleaseSignerCLI {
                 "--repo-root", "--work-dir", "--tag", "--commit", "--key", "--record",
                 "--init-since", "--allow-keys", "--passphrase-fd",
             ],
-            boolFlags: ["--clobber", "--dry-run"])
+            boolFlags: ["--dry-run"])
         let repoRoot = try parsed.require("--repo-root")
         let workDir = URL(fileURLWithPath: try parsed.require("--work-dir"))
         let tag = try parsed.require("--tag")
         let localCommit = try parsed.require("--commit")
         let keyPath = try parsed.require("--key")
         let recordPath = parsed.values["--record"] ?? defaultRecordPath()
-        let clobber = parsed.flags.contains("--clobber")
         let dryRun = parsed.flags.contains("--dry-run")
         let passphraseFD = try parsed.optionalFD("--passphrase-fd")
 
@@ -254,14 +249,6 @@ enum ReleaseSignerCLI {
             ? try downloadReleaseAsset(
                 ghPath: ghPath, tag: tag, name: "\(dmgName).sha256", into: workDir)
             : nil
-        var existingSigURL: URL?
-        if draft.hasSig && !clobber {
-            let downloaded = try downloadReleaseAsset(
-                ghPath: ghPath, tag: tag, name: sigName, into: workDir)
-            let moved = workDir.appendingPathComponent("existing.sig")
-            try FileManager.default.moveItem(at: downloaded, to: moved)
-            existingSigURL = moved
-        }
 
         let attestationData = try runTool(
             ghPath,
@@ -280,19 +267,6 @@ enum ReleaseSignerCLI {
             assetName: dmgName, assetSize: draft.dmgSize, sha256: localSHA256
         ).canonicalData()
 
-        let existingPrefix: String
-        if let existingSigURL {
-            existingPrefix = try validateExistingSignature(
-                at: existingSigURL, payload: payload, signerPublicKey: loadedKey.publicKey,
-                trustedPublicKeys: base.trustedPublicKeys)
-        } else if base.isResigningSameTag && !clobber {
-            throw CLIError.failed(
-                "draft \(tag) is already recorded as signed but has no .sig asset (inspect the draft or pass --clobber)."
-            )
-        } else {
-            existingPrefix = ""
-        }
-
         try printReview(
             repoRoot: repoRoot, baseTag: base.tag, tag: tag, commit: localCommit,
             dmgName: dmgName, dmgSize: draft.dmgSize, sha256: localSHA256,
@@ -304,21 +278,20 @@ enum ReleaseSignerCLI {
 
         let signature = try signPayload(
             loadedKey: loadedKey, payload: payload, passphraseFD: passphraseFD)
-        let combinedData = Data((existingPrefix + UpdateSignature.formatSignature(signature)).utf8)
-        guard combinedData.count <= UpdateSignature.maxFileSize else {
-            throw CLIError.failed(
-                "combined signature file exceeds \(UpdateSignature.maxFileSize) bytes.")
-        }
+        // One line by one key: a file already on the draft is replaced, never
+        // read, so nothing GitHub serves about it reaches the decision.
+        let signatureData = Data(UpdateSignature.formatSignature(signature).utf8)
         let outputURL = workDir.appendingPathComponent(sigName)
         try writeFile(
-            combinedData, to: outputURL.path(percentEncoded: false),
+            signatureData, to: outputURL.path(percentEncoded: false),
             flags: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, mode: 0o644)
 
-        var uploadArgs = [
-            "release", "upload", tag, outputURL.path(percentEncoded: false), "--repo", repo,
-        ]
-        if draft.hasSig || clobber { uploadArgs.append("--clobber") }
-        _ = try runTool(ghPath, arguments: uploadArgs)
+        _ = try runTool(
+            ghPath,
+            arguments: [
+                "release", "upload", tag, outputURL.path(percentEncoded: false), "--repo", repo,
+                "--clobber",
+            ])
 
         let updatedRecord = ReleaseRecord(
             format: recordFormat, lastSignedTag: tag, lastSignedCommit: localCommit,
@@ -337,8 +310,6 @@ enum ReleaseSignerCLI {
 
     private struct ResolvedBase {
         let tag: String
-        let isResigningSameTag: Bool
-        let trustedPublicKeys: [P256.Signing.PublicKey]
         let summaryLines: [String]
     }
 
@@ -385,33 +356,24 @@ enum ReleaseSignerCLI {
             )
         }
 
-        let isResigningSameTag = !isInitial && tag == baseTag
         let keysChanged = !isInitial && Set(baseFPs) != tagSet
         let summaryLines = try checkKeyContinuity(
             tag: tag, baseTag: baseTag, tagFPs: tagFPs, baseFPs: baseFPs,
-            allowed: allowed, isInitial: isInitial, keysChanged: keysChanged,
-            isResigningSameTag: isResigningSameTag)
+            allowed: allowed, isInitial: isInitial, keysChanged: keysChanged)
         try checkGitAncestry(
             tag: tag, localCommit: localCommit, baseTag: baseTag, recordedCommit: recordedCommit,
-            isResigningSameTag: isResigningSameTag, repoRoot: repoRoot)
+            repoRoot: repoRoot)
 
-        let baseSet = Set(baseFPs)
         let signerFP = UpdateSignature.fingerprint(of: signerPublicKey)
-        guard baseSet.contains(signerFP) else {
+        guard Set(baseFPs).contains(signerFP) else {
             throw CLIError.failed("signing key \(signerFP) is not pinned in the signing record.")
         }
-        var trusted = tagKeys.filter { baseSet.contains(UpdateSignature.fingerprint(of: $0)) }
-        if !trusted.contains(where: { $0.derRepresentation == signerPublicKey.derRepresentation }) {
-            trusted.append(signerPublicKey)
-        }
-        return ResolvedBase(
-            tag: baseTag, isResigningSameTag: isResigningSameTag,
-            trustedPublicKeys: trusted, summaryLines: summaryLines)
+        return ResolvedBase(tag: baseTag, summaryLines: summaryLines)
     }
 
     private static func checkKeyContinuity(
         tag: String, baseTag: String, tagFPs: [String], baseFPs: [String],
-        allowed: [String]?, isInitial: Bool, keysChanged: Bool, isResigningSameTag: Bool
+        allowed: [String]?, isInitial: Bool, keysChanged: Bool
     ) throws -> [String] {
         // Refusals list the keys one per line to compare with the owner's notes,
         // never as an argument ready to pass back.
@@ -423,9 +385,6 @@ enum ReleaseSignerCLI {
                     "--allow-keys does not match the keys \(tag) pins.\(tagLines)")
             }
             return ["Pinned release keys (unchanged since \(baseTag)):"] + tagFPs.map { "  \($0)" }
-        }
-        guard !isResigningSameTag else {
-            throw CLIError.failed("cannot change pinned keys while re-signing \(tag).")
         }
         guard let allowed, Set(allowed) == tagSet else {
             if isInitial {
@@ -452,7 +411,7 @@ enum ReleaseSignerCLI {
 
     private static func checkGitAncestry(
         tag: String, localCommit: String, baseTag: String, recordedCommit: String?,
-        isResigningSameTag: Bool, repoRoot: String
+        repoRoot: String
     ) throws {
         guard let baseCommit = gitRevParse("refs/tags/\(baseTag)^{commit}", repoRoot: repoRoot)
         else {
@@ -463,13 +422,10 @@ enum ReleaseSignerCLI {
                 "local git tag '\(baseTag)' points to \(baseCommit), expected \(recordedCommit) from signing record."
             )
         }
-        if isResigningSameTag {
-            guard localCommit == baseCommit else {
-                throw CLIError.failed(
-                    "tag '\(tag)' commit (\(localCommit)) does not match signing record commit (\(baseCommit))."
-                )
-            }
-            return
+        guard tag != baseTag else {
+            throw CLIError.failed(
+                "\(tag) is the last release in the signing record. To sign it again, set the record back to the release signed before it (CONTRIBUTING.md)."
+            )
         }
         guard baseCommit != localCommit else {
             throw CLIError.failed(
@@ -483,7 +439,7 @@ enum ReleaseSignerCLI {
 
     private struct DraftMetadata {
         let dmgSize: Int64
-        let hasSHA, hasSig: Bool
+        let hasSHA: Bool
     }
 
     private static func fetchDraftMetadata(
@@ -507,14 +463,9 @@ enum ReleaseSignerCLI {
                 "expected exactly one valid \(dmgName) asset in draft \(tag), found \(dmgs.count)."
             )
         }
-        let sigs = release.assets.filter { $0.name == "\(dmgName).sig" }
-        guard sigs.count <= 1 else {
-            throw CLIError.failed("draft \(tag) has duplicate \(dmgName).sig assets.")
-        }
         return DraftMetadata(
             dmgSize: dmg.size,
-            hasSHA: release.assets.contains { $0.name == "\(dmgName).sha256" },
-            hasSig: !sigs.isEmpty)
+            hasSHA: release.assets.contains { $0.name == "\(dmgName).sha256" })
     }
 
     private static func downloadReleaseAsset(
@@ -576,46 +527,6 @@ enum ReleaseSignerCLI {
         return localSHA256
     }
 
-    private static func validateExistingSignature(
-        at url: URL,
-        payload: Data,
-        signerPublicKey: P256.Signing.PublicKey,
-        trustedPublicKeys: [P256.Signing.PublicKey]
-    ) throws -> String {
-        let existingData = try Data(contentsOf: url)
-        let existingSignatures = try UpdateSignature.parseSignatures(existingData)
-        let existingText = String(decoding: existingData, as: UTF8.self)
-        let body = existingText.hasSuffix("\n") ? String(existingText.dropLast()) : existingText
-        let rawLineCount = body.split(separator: "\n", omittingEmptySubsequences: false).count
-        guard existingSignatures.count == rawLineCount else {
-            throw CLIError.failed(
-                "existing .sig on draft contains unrecognized lines (inspect the draft or pass --clobber)."
-            )
-        }
-        let allTrusted = existingSignatures.allSatisfy { signature in
-            trustedPublicKeys.contains { $0.isValidSignature(signature, for: payload) }
-        }
-        guard allTrusted else {
-            throw CLIError.failed(
-                "existing .sig on draft contains a signature not trusted by the signing record (inspect the draft or pass --clobber)."
-            )
-        }
-        let alreadySigned = existingSignatures.contains {
-            signerPublicKey.isValidSignature($0, for: payload)
-        }
-        guard !alreadySigned else {
-            throw CLIError.failed(
-                "this key has already signed this draft (pass --clobber to replace the signature file)."
-            )
-        }
-        let prefix = existingText.hasSuffix("\n") ? existingText : existingText + "\n"
-        guard prefix.utf8.count + formattedSignatureLineBytes <= UpdateSignature.maxFileSize else {
-            throw CLIError.failed(
-                "combined signature file would exceed \(UpdateSignature.maxFileSize) bytes.")
-        }
-        return prefix
-    }
-
     private static func printReview(
         repoRoot: String,
         baseTag: String,
@@ -627,23 +538,19 @@ enum ReleaseSignerCLI {
         signerPublicKey: P256.Signing.PublicKey,
         keyLines: [String]
     ) throws {
-        if tag == baseTag {
-            print("Appending to or replacing signature on already-signed tag \(tag) (\(commit)).")
+        print("Commits since \(baseTag) (\(baseTag)..\(tag)):")
+        let logArgs = ["log", "--format=  %h %an: %s", "\(baseTag)..\(tag)"]
+        let logText = stripControlCharacters(try runGit(logArgs, repoRoot: repoRoot))
+        print(logText, terminator: logText.hasSuffix("\n") ? "" : "\n")
+        print("Sensitive files changed since \(baseTag) (.github, Tools, updater):")
+        let diffArgs =
+            ["-c", "core.quotePath=true", "diff", "--stat", "\(baseTag)..\(tag)", "--"]
+            + sensitivePaths
+        let diffText = stripControlCharacters(try runGit(diffArgs, repoRoot: repoRoot))
+        if diffText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            print("  (none)")
         } else {
-            print("Commits since \(baseTag) (\(baseTag)..\(tag)):")
-            let logArgs = ["log", "--format=  %h %an: %s", "\(baseTag)..\(tag)"]
-            let logText = stripControlCharacters(try runGit(logArgs, repoRoot: repoRoot))
-            print(logText, terminator: logText.hasSuffix("\n") ? "" : "\n")
-            print("Sensitive files changed since \(baseTag) (.github, Tools, updater):")
-            let diffArgs =
-                ["-c", "core.quotePath=true", "diff", "--stat", "\(baseTag)..\(tag)", "--"]
-                + sensitivePaths
-            let diffText = stripControlCharacters(try runGit(diffArgs, repoRoot: repoRoot))
-            if diffText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                print("  (none)")
-            } else {
-                print(diffText, terminator: diffText.hasSuffix("\n") ? "" : "\n")
-            }
+            print(diffText, terminator: diffText.hasSuffix("\n") ? "" : "\n")
         }
         for line in keyLines { print(line) }
         print("Verified draft release before signing:")

@@ -5,13 +5,13 @@
 # against the maintainer's local signing record (never GitHub's latest
 # release), compiles the signer fresh into a temporary directory, reviews the
 # commits and sensitive files changed since the last signed release, signs the
-# canonical release statement, uploads Polycop-X.Y.Z.dmg.sig, and updates the
-# local signing record.
+# canonical release statement, uploads Polycop-X.Y.Z.dmg.sig in place of any
+# file of that name on the draft, and updates the local signing record.
 #
 # Usage:
 #   Tools/sign-release.sh <tag> --key <key-file> [--record <record-file>]
 #       [--init-since <base-tag>] [--allow-keys <fp1>,<fp2>]
-#       [--clobber] [--dry-run]
+#       [--dry-run]
 #   --dry-run  verify everything and print the review without signing,
 #              uploading, or updating the record
 
@@ -24,7 +24,7 @@ DIGEST_SRC="$ROOT/App/Polycop/Support/FileDigest.swift"
 SIGNER_SRC="$ROOT/Tools/release-signer.swift"
 
 if [ "$#" -lt 3 ]; then
-    echo "Usage: Tools/sign-release.sh <tag> --key <key-file> [--record <record-file>] [--init-since <base-tag>] [--allow-keys <fp1>,<fp2>] [--clobber] [--dry-run]" >&2
+    echo "Usage: Tools/sign-release.sh <tag> --key <key-file> [--record <record-file>] [--init-since <base-tag>] [--allow-keys <fp1>,<fp2>] [--dry-run]" >&2
     echo "  --dry-run  verify everything and print the review without signing, uploading, or updating the record" >&2
     exit 2
 fi
