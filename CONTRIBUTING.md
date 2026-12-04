@@ -63,10 +63,16 @@ Each update is its own pull request.
 
        Tools/sign-release.sh vX.Y.Z --key <primary-key-file>
 
-   The script downloads the draft's disk image, checks its size, SHA-256 and
-   GitHub build provenance attestation against the local tag's commit first,
-   prompts for Touch ID, signs the canonical release statement and uploads
-   `Polycop-X.Y.Z.dmg.sig` to the draft.
+   The script compiles the signer fresh into a temporary folder, checks that
+   `vX.Y.Z` descends from the last published release's tag, checks that two keys
+   are pinned and that the signing key is trusted by the last published release
+   that ships the updater, downloads the draft's disk image, checks its size,
+   SHA-256 and GitHub build provenance attestation against the local tag's
+   commit, and prints the commits and sensitive files changed since the last
+   release. Match each printed commit to a pull request you merged before
+   approving Touch ID; the script then signs the canonical release statement and
+   uploads `Polycop-X.Y.Z.dmg.sig` to the draft (appending a line if a signature
+   file is already attached, unless `--clobber` is given).
 8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
    Check for Updates finds a release only once it is published.
 
@@ -78,8 +84,7 @@ pinned in `App/Polycop/Application/UpdateSignature.swift` (see
 touches GitHub or the repository:
 
 * **Creating keys.** Run `Tools/make-release-key.sh --primary <path>` to create
-  a Secure Enclave P-256 key on the signing Mac (Touch ID required; pass
-  `--user-presence` on a Mac without Touch ID), and
+  a Secure Enclave P-256 key on the signing Mac (Touch ID required), and
   `Tools/make-release-key.sh --backup <path>` to create a passphrase-encrypted
   offline P-256 backup key (PBKDF2-HMAC-SHA256 and AES-256-GCM). Both refuse
   paths inside the repository, write mode `0600` without overwriting an existing
@@ -89,16 +94,24 @@ touches GitHub or the repository:
 * **Losing the primary key (or moving to a new Mac).** Create a new primary key
   on the new Mac with `Tools/make-release-key.sh --primary <path>`, replace the
   old primary public key in `UpdateSignature.pinnedPublicKeys` while keeping the
-  backup public key pinned, and ship the next release signed with the backup key
-  (`Tools/sign-release.sh vX.Y.Z --key <backup-key-file>`). Installed copies
-  verify the release with the backup key and pick up the new primary key.
+  backup public key pinned, and sign the rotation release first with the backup
+  key (`Tools/sign-release.sh vX.Y.Z --key <backup-key-file>`) and then with the
+  new primary key (`Tools/sign-release.sh vX.Y.Z --key <new-primary-key-file>`),
+  which appends a second signature line to `Polycop-X.Y.Z.dmg.sig`. Because
+  Polycop reads only the latest release, each subsequent release must be signed
+  by both the new primary key and the backup key for as long as copies from
+  before the rotation remain in use; once signing with the backup key stops,
+  copies still on a version from before the rotation refuse in-app updates and
+  their users download once by hand from the release page.
 * **Replacing the backup key.** If the backup key is lost or suspected
   compromised, create a new backup key with
   `Tools/make-release-key.sh --backup <path>`, replace the old backup public key
   in `UpdateSignature.pinnedPublicKeys`, and ship the next release signed with
-  the primary key (`Tools/sign-release.sh vX.Y.Z --key <primary-key-file>`). If
-  both keys are lost at once, existing copies refuse in-app updates and users
-  download the next release from the release page by hand.
+  the primary key (`Tools/sign-release.sh vX.Y.Z --key <primary-key-file>`).
+  Copies that have not yet updated keep trusting the old backup key until they
+  install a newer release. If both keys are lost at once, existing copies refuse
+  in-app updates and users download the next release from the release page by
+  hand.
 
 ## Compatibility
 

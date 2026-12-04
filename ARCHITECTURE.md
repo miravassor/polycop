@@ -258,12 +258,12 @@ change (see `AGENTS.md`).
    on non-transcript pages, `UpdateNoticeCapsule` above a transcript);
    Check for Updates opens `UpdateSheet`.
 2. Before downloading `Polycop-<version>.dmg`, `Updater` resolves its expected
-   SHA-256, checks `UpdateSignature.verifyRelease` against the pinned P-256
-   public keys over the canonical release statement (failing closed if no key is
-   pinned or the version is not newer), and checks
+   SHA-256, builds one `UpdateSignature.Statement`, checks
+   `UpdateSignature.verifyRelease` against the pinned P-256 public keys
+   (failing closed if no key is pinned), and checks
    `UpdateCheck.checkAttestation` against GitHub's artifact attestations API for
-   `.github/workflows/release.yml` on repository `1374799774` (see
-   `SECURITY.md`).
+   `.github/workflows/release.yml` on repository `1374799774` using that same
+   statement (see `SECURITY.md`).
 3. `UpdateInstaller` streams the `.dmg` through an ephemeral delegate session
    preserving fixed headers on GitHub redirects, verifies exact size and
    SHA-256, mounts it read-only, copies `Polycop.app` into a staging directory
