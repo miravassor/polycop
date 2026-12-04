@@ -18,7 +18,7 @@ SIGNER_SRC="$ROOT/Tools/release-signer.swift"
 
 if [ "$#" -lt 2 ]; then
     echo "Usage:" >&2
-    echo "  Tools/make-release-key.sh --primary <output-file> [--user-presence]" >&2
+    echo "  Tools/make-release-key.sh --primary <output-file>" >&2
     echo "  Tools/make-release-key.sh --backup <output-file>" >&2
     exit 2
 fi
@@ -28,7 +28,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/polycop-keygen.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 SIGNER="$WORK/polycop-release-sign"
 
-xcrun swiftc -O -swift-version 6 -parse-as-library \
+xcrun swiftc -swift-version 6 -parse-as-library \
     "$VERIFIER_SRC" "$SIGNER_SRC" -o "$SIGNER"
 
 "$SIGNER" keygen --forbid-under "$ROOT" "$@"

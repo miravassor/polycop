@@ -9,7 +9,7 @@
 # Polycop-X.Y.Z.dmg.sig to the draft.
 #
 # Usage:
-#   Tools/sign-release.sh <tag> --key <key-file> [--repo miravassor/polycop] [--clobber] [--dry-run]
+#   Tools/sign-release.sh <tag> --key <key-file> [--clobber] [--dry-run]
 
 set -euo pipefail
 
@@ -17,11 +17,11 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERIFIER_SRC="$ROOT/App/Polycop/Application/UpdateSignature.swift"
 SIGNER_SRC="$ROOT/Tools/release-signer.swift"
-EXPECTED_CANONICAL_REPO="miravassor/polycop"
-EXPECTED_CANONICAL_REPO_ID="1374799774"
+REPO="miravassor/polycop"
+EXPECTED_REPO_ID="1374799774"
 
 usage() {
-    echo "Usage: Tools/sign-release.sh <tag> --key <key-file> [--repo miravassor/polycop] [--clobber] [--dry-run]" >&2
+    echo "Usage: Tools/sign-release.sh <tag> --key <key-file> [--clobber] [--dry-run]" >&2
     exit 2
 }
 
@@ -31,8 +31,7 @@ fi
 
 TAG="$1"
 shift
-KEY_FILE="${POLYCOP_RELEASE_KEY:-}"
-REPO="$EXPECTED_CANONICAL_REPO"
+KEY_FILE=""
 CLOBBER=0
 DRY_RUN=0
 PASSPHRASE_FD=""
@@ -44,11 +43,6 @@ while [ "$#" -gt 0 ]; do
             KEY_FILE="$2"
             shift 2
             ;;
-        --repo)
-            [ "$#" -ge 2 ] || usage
-            REPO="$2"
-            shift 2
-            ;;
         --clobber)
             CLOBBER=1
             shift
@@ -58,7 +52,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         --passphrase-fd)
-            # For automated tests only.
+            # For Tools/test-release-tools.sh only.
             [ "$#" -ge 2 ] || usage
             PASSPHRASE_FD="$2"
             shift 2
@@ -98,24 +92,21 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/polycop-sign.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 SIGNER="$WORK/polycop-release-sign"
 
-xcrun swiftc -O -swift-version 6 -parse-as-library \
+xcrun swiftc -swift-version 6 -parse-as-library \
     "$VERIFIER_SRC" "$SIGNER_SRC" -o "$SIGNER"
 
 gh api "repos/$REPO" > "$WORK/repo.json"
 gh api "repos/$REPO/releases/latest" > "$WORK/latest.json"
 gh release view "$TAG" --repo "$REPO" --json isDraft,tagName,assets > "$WORK/release.json"
 
-INSPECT_ARGS=(
-    inspect-draft
-    --repo-json "$WORK/repo.json"
-    --latest-json "$WORK/latest.json"
-    --release-json "$WORK/release.json"
-    --tag "$TAG"
-)
-if [ "$REPO" = "$EXPECTED_CANONICAL_REPO" ]; then
-    INSPECT_ARGS+=(--expected-repo-id "$EXPECTED_CANONICAL_REPO_ID")
-fi
-read -r REPO_ID EXPECTED_SIZE HAS_SHA HAS_SIG PREV_TAG <<< "$("$SIGNER" "${INSPECT_ARGS[@]}")"
+read -r REPO_ID EXPECTED_SIZE HAS_SHA HAS_SIG PREV_TAG <<< "$(
+    "$SIGNER" inspect-draft \
+        --repo-json "$WORK/repo.json" \
+        --latest-json "$WORK/latest.json" \
+        --release-json "$WORK/release.json" \
+        --expected-repo-id "$EXPECTED_REPO_ID" \
+        --tag "$TAG"
+)"
 
 PREV_COMMIT="$(git -C "$ROOT" rev-parse --verify "refs/tags/${PREV_TAG}^{commit}" 2>/dev/null || true)"
 if [ -z "$PREV_COMMIT" ]; then

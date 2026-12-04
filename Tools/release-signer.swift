@@ -20,7 +20,6 @@ enum ReleaseSignerCLI {
     struct SecureEnclaveKeyEnvelope: Codable {
         let format: String
         let algorithm: String
-        let accessControl: String
         let publicKeyDER: String
         let dataRepresentation: String
     }
@@ -131,7 +130,6 @@ enum ReleaseSignerCLI {
         var mode: String?
         var outputPath: String?
         var forbiddenRoot: String?
-        var allowPasscode = false
         var passphraseFD: Int32?
         var index = 0
         while index < args.count {
@@ -156,11 +154,8 @@ enum ReleaseSignerCLI {
                 }
                 forbiddenRoot = args[index + 1]
                 index += 2
-            case "--user-presence":
-                allowPasscode = true
-                index += 1
             case "--passphrase-fd":
-                // For automated tests only; interactive callers read from /dev/tty.
+                // For Tools/test-release-tools.sh; interactive callers read from /dev/tty.
                 guard index + 1 < args.count, let fd = Int32(args[index + 1]), fd >= 0 else {
                     throw CLIError.usage("Invalid --passphrase-fd value.")
                 }
@@ -185,11 +180,8 @@ enum ReleaseSignerCLI {
             guard passphraseFD == nil else {
                 throw CLIError.usage("--passphrase-fd applies only to --backup.")
             }
-            try generatePrimaryKey(at: outputURL, allowPasscode: allowPasscode)
+            try generatePrimaryKey(at: outputURL)
         } else {
-            guard !allowPasscode else {
-                throw CLIError.usage("--user-presence applies only to --primary.")
-            }
             try generateBackupKey(at: outputURL, passphraseFD: passphraseFD)
         }
     }
@@ -277,7 +269,6 @@ enum ReleaseSignerCLI {
         var outputPath: String?
         var clobber = false
         var passphraseFD: Int32?
-        var nonInteractive = false
     }
 
     private static func parseSignDraftOptions(_ args: [String]) throws -> SignDraftOptions {
@@ -285,17 +276,10 @@ enum ReleaseSignerCLI {
         var index = 0
         while index < args.count {
             let flag = args[index]
-            switch flag {
-            case "--clobber":
+            if flag == "--clobber" {
                 options.clobber = true
                 index += 1
                 continue
-            case "--non-interactive":
-                options.nonInteractive = true
-                index += 1
-                continue
-            default:
-                break
             }
             guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
             let value = args[index + 1]
@@ -313,7 +297,7 @@ enum ReleaseSignerCLI {
             case "--existing-sig": options.existingSigPath = value
             case "--output": options.outputPath = value
             case "--passphrase-fd":
-                // For automated tests only; interactive callers read from /dev/tty.
+                // For Tools/test-release-tools.sh; interactive callers read from /dev/tty.
                 guard let fd = Int32(value), fd >= 0 else {
                     throw CLIError.usage("Invalid --passphrase-fd value.")
                 }
@@ -395,8 +379,7 @@ enum ReleaseSignerCLI {
             expectedPublicKey: signerPublicKey,
             payload: payload,
             tag: tag,
-            passphraseFD: options.passphraseFD,
-            nonInteractive: options.nonInteractive)
+            passphraseFD: options.passphraseFD)
         let combined = existingPrefix + UpdateSignature.formatSignature(signature)
         let combinedData = Data(combined.utf8)
         guard combinedData.count <= UpdateSignature.maxFileSize else {
@@ -633,33 +616,21 @@ enum ReleaseSignerCLI {
             }
     }
 
-    private static func generatePrimaryKey(at outputURL: URL, allowPasscode: Bool) throws {
+    private static func generatePrimaryKey(at outputURL: URL) throws {
         guard SecureEnclave.isAvailable else {
             throw CLIError.failed("Secure Enclave is not available on this Mac.")
         }
-        let flags: SecAccessControlCreateFlags
-        let policyLabel: String
-        if allowPasscode {
-            flags = [.privateKeyUsage, .userPresence]
-            policyLabel = "user-presence"
-        } else {
-            let check = LAContext()
-            var authError: NSError?
-            guard
-                check.canEvaluatePolicy(
-                    .deviceOwnerAuthenticationWithBiometrics, error: &authError)
-            else {
-                throw CLIError.failed(
-                    "Touch ID is unavailable on this Mac. Enroll Touch ID, or pass --user-presence to allow passcode authentication."
-                )
-            }
-            flags = [.privateKeyUsage, .biometryAny]
-            policyLabel = "biometry-any"
+        let check = LAContext()
+        var authError: NSError?
+        guard check.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError)
+        else {
+            throw CLIError.failed("Touch ID is unavailable on this Mac.")
         }
         var cfError: Unmanaged<CFError>?
         guard
             let accessControl = SecAccessControlCreateWithFlags(
-                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, &cfError)
+                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                [.privateKeyUsage, .biometryAny], &cfError)
         else {
             throw CLIError.failed(
                 "Could not create Secure Enclave access control: \(cfError?.takeRetainedValue().localizedDescription ?? "unknown")"
@@ -670,14 +641,11 @@ enum ReleaseSignerCLI {
         let envelope = SecureEnclaveKeyEnvelope(
             format: seKeyFormat,
             algorithm: UpdateSignature.algorithmName,
-            accessControl: policyLabel,
             publicKeyDER: publicKeyDER,
             dataRepresentation: privateKey.dataRepresentation.base64EncodedString())
         try writeExclusiveJSON(envelope, to: outputURL)
         printPublicKeySummary(
-            kind: allowPasscode
-                ? "Secure Enclave primary key (Touch ID or passcode required)"
-                : "Secure Enclave primary key (Touch ID required)",
+            kind: "Secure Enclave primary key (Touch ID required)",
             keyPath: outputURL.path(percentEncoded: false),
             publicKey: privateKey.publicKey)
     }
@@ -762,15 +730,13 @@ enum ReleaseSignerCLI {
         expectedPublicKey: P256.Signing.PublicKey,
         payload: Data,
         tag: String,
-        passphraseFD: Int32?,
-        nonInteractive: Bool
+        passphraseFD: Int32?
     ) throws -> P256.Signing.ECDSASignature {
         let header = try JSONDecoder().decode(FormatHeader.self, from: keyData)
         switch header.format {
         case seKeyFormat:
             return try signWithSecureEnclaveKey(
-                keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload, tag: tag,
-                nonInteractive: nonInteractive)
+                keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload, tag: tag)
         case backupKeyFormat:
             return try signWithBackupKey(
                 keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload,
@@ -784,8 +750,7 @@ enum ReleaseSignerCLI {
         keyData: Data,
         expectedPublicKey: P256.Signing.PublicKey,
         payload: Data,
-        tag: String,
-        nonInteractive: Bool
+        tag: String
     ) throws -> P256.Signing.ECDSASignature {
         let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: keyData)
         guard envelope.algorithm == UpdateSignature.algorithmName,
@@ -795,10 +760,7 @@ enum ReleaseSignerCLI {
         }
         let context = LAContext()
         context.localizedReason = "sign Polycop \(tag)"
-        if envelope.accessControl == "biometry-any" {
-            context.localizedFallbackTitle = ""
-        }
-        context.interactionNotAllowed = nonInteractive
+        context.localizedFallbackTitle = ""
         let privateKey = try SecureEnclave.P256.Signing.PrivateKey(
             dataRepresentation: rep, authenticationContext: context)
         guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
@@ -869,11 +831,21 @@ enum ReleaseSignerCLI {
             tail.append(name)
             existing = parent
         }
-        var resolved = existing.resolvingSymlinksInPath()
-        for component in tail.reversed() {
-            resolved.append(path: component)
+        let existingPath = existing.path(percentEncoded: false)
+        var resolvedPath = existingPath
+        if let cResolved = Darwin.realpath(existingPath, nil) {
+            resolvedPath = String(cString: cResolved)
+            free(cResolved)
         }
-        return resolved.standardizedFileURL.path(percentEncoded: false)
+        var components = [resolvedPath] + tail.reversed()
+        if components.count > 1, components[0] == "/" {
+            components[0] = ""
+        }
+        var joined = components.joined(separator: "/")
+        while joined.count > 1 && joined.hasSuffix("/") {
+            joined.removeLast()
+        }
+        return joined
     }
 
     private static func sha256Hex(of url: URL) throws -> String {
