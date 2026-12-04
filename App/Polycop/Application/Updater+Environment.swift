@@ -38,6 +38,9 @@ extension Updater {
     struct Environment: Sendable {
         var fetchLatest: @Sendable () async throws -> UpdateCheck.Release
         var resolveDigest: @Sendable (UpdateCheck.Asset) async throws -> String
+        var verifyReleaseSignature:
+            @Sendable (_ release: UpdateCheck.Release, _ digest: String, _ currentVersion: String)
+                async throws -> Void
         var checkAttestation:
             @Sendable (_ digest: String, _ tag: String, _ assetName: String) async throws -> Void
         var download:
@@ -67,6 +70,10 @@ extension Updater {
         static let live = Environment(
             fetchLatest: { try await UpdateCheck.latest() },
             resolveDigest: { try await UpdateCheck.resolveDigest(for: $0) },
+            verifyReleaseSignature: { release, digest, currentVersion in
+                try await UpdateSignature.verifyRelease(
+                    release, digest: digest, currentVersion: currentVersion)
+            },
             checkAttestation: { digest, tag, name in
                 try await UpdateCheck.checkAttestation(
                     forDigest: digest, tag: tag, assetName: name)
@@ -113,6 +120,7 @@ extension Updater {
             onStage: @escaping @MainActor @Sendable (StageProgress) -> Void
         ) async throws -> UpdateInstaller.StagedUpdate {
             let digest = try await resolveDigest(asset)
+            try await verifyReleaseSignature(release, digest, currentVersion)
             try await checkAttestation(digest, release.tag, asset.name)
             try Task.checkCancellation()
 

@@ -110,6 +110,66 @@ import os
 }
 
 @MainActor
+@Test func installRefusesDownloadWhenReleaseSignatureFailsAndKeepsReleasePageAvailable()
+    async throws
+{
+    let release = try sampleRelease(version: "0.5.0")
+    let downloaded = OSAllocatedUnfairLock(initialState: false)
+    let attested = OSAllocatedUnfairLock(initialState: false)
+    let openedPages = OSAllocatedUnfairLock(initialState: [URL]())
+    var env = makeTestEnvironment(
+        fetchLatest: { release },
+        verifyReleaseSignature: { _, _, _ in throw UpdateSignature.Failure.invalidSignature },
+        checkAttestation: { _, _, _ in attested.withLock { $0 = true } },
+        download: { _, _ in
+            downloaded.withLock { $0 = true }
+            return URL(filePath: "/tmp/unused.dmg")
+        })
+    env.openURL = { url in openedPages.withLock { $0.append(url) } }
+
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease == release }
+
+    updater.startInstall()
+    let expectedFailure = Updater.Phase.failed(
+        UpdateSignature.Failure.invalidSignature.localizedDescription)
+    try await waitUntil { updater.phase == expectedFailure }
+
+    #expect(!attested.withLock { $0 })
+    #expect(!downloaded.withLock { $0 })
+    #expect(updater.isSheetPresented)
+    #expect(updater.availableRelease == release)
+    updater.openReleasePage()
+    #expect(openedPages.withLock { $0 } == [release.page])
+}
+
+@MainActor
+@Test func liveSignatureCheckFailsClosedWithoutPinnedKeysAndDownloadsNothing() async throws {
+    let release = try sampleRelease(version: "0.5.0")
+    let downloaded = OSAllocatedUnfairLock(initialState: false)
+    let env = makeTestEnvironment(
+        fetchLatest: { release },
+        verifyReleaseSignature: Updater.Environment.live.verifyReleaseSignature,
+        download: { _, _ in
+            downloaded.withLock { $0 = true }
+            return URL(filePath: "/tmp/unused.dmg")
+        })
+    let updater = Updater(defaults: MemoryDefaults(), environment: env, isHostingTests: false)
+    updater.checkForUpdates()
+    try await waitUntil { updater.availableRelease == release }
+
+    updater.startInstall()
+    let expectedFailure = Updater.Phase.failed(
+        UpdateSignature.Failure.noPinnedKeys.localizedDescription)
+    try await waitUntil { updater.phase == expectedFailure }
+
+    #expect(!downloaded.withLock { $0 })
+    #expect(updater.isSheetPresented)
+    #expect(updater.availableRelease == release)
+}
+
+@MainActor
 @Test func installCanBeCancelledDuringDownload() async throws {
     let release = try sampleRelease(version: "0.5.0")
     let started = AsyncStream<Void>.makeStream()

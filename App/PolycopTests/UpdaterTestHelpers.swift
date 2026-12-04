@@ -28,6 +28,10 @@ func sampleRelease(version: String) throws -> UpdateCheck.Release {
 
 func makeTestEnvironment(
     fetchLatest: @escaping @Sendable () async throws -> UpdateCheck.Release,
+    verifyReleaseSignature:
+        @escaping @Sendable (UpdateCheck.Release, String, String) async throws -> Void = {
+            _, _, _ in
+        },
     checkAttestation: @escaping @Sendable (String, String, String) async throws -> Void = {
         _, _, _ in
     },
@@ -43,6 +47,7 @@ func makeTestEnvironment(
     Updater.Environment(
         fetchLatest: fetchLatest,
         resolveDigest: { $0.sha256 ?? String(repeating: "a", count: 64) },
+        verifyReleaseSignature: verifyReleaseSignature,
         checkAttestation: checkAttestation,
         download: download,
         stageAndVerify: { _, _, _ in staged },
