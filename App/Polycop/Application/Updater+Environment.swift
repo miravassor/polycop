@@ -25,16 +25,14 @@ extension Updater {
         case staging
     }
 
-    enum RestartPreflight {
-        case ready
-        case revealInFinder(UpdateInstaller.CannotReplaceReason)
+    enum SwapBlocker {
+        case cannotReplace(UpdateInstaller.CannotReplaceReason)
         case failed(String)
     }
 
     enum SwapOutcome {
-        case completed
-        case revealInFinder(UpdateInstaller.CannotReplaceReason)
-        case failed(String)
+        case started
+        case notStarted(SwapBlocker)
     }
 
     struct Environment: Sendable {
@@ -112,7 +110,6 @@ extension Updater {
         func downloadAndStage(
             release: UpdateCheck.Release,
             asset: UpdateCheck.Asset,
-            currentVersion: String,
             onStage: @escaping @MainActor @Sendable (StageProgress) -> Void
         ) async throws -> UpdateInstaller.StagedUpdate {
             let digest = try await resolveDigest(asset)
@@ -139,9 +136,7 @@ extension Updater {
             return staged
         }
 
-        func preflightRestart(
-            _ staged: UpdateInstaller.StagedUpdate, currentVersion: String
-        ) -> RestartPreflight {
+        func preflightRestart(_ staged: UpdateInstaller.StagedUpdate) -> SwapBlocker? {
             do {
                 try verifyStaged(staged, currentVersion)
             } catch {
@@ -151,33 +146,24 @@ extension Updater {
                 return .failed(error.localizedDescription)
             }
             if case .cannotReplace(let reason) = installability() {
-                return .revealInFinder(reason)
+                return .cannotReplace(reason)
             }
-            return .ready
+            return nil
         }
 
         func commitSwap(
-            _ staged: UpdateInstaller.StagedUpdate,
-            currentVersion: String,
-            relaunch: Bool
+            _ staged: UpdateInstaller.StagedUpdate, relaunch: Bool
         ) -> SwapOutcome {
-            switch preflightRestart(staged, currentVersion: currentVersion) {
-            case .ready:
-                do {
-                    try launchSwap(staged, relaunch)
-                    return .completed
-                } catch {
-                    try? FileManager.default.removeItem(at: staged.stagingDirectory)
-                    Log.updates.error("the update swap did not run: \(error, privacy: .private)")
-                    return relaunch ? .failed(error.localizedDescription) : .completed
-                }
-            case .revealInFinder(let reason):
-                if relaunch { return .revealInFinder(reason) }
+            if let blocker = preflightRestart(staged) {
+                return .notStarted(blocker)
+            }
+            do {
+                try launchSwap(staged, relaunch)
+                return .started
+            } catch {
                 try? FileManager.default.removeItem(at: staged.stagingDirectory)
-                Log.updates.error("the staged update could not replace the running app on quit")
-                return .completed
-            case .failed(let message):
-                return relaunch ? .failed(message) : .completed
+                Log.updates.error("the update swap did not run: \(error, privacy: .private)")
+                return .notStarted(.failed(error.localizedDescription))
             }
         }
     }

@@ -185,22 +185,23 @@ final class Updater {
     /// while normal quits never block on a broken staged update.
     func commitPendingInstallForTermination() -> Bool {
         guard case .readyToRestart(let staged) = phase else { return true }
-        let shouldRelaunch = restart != nil
+        let isRestart = restart != nil
         restart = nil
-        switch environment.commitSwap(
-            staged, currentVersion: currentVersion, relaunch: shouldRelaunch)
-        {
-        case .completed:
+        switch environment.commitSwap(staged, relaunch: isRestart) {
+        case .started:
             phase = .idle
             return true
-        case .revealInFinder(let reason):
-            phase = .stagedInFinder(staged, reason: reason)
-            environment.reveal(staged)
-            isSheetPresented = true
-            return false
-        case .failed(let message):
-            phase = .failed(message)
-            isSheetPresented = true
+        case .notStarted(let blocker):
+            guard isRestart else {
+                if case .cannotReplace = blocker {
+                    try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                    Log.updates.error(
+                        "the staged update could not replace the running app on quit")
+                }
+                phase = .idle
+                return true
+            }
+            presentSwapBlocker(blocker, staged: staged)
             return false
         }
     }
@@ -296,7 +297,7 @@ extension Updater {
         defer { if self.activeJob == job { self.activeTask = nil } }
         do {
             let staged = try await environment.downloadAndStage(
-                release: release, asset: asset, currentVersion: currentVersion
+                release: release, asset: asset
             ) { [weak self] progress in
                 guard let self, self.activeJob == job else { return }
                 switch progress {
@@ -337,8 +338,8 @@ extension Updater {
     }
 
     private func requestRestart(_ staged: UpdateInstaller.StagedUpdate) {
-        switch environment.preflightRestart(staged, currentVersion: currentVersion) {
-        case .ready:
+        switch environment.preflightRestart(staged) {
+        case nil:
             if isSheetPresented {
                 restart = .afterSheetCloses
                 isSheetPresented = false
@@ -346,14 +347,20 @@ extension Updater {
                 restart = .quitting
                 requestTermination()
             }
-        case .revealInFinder(let reason):
+        case let blocker?:
+            presentSwapBlocker(blocker, staged: staged)
+        }
+    }
+
+    private func presentSwapBlocker(_ blocker: SwapBlocker, staged: UpdateInstaller.StagedUpdate) {
+        switch blocker {
+        case .cannotReplace(let reason):
             phase = .stagedInFinder(staged, reason: reason)
             environment.reveal(staged)
-            isSheetPresented = true
         case .failed(let message):
             phase = .failed(message)
-            isSheetPresented = true
         }
+        isSheetPresented = true
     }
 
     private func clearStagedIfAny() {
