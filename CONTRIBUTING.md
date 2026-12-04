@@ -59,8 +59,46 @@ Each update is its own pull request.
    attests the disk image and the zips, then drafts a GitHub release with them,
    the debugging symbols, their SHA-256 files and the changelog section as
    notes. Releases are immutable once published.
-7. Read the draft and publish it. Check for Updates finds a release only once it
-   is published.
+7. Sign the drafted release on your Mac before publishing it:
+
+       Tools/sign-release.sh vX.Y.Z --key <primary-key-file>
+
+   The script downloads the draft's disk image, checks its size, SHA-256 and
+   GitHub build provenance attestation against the local tag's commit first,
+   prompts for Touch ID, signs the canonical release statement and uploads
+   `Polycop-X.Y.Z.dmg.sig` to the draft.
+8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
+   Check for Updates finds a release only once it is published.
+
+### Release signing keys
+
+In-app updates verify `Polycop-X.Y.Z.dmg.sig` against two P-256 public keys
+pinned in `App/Polycop/Application/UpdateSignature.swift` (see
+[SECURITY.md](SECURITY.md) for what is checked). Neither private key ever
+touches GitHub or the repository:
+
+* **Creating keys.** Run `Tools/make-release-key.sh --primary <path>` to create
+  a Secure Enclave P-256 key on the signing Mac (Touch ID required; pass
+  `--user-presence` on a Mac without Touch ID), and
+  `Tools/make-release-key.sh --backup <path>` to create a passphrase-encrypted
+  offline P-256 backup key (PBKDF2-HMAC-SHA256 and AES-256-GCM). Both refuse
+  paths inside the repository, write mode `0600` without overwriting an existing
+  file, and print only the public key to pin in `UpdateSignature.pinnedPublicKeys`.
+  Keep the primary key file on the signing Mac and store the backup key file and
+  its passphrase apart offline (for example in a password manager).
+* **Losing the primary key (or moving to a new Mac).** Create a new primary key
+  on the new Mac with `Tools/make-release-key.sh --primary <path>`, replace the
+  old primary public key in `UpdateSignature.pinnedPublicKeys` while keeping the
+  backup public key pinned, and ship the next release signed with the backup key
+  (`Tools/sign-release.sh vX.Y.Z --key <backup-key-file>`). Installed copies
+  verify the release with the backup key and pick up the new primary key.
+* **Replacing the backup key.** If the backup key is lost or suspected
+  compromised, create a new backup key with
+  `Tools/make-release-key.sh --backup <path>`, replace the old backup public key
+  in `UpdateSignature.pinnedPublicKeys`, and ship the next release signed with
+  the primary key (`Tools/sign-release.sh vX.Y.Z --key <primary-key-file>`). If
+  both keys are lost at once, existing copies refuse in-app updates and users
+  download the next release from the release page by hand.
 
 ## Compatibility
 

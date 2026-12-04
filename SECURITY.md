@@ -8,7 +8,8 @@ those requests carry the app's name and no cookie, not the Mac's version or
 languages.
 
 Releases are built by the repository's workflow, which can only read the
-code, and attested by GitHub:
+code, attested by GitHub, and signed offline before publication with a
+release key that never touches GitHub (`Polycop-X.Y.Z.dmg.sig`):
 
     gh attestation verify Polycop-X.Y.Z.dmg --repo miravassor/polycop \
         --signer-workflow miravassor/polycop/.github/workflows/release.yml
@@ -34,32 +35,44 @@ identifier.
 
 ### Trust boundaries and guards
 
-* **Network.** Only `ModelDownloader`, `UpdateCheck` and `UpdateInstaller` open a
-  `URLSession`, an ephemeral one with cookies, disk cache and stored credentials
-  disabled. A model comes from a commit pinned in `ModelCatalog`. Its download
-  stops once it passes the expected size, and it is installed only if its
-  SHA-256 matches. `UpdateCheck` asks GitHub by the repository's number
-  (`1374799774`), accepts only a release page and `.dmg` download asset on
-  `https://github.com`, and checks GitHub's artifact attestations endpoint
-  over TLS to `api.github.com` for an `slsa.dev/provenance/v1` statement from
-  `.github/workflows/release.yml` on the tag push before any disk image is
-  fetched. The in-app provenance check reads the decoded payload from
-  GitHub's API over TLS rather than verifying the DSSE signature or Sigstore
-  certificate chain locally. `UpdateInstaller` allows HTTPS redirects only to
-  `github.com` or `*.githubusercontent.com` (reapplying `User-Agent: Polycop` and
-  `Accept-Language: en`), stops if the download passes the expected size,
-  checks exact size and SHA-256, strips any `com.apple.quarantine` attribute,
-  and validates the staged bundle's deep strict integrity and
-  `identifier "io.github.miravassor.Polycop"` requirement with
-  `SecStaticCodeCheckValidityWithErrors` (since Polycop is ad hoc signed
+* **Network.** Only `ModelDownloader`, `UpdateCheck`, `UpdateSignature` and
+  `UpdateInstaller` open a `URLSession`, an ephemeral one with cookies, disk
+  cache and stored credentials disabled. A model comes from a commit pinned in
+  `ModelCatalog`. Its download stops once it passes the expected size, and it is
+  installed only if its SHA-256 matches. `UpdateCheck` asks GitHub by the
+  repository's number (`1374799774`) and accepts only a release page, `.dmg`,
+  `.dmg.sha256` and `.dmg.sig` assets on `https://github.com`. Before any disk
+  image is fetched, `UpdateSignature` requires a strictly newer version, fetches
+  `Polycop-X.Y.Z.dmg.sig` (at most 512 bytes, allowing HTTPS redirects only to
+  `github.com` or `*.githubusercontent.com`), and verifies its P-256 ECDSA
+  signature offline against two public keys built into the app: a primary key
+  held in the maintainer's Mac Secure Enclave (requiring Touch ID per release)
+  and an encrypted offline backup key. The signature covers a canonical
+  statement naming repository `1374799774`, the tag, the version, the disk image
+  name, its exact size and its SHA-256. With no key pinned, every in-app update
+  is refused. Because the signing keys never touch GitHub, compromising the
+  GitHub account or a workflow token cannot make installed copies accept a
+  forged or unsigned update. `UpdateCheck` then checks GitHub's artifact
+  attestations endpoint over TLS to `api.github.com` for an
+  `slsa.dev/provenance/v1` statement from `.github/workflows/release.yml` on the
+  tag push. The in-app provenance check reads the decoded payload from GitHub's
+  API over TLS rather than verifying the DSSE signature or Sigstore certificate
+  chain locally (`Tools/sign-release.sh` verifies the full Sigstore chain
+  against the local git tag before signing a draft). `UpdateInstaller` allows
+  HTTPS redirects only to `github.com` or `*.githubusercontent.com` (reapplying
+  `User-Agent: Polycop` and `Accept-Language: en`), stops if the download passes
+  the expected size, checks exact size and SHA-256, strips any
+  `com.apple.quarantine` attribute, and validates the staged bundle's deep
+  strict integrity and `identifier "io.github.miravassor.Polycop"` requirement
+  with `SecStaticCodeCheckValidityWithErrors` (since Polycop is ad hoc signed
   without a Developer ID team identifier, trust in the update comes from the
-  digest and GitHub's attestation rather than the signing certificate), plus
-  bundle identifier and newer version, then re-verifies those checks at quit
-  before a shell helper moves the staged copy beside the app, renames the old
-  copy to a versioned backup sibling, renames the new copy into place and moves
-  the old sibling to the Trash last. The bundled `ffmpeg` is built without
-  network support and allowed only local files and pipes
-  (`-protocol_whitelist file,pipe`).
+  pinned release signature, the digest and GitHub's attestation rather than the
+  signing certificate), plus bundle identifier and newer version, then
+  re-verifies those checks at quit before a shell helper moves the staged copy
+  beside the app, renames the old copy to a versioned backup sibling, renames
+  the new copy into place and moves the old sibling to the Trash last. The
+  bundled `ffmpeg` is built without network support and allowed only local files
+  and pipes (`-protocol_whitelist file,pipe`).
 * **Native engines (`whisper.cpp`, `audio.cpp`).** Only catalog weights reach
   them, checked by size and SHA-256 at import and again before each load. A
   model file placed in the models folder by hand is listed as unverified and
