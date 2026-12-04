@@ -137,7 +137,7 @@ nonisolated enum UpdateSignature {
     static func verify(
         signatureData: Data,
         statement: Statement,
-        pinnedKeys: [String] = pinnedPublicKeys
+        pinnedKeys: [String]
     ) throws {
         let keys = try parsePublicKeys(pinnedKeys)
         try verify(signatureData: signatureData, statement: statement, keys: keys)

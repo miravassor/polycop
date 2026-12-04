@@ -23,12 +23,15 @@ nonisolated extension UpdateSignature {
     }
 
     /// Fails closed unless pinned keys exist, `signatureURL` is present, and
-    /// its signature verifies over `statement`. `allowsTestHosts` is for
-    /// loopback tests only.
+    /// its signature verifies over `statement`. The app passes
+    /// `pinnedPublicKeys`, the one list the release signing tool compares with
+    /// its record; the parameter has no default so that another list can only
+    /// be named at a call site, and tests pass their own. `allowsTestHosts` is
+    /// for loopback tests only.
     static func verifyRelease(
         statement: Statement,
         signatureURL: URL?,
-        pinnedKeys: [String] = pinnedPublicKeys,
+        pinnedKeys: [String],
         configuration: URLSessionConfiguration = ModelDownloader.configuration,
         allowsTestHosts: Bool = false
     ) async throws {

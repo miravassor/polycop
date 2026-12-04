@@ -72,7 +72,8 @@ extension Updater {
             resolveDigest: { try await UpdateCheck.resolveDigest(for: $0) },
             verifyReleaseSignature: { statement, signatureURL in
                 try await UpdateSignature.verifyRelease(
-                    statement: statement, signatureURL: signatureURL)
+                    statement: statement, signatureURL: signatureURL,
+                    pinnedKeys: UpdateSignature.pinnedPublicKeys)
             },
             checkAttestation: { digest, tag, name in
                 try await UpdateCheck.checkAttestation(
