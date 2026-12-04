@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CommonCrypto
+import CryptoKit
+import Darwin
+import Foundation
+import LocalAuthentication
+import Security
+
+@main
+enum ReleaseSignerCLI {
+    private static let seKeyFormat = "polycop-se-key-v1"
+    private static let backupKeyFormat = "polycop-backup-key-v1"
+    private static let backupKDF = "pbkdf2-hmac-sha256"
+    private static let backupCipher = "aes-256-gcm"
+    private static let backupIterations: UInt32 = 600_000
+    private static let backupSaltByteCount = 32
+    private static let minPassphraseLength = 16
+
+    struct SecureEnclaveKeyEnvelope: Codable {
+        let format: String
+        let algorithm: String
+        let accessControl: String
+        let publicKeyDER: String
+        let dataRepresentation: String
+    }
+
+    struct BackupKeyEnvelope: Codable {
+        let format: String
+        let algorithm: String
+        let kdf: String
+        let iterations: UInt32
+        let salt: String
+        let cipher: String
+        let publicKeyDER: String
+        let sealedBox: String
+    }
+
+    private struct FormatHeader: Decodable {
+        let format: String
+    }
+
+    enum CLIError: LocalizedError {
+        case usage(String)
+        case failed(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .usage(let message), .failed(let message): message
+            }
+        }
+    }
+
+    static func main() {
+        do {
+            try run(arguments: Array(CommandLine.arguments.dropFirst()))
+        } catch {
+            FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
+    }
+
+    private static func run(arguments: [String]) throws {
+        guard let command = arguments.first else {
+            throw CLIError.usage("Usage: polycop-release-sign <keygen|public-key|sign|verify> ...")
+        }
+        let rest = Array(arguments.dropFirst())
+        switch command {
+        case "keygen": try runKeygen(args: rest)
+        case "public-key": try runPublicKey(args: rest)
+        case "sign": try runSign(args: rest)
+        case "verify": try runVerify(args: rest)
+        default: throw CLIError.usage("Unknown command: \(command)")
+        }
+    }
+
+    private static func runKeygen(args: [String]) throws {
+        var mode: String?
+        var outputPath: String?
+        var allowPasscode = false
+        var passphraseFD: Int32?
+        var index = 0
+        while index < args.count {
+            switch args[index] {
+            case "--primary":
+                guard mode == nil, index + 1 < args.count else {
+                    throw CLIError.usage("Pass one of --primary <path> or --backup <path>.")
+                }
+                mode = "primary"
+                outputPath = args[index + 1]
+                index += 2
+            case "--backup":
+                guard mode == nil, index + 1 < args.count else {
+                    throw CLIError.usage("Pass one of --primary <path> or --backup <path>.")
+                }
+                mode = "backup"
+                outputPath = args[index + 1]
+                index += 2
+            case "--user-presence":
+                allowPasscode = true
+                index += 1
+            case "--passphrase-fd":
+                // For automated tests only; interactive callers read from /dev/tty.
+                guard index + 1 < args.count, let fd = Int32(args[index + 1]), fd >= 0 else {
+                    throw CLIError.usage("Invalid --passphrase-fd value.")
+                }
+                passphraseFD = fd
+                index += 2
+            default:
+                throw CLIError.usage("Unknown option: \(args[index])")
+            }
+        }
+        guard let mode, let outputPath else {
+            throw CLIError.usage("Pass --primary <path> or --backup <path>.")
+        }
+        let outputURL = URL(fileURLWithPath: outputPath)
+        if mode == "primary" {
+            guard passphraseFD == nil else {
+                throw CLIError.usage("--passphrase-fd applies only to --backup.")
+            }
+            try generatePrimaryKey(at: outputURL, allowPasscode: allowPasscode)
+        } else {
+            guard !allowPasscode else {
+                throw CLIError.usage("--user-presence applies only to --primary.")
+            }
+            try generateBackupKey(at: outputURL, passphraseFD: passphraseFD)
+        }
+    }
+
+    private static func generatePrimaryKey(at outputURL: URL, allowPasscode: Bool) throws {
+        guard SecureEnclave.isAvailable else {
+            throw CLIError.failed("Secure Enclave is not available on this Mac.")
+        }
+        let flags: SecAccessControlCreateFlags
+        let policyLabel: String
+        if allowPasscode {
+            flags = [.privateKeyUsage, .userPresence]
+            policyLabel = "user-presence"
+        } else {
+            let check = LAContext()
+            var authError: NSError?
+            guard
+                check.canEvaluatePolicy(
+                    .deviceOwnerAuthenticationWithBiometrics, error: &authError)
+            else {
+                throw CLIError.failed(
+                    "Touch ID is unavailable on this Mac. Enroll Touch ID, or pass --user-presence to allow passcode authentication."
+                )
+            }
+            flags = [.privateKeyUsage, .biometryAny]
+            policyLabel = "biometry-any"
+        }
+        var cfError: Unmanaged<CFError>?
+        guard
+            let accessControl = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, &cfError)
+        else {
+            throw CLIError.failed(
+                "Could not create Secure Enclave access control: \(cfError?.takeRetainedValue().localizedDescription ?? "unknown")"
+            )
+        }
+        let privateKey = try SecureEnclave.P256.Signing.PrivateKey(accessControl: accessControl)
+        let publicKeyDER = privateKey.publicKey.derRepresentation.base64EncodedString()
+        let envelope = SecureEnclaveKeyEnvelope(
+            format: seKeyFormat,
+            algorithm: UpdateSignature.algorithmName,
+            accessControl: policyLabel,
+            publicKeyDER: publicKeyDER,
+            dataRepresentation: privateKey.dataRepresentation.base64EncodedString())
+        try writeExclusiveJSON(envelope, to: outputURL)
+        printPublicKeySummary(
+            kind: allowPasscode
+                ? "Secure Enclave primary key (Touch ID or passcode required)"
+                : "Secure Enclave primary key (Touch ID required)",
+            keyPath: outputURL.path(percentEncoded: false),
+            publicKey: privateKey.publicKey)
+    }
+
+    private static func generateBackupKey(at outputURL: URL, passphraseFD: Int32?) throws {
+        var passphraseBytes = try readNewPassphrase(fromFD: passphraseFD)
+        defer { zeroBytes(&passphraseBytes) }
+        guard passphraseBytes.count >= minPassphraseLength else {
+            throw CLIError.failed(
+                "Passphrase must be at least \(minPassphraseLength) characters long.")
+        }
+
+        let privateKey = P256.Signing.PrivateKey()
+        var rawPrivateKey = Array(privateKey.rawRepresentation)
+        defer { zeroBytes(&rawPrivateKey) }
+
+        var salt = [UInt8](repeating: 0, count: backupSaltByteCount)
+        let randomStatus = SecRandomCopyBytes(kSecRandomDefault, salt.count, &salt)
+        guard randomStatus == errSecSuccess else {
+            throw CLIError.failed("Could not generate random salt (status \(randomStatus)).")
+        }
+
+        var derivedKeyBytes = try deriveBackupAESKey(
+            passphrase: passphraseBytes, salt: salt, iterations: backupIterations)
+        defer { zeroBytes(&derivedKeyBytes) }
+
+        let publicKeyDER = privateKey.publicKey.derRepresentation.base64EncodedString()
+        let saltBase64 = Data(salt).base64EncodedString()
+        let aad = backupAAD(
+            publicKeyDER: publicKeyDER, iterations: backupIterations, saltBase64: saltBase64)
+        let sealed = try AES.GCM.seal(
+            Data(rawPrivateKey),
+            using: SymmetricKey(data: derivedKeyBytes),
+            authenticating: aad)
+        guard let combined = sealed.combined else {
+            throw CLIError.failed("Could not serialize encrypted backup key.")
+        }
+
+        let envelope = BackupKeyEnvelope(
+            format: backupKeyFormat,
+            algorithm: UpdateSignature.algorithmName,
+            kdf: backupKDF,
+            iterations: backupIterations,
+            salt: saltBase64,
+            cipher: backupCipher,
+            publicKeyDER: publicKeyDER,
+            sealedBox: combined.base64EncodedString())
+        try writeExclusiveJSON(envelope, to: outputURL)
+        printPublicKeySummary(
+            kind: "Encrypted offline backup key",
+            keyPath: outputURL.path(percentEncoded: false),
+            publicKey: privateKey.publicKey)
+    }
+
+    private static func runPublicKey(args: [String]) throws {
+        var keyPath: String?
+        var index = 0
+        while index < args.count {
+            guard args[index] == "--key", index + 1 < args.count else {
+                throw CLIError.usage("Usage: polycop-release-sign public-key --key <path>")
+            }
+            keyPath = args[index + 1]
+            index += 2
+        }
+        guard let keyPath else {
+            throw CLIError.usage("Usage: polycop-release-sign public-key --key <path>")
+        }
+        let data = try Data(contentsOf: URL(fileURLWithPath: keyPath))
+        let header = try JSONDecoder().decode(FormatHeader.self, from: data)
+        let publicKey: P256.Signing.PublicKey
+        switch header.format {
+        case seKeyFormat:
+            let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: data)
+            let expected = try parseSinglePublicKey(envelope.publicKeyDER)
+            guard let rep = Data(base64Encoded: envelope.dataRepresentation) else {
+                throw CLIError.failed("Invalid Secure Enclave key data.")
+            }
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            let loaded = try SecureEnclave.P256.Signing.PrivateKey(
+                dataRepresentation: rep, authenticationContext: context)
+            guard loaded.publicKey.derRepresentation == expected.derRepresentation else {
+                throw CLIError.failed("Secure Enclave key does not match its stored public key.")
+            }
+            publicKey = expected
+        case backupKeyFormat:
+            let envelope = try JSONDecoder().decode(BackupKeyEnvelope.self, from: data)
+            publicKey = try parseSinglePublicKey(envelope.publicKeyDER)
+        default:
+            throw CLIError.failed("Unsupported key format: \(header.format)")
+        }
+        print("Public key: \(publicKey.derRepresentation.base64EncodedString())")
+        print("Fingerprint: \(UpdateSignature.fingerprint(of: publicKey))")
+    }
+
+    private static func runSign(args: [String]) throws {
+        var keyPath: String?
+        var outputPath: String?
+        var repoID: Int?
+        var tag: String?
+        var asset: String?
+        var size: Int64?
+        var sha256: String?
+        var passphraseFD: Int32?
+        var nonInteractive = false
+
+        var index = 0
+        while index < args.count {
+            let flag = args[index]
+            if flag == "--non-interactive" {
+                nonInteractive = true
+                index += 1
+                continue
+            }
+            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
+            let value = args[index + 1]
+            switch flag {
+            case "--key": keyPath = value
+            case "--output": outputPath = value
+            case "--repo-id": repoID = Int(value)
+            case "--tag": tag = value
+            case "--asset": asset = value
+            case "--size": size = Int64(value)
+            case "--sha256": sha256 = value.lowercased()
+            case "--passphrase-fd":
+                // For automated tests only; interactive callers read from /dev/tty.
+                guard let fd = Int32(value), fd >= 0 else {
+                    throw CLIError.usage("Invalid --passphrase-fd value.")
+                }
+                passphraseFD = fd
+            default: throw CLIError.usage("Unknown option: \(flag)")
+            }
+            index += 2
+        }
+
+        guard let keyPath, let outputPath, let repoID, let tag, let asset, let size, let sha256
+        else {
+            throw CLIError.usage(
+                "Missing required arguments for sign (--key, --repo-id, --tag, --asset, --size, --sha256, --output)."
+            )
+        }
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let statement = UpdateSignature.Statement(
+            repositoryID: repoID,
+            tag: tag,
+            version: version,
+            assetName: asset,
+            assetSize: size,
+            sha256: sha256)
+        let payload = try statement.canonicalData()
+
+        let keyData = try Data(contentsOf: URL(fileURLWithPath: keyPath))
+        let header = try JSONDecoder().decode(FormatHeader.self, from: keyData)
+        let signature: P256.Signing.ECDSASignature
+        let publicKey: P256.Signing.PublicKey
+        switch header.format {
+        case seKeyFormat:
+            (signature, publicKey) = try signWithSecureEnclaveKey(
+                keyData: keyData, payload: payload, tag: tag, nonInteractive: nonInteractive)
+        case backupKeyFormat:
+            (signature, publicKey) = try signWithBackupKey(
+                keyData: keyData, payload: payload, passphraseFD: passphraseFD)
+        default:
+            throw CLIError.failed("Unsupported key format: \(header.format)")
+        }
+
+        let formatted = UpdateSignature.formatSignature(signature)
+        let formattedData = Data(formatted.utf8)
+        try UpdateSignature.verify(
+            signatureData: formattedData, statement: statement, keys: [publicKey])
+        try writePublicFile(formattedData, to: URL(fileURLWithPath: outputPath))
+        print("Signed \(asset) with key \(UpdateSignature.fingerprint(of: publicKey))")
+    }
+
+    private static func runVerify(args: [String]) throws {
+        var sigPath: String?
+        var repoID: Int?
+        var tag: String?
+        var asset: String?
+        var size: Int64?
+        var sha256: String?
+        var publicKeys: [String] = []
+
+        var index = 0
+        while index < args.count {
+            let flag = args[index]
+            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
+            let value = args[index + 1]
+            switch flag {
+            case "--sig": sigPath = value
+            case "--repo-id": repoID = Int(value)
+            case "--tag": tag = value
+            case "--asset": asset = value
+            case "--size": size = Int64(value)
+            case "--sha256": sha256 = value.lowercased()
+            case "--public-key": publicKeys.append(value)
+            default: throw CLIError.usage("Unknown option: \(flag)")
+            }
+            index += 2
+        }
+
+        guard let sigPath, let repoID, let tag, let asset, let size, let sha256,
+            !publicKeys.isEmpty
+        else {
+            throw CLIError.usage(
+                "Missing required arguments for verify (--sig, --repo-id, --tag, --asset, --size, --sha256, --public-key)."
+            )
+        }
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let statement = UpdateSignature.Statement(
+            repositoryID: repoID,
+            tag: tag,
+            version: version,
+            assetName: asset,
+            assetSize: size,
+            sha256: sha256)
+        let sigURL = URL(fileURLWithPath: sigPath)
+        let fileSize = (try sigURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard fileSize > 0, fileSize <= UpdateSignature.maxFileSize else {
+            throw UpdateSignature.Failure.invalidSignature
+        }
+        let sigData = try Data(contentsOf: sigURL)
+        try UpdateSignature.verify(
+            signatureData: sigData, statement: statement, pinnedKeys: publicKeys)
+        print("Verified \(asset) signature.")
+    }
+
+    private static func signWithSecureEnclaveKey(
+        keyData: Data, payload: Data, tag: String, nonInteractive: Bool
+    ) throws -> (P256.Signing.ECDSASignature, P256.Signing.PublicKey) {
+        let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: keyData)
+        guard envelope.algorithm == UpdateSignature.algorithmName,
+            let rep = Data(base64Encoded: envelope.dataRepresentation)
+        else {
+            throw CLIError.failed("Invalid Secure Enclave key file.")
+        }
+        let expectedPublicKey = try parseSinglePublicKey(envelope.publicKeyDER)
+        let context = LAContext()
+        context.localizedReason = "sign Polycop \(tag)"
+        if envelope.accessControl == "biometry-any" {
+            context.localizedFallbackTitle = ""
+        }
+        context.interactionNotAllowed = nonInteractive
+        let privateKey = try SecureEnclave.P256.Signing.PrivateKey(
+            dataRepresentation: rep, authenticationContext: context)
+        guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
+            throw CLIError.failed("Secure Enclave key does not match its stored public key.")
+        }
+        let signature = try privateKey.signature(for: payload)
+        return (signature, expectedPublicKey)
+    }
+
+    private static func signWithBackupKey(
+        keyData: Data, payload: Data, passphraseFD: Int32?
+    ) throws -> (P256.Signing.ECDSASignature, P256.Signing.PublicKey) {
+        let envelope = try JSONDecoder().decode(BackupKeyEnvelope.self, from: keyData)
+        guard envelope.algorithm == UpdateSignature.algorithmName,
+            envelope.kdf == backupKDF,
+            envelope.cipher == backupCipher,
+            envelope.iterations >= backupIterations,
+            let salt = Data(base64Encoded: envelope.salt),
+            salt.count == backupSaltByteCount,
+            salt.base64EncodedString() == envelope.salt,
+            let sealedData = Data(base64Encoded: envelope.sealedBox)
+        else {
+            throw CLIError.failed("Invalid encrypted backup key file.")
+        }
+        let expectedPublicKey = try parseSinglePublicKey(envelope.publicKeyDER)
+
+        var passphraseBytes = try readSinglePassphrase(
+            prompt: "Backup key passphrase: ", fromFD: passphraseFD)
+        defer { zeroBytes(&passphraseBytes) }
+
+        var derivedKeyBytes = try deriveBackupAESKey(
+            passphrase: passphraseBytes, salt: Array(salt), iterations: envelope.iterations)
+        defer { zeroBytes(&derivedKeyBytes) }
+
+        let aad = backupAAD(
+            publicKeyDER: envelope.publicKeyDER,
+            iterations: envelope.iterations,
+            saltBase64: envelope.salt)
+        let box = try AES.GCM.SealedBox(combined: sealedData)
+        let decrypted: Data
+        do {
+            decrypted = try AES.GCM.open(
+                box, using: SymmetricKey(data: derivedKeyBytes), authenticating: aad)
+        } catch {
+            throw CLIError.failed(
+                "Could not decrypt backup key (wrong passphrase or damaged file).")
+        }
+        var rawPrivateKey = Array(decrypted)
+        defer { zeroBytes(&rawPrivateKey) }
+
+        let privateKey = try P256.Signing.PrivateKey(rawRepresentation: rawPrivateKey)
+        guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
+            throw CLIError.failed("Decrypted backup key does not match its stored public key.")
+        }
+        let signature = try privateKey.signature(for: payload)
+        return (signature, expectedPublicKey)
+    }
+
+    private static func parseSinglePublicKey(_ derBase64: String) throws -> P256.Signing.PublicKey {
+        guard let key = try UpdateSignature.parsePublicKeys([derBase64]).first else {
+            throw CLIError.failed("Invalid public key.")
+        }
+        return key
+    }
+
+    private static func deriveBackupAESKey(
+        passphrase: [UInt8], salt: [UInt8], iterations: UInt32
+    ) throws -> [UInt8] {
+        var derived = [UInt8](repeating: 0, count: 32)
+        let status = passphrase.withUnsafeBytes { passBuffer in
+            salt.withUnsafeBytes { saltBuffer in
+                CCKeyDerivationPBKDF(
+                    CCPBKDFAlgorithm(kCCPBKDF2),
+                    passBuffer.bindMemory(to: Int8.self).baseAddress,
+                    passphrase.count,
+                    saltBuffer.bindMemory(to: UInt8.self).baseAddress,
+                    salt.count,
+                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                    iterations,
+                    &derived,
+                    derived.count)
+            }
+        }
+        guard status == kCCSuccess else {
+            zeroBytes(&derived)
+            throw CLIError.failed("Key derivation failed (status \(status)).")
+        }
+        return derived
+    }
+
+    private static func backupAAD(
+        publicKeyDER: String, iterations: UInt32, saltBase64: String
+    ) -> Data {
+        Data("\(backupKeyFormat)\n\(publicKeyDER)\n\(iterations)\n\(saltBase64)\n".utf8)
+    }
+
+    private static func readNewPassphrase(fromFD fd: Int32?) throws -> [UInt8] {
+        if let fd {
+            return try readLineBytes(fromFD: fd)
+        }
+        var first = try readTTYPassphrase(prompt: "Backup key passphrase (16+ characters): ")
+        var second = try readTTYPassphrase(prompt: "Confirm passphrase: ")
+        defer { zeroBytes(&second) }
+        guard first == second else {
+            zeroBytes(&first)
+            throw CLIError.failed("Passphrases did not match.")
+        }
+        return first
+    }
+
+    private static func readSinglePassphrase(prompt: String, fromFD fd: Int32?) throws -> [UInt8] {
+        if let fd {
+            return try readLineBytes(fromFD: fd)
+        }
+        return try readTTYPassphrase(prompt: prompt)
+    }
+
+    private static func readTTYPassphrase(prompt: String) throws -> [UInt8] {
+        let fd = Darwin.open("/dev/tty", O_RDWR)
+        guard fd >= 0 else {
+            throw CLIError.failed("Could not open /dev/tty to read passphrase.")
+        }
+        defer { Darwin.close(fd) }
+
+        var original = termios()
+        guard tcgetattr(fd, &original) == 0 else {
+            throw CLIError.failed("Could not read terminal attributes.")
+        }
+        var hidden = original
+        hidden.c_lflag &= ~UInt(ECHO)
+        guard tcsetattr(fd, TCSAFLUSH, &hidden) == 0 else {
+            throw CLIError.failed("Could not disable terminal echo.")
+        }
+        defer {
+            var restored = original
+            _ = tcsetattr(fd, TCSAFLUSH, &restored)
+            _ = writeAll(Data("\n".utf8), toFD: fd)
+        }
+        _ = writeAll(Data(prompt.utf8), toFD: fd)
+        return try readLineBytes(fromFD: fd)
+    }
+
+    private static func readLineBytes(fromFD fd: Int32) throws -> [UInt8] {
+        var bytes: [UInt8] = []
+        var byte: UInt8 = 0
+        while true {
+            let count = Darwin.read(fd, &byte, 1)
+            if count == 0 { break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                zeroBytes(&bytes)
+                throw CLIError.failed("Failed reading passphrase (errno \(errno)).")
+            }
+            if byte == 0x0A { break }
+            if byte == 0x0D { continue }
+            bytes.append(byte)
+            if bytes.count > 1024 {
+                zeroBytes(&bytes)
+                throw CLIError.failed("Passphrase is too long.")
+            }
+        }
+        return bytes
+    }
+
+    private static func writeExclusiveJSON<T: Encodable>(_ value: T, to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var data = try encoder.encode(value)
+        data.append(0x0A)
+
+        let parent = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(
+            at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let path = url.path(percentEncoded: false)
+        let fd = Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            if errno == EEXIST {
+                throw CLIError.failed("Refusing to overwrite existing key file: \(path)")
+            }
+            throw CLIError.failed("Could not create key file (errno \(errno)).")
+        }
+        defer { Darwin.close(fd) }
+        guard writeAll(data, toFD: fd) else {
+            Darwin.unlink(path)
+            throw CLIError.failed("Could not write key file.")
+        }
+    }
+
+    private static func writePublicFile(_ data: Data, to url: URL) throws {
+        let path = url.path(percentEncoded: false)
+        let fd = Darwin.open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
+        guard fd >= 0 else {
+            throw CLIError.failed("Could not write output file (errno \(errno)).")
+        }
+        defer { Darwin.close(fd) }
+        guard writeAll(data, toFD: fd) else {
+            throw CLIError.failed("Could not finish writing output file.")
+        }
+    }
+
+    private static func writeAll(_ data: Data, toFD fd: Int32) -> Bool {
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return true }
+            var offset = 0
+            while offset < raw.count {
+                let written = Darwin.write(fd, base.advanced(by: offset), raw.count - offset)
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                offset += written
+            }
+            return true
+        }
+    }
+
+    private static func zeroBytes(_ bytes: inout [UInt8]) {
+        guard !bytes.isEmpty else { return }
+        bytes.withUnsafeMutableBytes { buffer in
+            if let base = buffer.baseAddress {
+                _ = memset_s(base, buffer.count, 0, buffer.count)
+            }
+        }
+        bytes.removeAll(keepingCapacity: false)
+    }
+
+    private static func printPublicKeySummary(
+        kind: String, keyPath: String, publicKey: P256.Signing.PublicKey
+    ) {
+        print("Created: \(kind)")
+        print("Key file (mode 0600): \(keyPath)")
+        print("Fingerprint (SHA-256): \(UpdateSignature.fingerprint(of: publicKey))")
+        print("Public key (pin in UpdateSignature.pinnedPublicKeys):")
+        print(publicKey.derRepresentation.base64EncodedString())
+    }
+}
