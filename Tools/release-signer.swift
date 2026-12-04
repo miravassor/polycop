@@ -532,33 +532,31 @@ enum ReleaseSignerCLI {
         return try readTTYPassphrase(prompt: prompt)
     }
 
+    // `memset_s` clears the passphrase and derived-key buffers; intermediate
+    // Swift `Data` copies rely on this tool being a short-lived process on the
+    // signing Mac.
     private static func readTTYPassphrase(prompt: String) throws -> [UInt8] {
-        let fd = Darwin.open("/dev/tty", O_RDWR)
-        guard fd >= 0 else {
-            throw CLIError.failed("Could not open /dev/tty to read passphrase.")
-        }
-        defer { Darwin.close(fd) }
-
-        var original = termios()
-        guard tcgetattr(fd, &original) == 0 else {
-            throw CLIError.failed("Could not read terminal attributes.")
-        }
-        var hidden = original
-        hidden.c_lflag &= ~UInt(ECHO)
-        guard tcsetattr(fd, TCSAFLUSH, &hidden) == 0 else {
-            throw CLIError.failed("Could not disable terminal echo.")
-        }
+        var buffer = [CChar](repeating: 0, count: 1025)
         defer {
-            var restored = original
-            _ = tcsetattr(fd, TCSAFLUSH, &restored)
-            _ = writeAll(Data("\n".utf8), toFD: fd)
+            buffer.withUnsafeMutableBytes { raw in
+                if let base = raw.baseAddress {
+                    _ = memset_s(base, raw.count, 0, raw.count)
+                }
+            }
         }
-        _ = writeAll(Data(prompt.utf8), toFD: fd)
-        return try readLineBytes(fromFD: fd)
+        let result = prompt.withCString { promptPtr in
+            readpassphrase(promptPtr, &buffer, buffer.count, RPP_ECHO_OFF | RPP_REQUIRE_TTY)
+        }
+        guard result != nil else {
+            throw CLIError.failed("Could not read passphrase from terminal (errno \(errno)).")
+        }
+        let length = strnlen(buffer, buffer.count)
+        return buffer.prefix(length).map { UInt8(bitPattern: $0) }
     }
 
     private static func readLineBytes(fromFD fd: Int32) throws -> [UInt8] {
         var bytes: [UInt8] = []
+        bytes.reserveCapacity(1025)
         var byte: UInt8 = 0
         while true {
             let count = Darwin.read(fd, &byte, 1)
@@ -570,11 +568,11 @@ enum ReleaseSignerCLI {
             }
             if byte == 0x0A { break }
             if byte == 0x0D { continue }
-            bytes.append(byte)
-            if bytes.count > 1024 {
+            if bytes.count >= 1024 {
                 zeroBytes(&bytes)
                 throw CLIError.failed("Passphrase is too long.")
             }
+            bytes.append(byte)
         }
         return bytes
     }
