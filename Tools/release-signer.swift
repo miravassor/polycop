@@ -9,87 +9,86 @@ import Security
 
 @main
 enum ReleaseSignerCLI {
+    private static let repo = "miravassor/polycop"
+    private static let repositoryID = 1_374_799_774
     private static let seKeyFormat = "polycop-se-key-v1"
     private static let backupKeyFormat = "polycop-backup-key-v1"
+    private static let recordFormat = "polycop-release-record-v1"
     private static let backupKDF = "pbkdf2-hmac-sha256"
     private static let backupCipher = "aes-256-gcm"
     private static let backupIterations: UInt32 = 600_000
     private static let backupSaltByteCount = 32
     private static let minPassphraseLength = 16
+    private static let formattedSignatureLineBytes =
+        UpdateSignature.signatureHeader.utf8.count + 1
+        + UpdateSignature.algorithmName.utf8.count + 1
+        + UpdateSignature.base64SignatureLength + 1
+    private static let sensitivePaths = [
+        ".github", "Tools", "App/Polycop/Application/Update*",
+        "App/Polycop/Application/AppDelegate.swift", "App/Polycop/Application/PolycopApp.swift",
+        "App/Polycop/Support/FileDigest.swift", "App/Polycop/Views/UpdateView.swift",
+    ]
 
     struct SecureEnclaveKeyEnvelope: Codable {
-        let format: String
-        let algorithm: String
-        let publicKeyDER: String
-        let dataRepresentation: String
+        let format, algorithm, publicKeyDER, dataRepresentation: String
     }
 
     struct BackupKeyEnvelope: Codable {
-        let format: String
-        let algorithm: String
-        let kdf: String
+        let format, algorithm, kdf: String
         let iterations: UInt32
-        let salt: String
-        let cipher: String
-        let publicKeyDER: String
-        let sealedBox: String
+        let salt, cipher, publicKeyDER, sealedBox: String
     }
 
-    private struct FormatHeader: Decodable {
-        let format: String
+    struct ReleaseRecord: Codable {
+        let format, lastSignedTag: String
+        let lastSignedCommit: String?
+        let pinnedKeyFingerprints: [String]
     }
 
-    private struct RepoInfo: Decodable {
-        let id: Int
-    }
-
-    private struct LatestRelease: Decodable {
-        let tagName: String
-
-        enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name"
-        }
-    }
+    private struct FormatHeader: Decodable { let format: String }
 
     private struct DraftRelease: Decodable {
+        struct Asset: Decodable {
+            let name: String
+            let size: Int64
+        }
         let isDraft: Bool
         let tagName: String
-        let assets: [DraftAsset]
-    }
-
-    private struct DraftAsset: Decodable {
-        let name: String
-        let size: Int64
+        let assets: [Asset]
     }
 
     private struct AttestationEntry: Decodable {
+        struct VerificationResult: Decodable {
+            struct Signature: Decodable {
+                struct Certificate: Decodable {
+                    let sourceRepositoryIdentifier, sourceRepositoryRef: String
+                    let sourceRepositoryDigest, buildTrigger, runnerEnvironment: String
+                }
+                let certificate: Certificate
+            }
+            struct Statement: Decodable {
+                struct Subject: Decodable {
+                    let name: String?
+                    let digest: [String: String]
+                }
+                let subject: [Subject]
+            }
+            let signature: Signature
+            let statement: Statement
+        }
         let verificationResult: VerificationResult
     }
 
-    private struct VerificationResult: Decodable {
-        let signature: AttestationSignature
-        let statement: AttestationStatement
-    }
+    private enum LoadedKey {
+        case secureEnclave(
+            SecureEnclave.P256.Signing.PrivateKey, LAContext, P256.Signing.PublicKey)
+        case backup(BackupKeyEnvelope, P256.Signing.PublicKey)
 
-    private struct AttestationSignature: Decodable {
-        let certificate: AttestationCertificate
-    }
-
-    private struct AttestationCertificate: Decodable {
-        let sourceRepositoryIdentifier: String
-        let sourceRepositoryRef: String
-        let sourceRepositoryDigest: String
-        let buildTrigger: String
-        let runnerEnvironment: String
-    }
-
-    private struct AttestationStatement: Decodable {
-        let subject: [AttestationSubject]
-    }
-
-    private struct AttestationSubject: Decodable {
-        let name: String?
-        let digest: [String: String]
+        var publicKey: P256.Signing.PublicKey {
+            switch self {
+            case .secureEnclave(_, _, let key), .backup(_, let key): key
+            }
+        }
     }
 
     enum CLIError: LocalizedError {
@@ -100,6 +99,55 @@ enum ReleaseSignerCLI {
             switch self {
             case .usage(let message), .failed(let message): message
             }
+        }
+    }
+
+    private struct ParsedArgs {
+        let values: [String: String]
+        let flags: Set<String>
+
+        static func parse(
+            _ args: [String], valueFlags: Set<String>, boolFlags: Set<String> = []
+        ) throws -> Self {
+            var values: [String: String] = [:]
+            var flags: Set<String> = []
+            var index = 0
+            while index < args.count {
+                let arg = args[index]
+                if boolFlags.contains(arg) {
+                    guard flags.insert(arg).inserted else {
+                        throw CLIError.usage("Duplicate option: \(arg)")
+                    }
+                    index += 1
+                } else if valueFlags.contains(arg) {
+                    guard index + 1 < args.count else {
+                        throw CLIError.usage("Missing value for \(arg).")
+                    }
+                    guard values[arg] == nil else {
+                        throw CLIError.usage("Duplicate option: \(arg)")
+                    }
+                    values[arg] = args[index + 1]
+                    index += 2
+                } else {
+                    throw CLIError.usage("Unknown option: \(arg)")
+                }
+            }
+            return Self(values: values, flags: flags)
+        }
+
+        func require(_ flag: String) throws -> String {
+            guard let value = values[flag] else {
+                throw CLIError.usage("Missing required option: \(flag)")
+            }
+            return value
+        }
+
+        func optionalFD(_ flag: String) throws -> Int32? {
+            guard let raw = values[flag] else { return nil }
+            guard let fd = Int32(raw), fd >= 0 else {
+                throw CLIError.usage("Invalid \(flag) value.")
+            }
+            return fd
         }
     }
 
@@ -114,69 +162,34 @@ enum ReleaseSignerCLI {
 
     private static func run(arguments: [String]) throws {
         guard let command = arguments.first else {
-            throw CLIError.usage(
-                "Usage: polycop-release-sign <keygen|inspect-draft|sign-draft> ...")
+            throw CLIError.usage("Usage: polycop-release-sign <keygen|sign> ...")
         }
         let rest = Array(arguments.dropFirst())
         switch command {
         case "keygen": try runKeygen(args: rest)
-        case "inspect-draft": try runInspectDraft(args: rest)
-        case "sign-draft": try runSignDraft(args: rest)
+        case "sign": try runSign(args: rest)
         default: throw CLIError.usage("Unknown command: \(command)")
         }
     }
 
     private static func runKeygen(args: [String]) throws {
-        var mode: String?
-        var outputPath: String?
-        var forbiddenRoot: String?
-        var passphraseFD: Int32?
-        var index = 0
-        while index < args.count {
-            switch args[index] {
-            case "--primary":
-                guard mode == nil, index + 1 < args.count else {
-                    throw CLIError.usage("Pass one of --primary <path> or --backup <path>.")
-                }
-                mode = "primary"
-                outputPath = args[index + 1]
-                index += 2
-            case "--backup":
-                guard mode == nil, index + 1 < args.count else {
-                    throw CLIError.usage("Pass one of --primary <path> or --backup <path>.")
-                }
-                mode = "backup"
-                outputPath = args[index + 1]
-                index += 2
-            case "--forbid-under":
-                guard index + 1 < args.count else {
-                    throw CLIError.usage("Missing value for --forbid-under.")
-                }
-                forbiddenRoot = args[index + 1]
-                index += 2
-            case "--passphrase-fd":
-                // For Tools/test-release-tools.sh; interactive callers read from /dev/tty.
-                guard index + 1 < args.count, let fd = Int32(args[index + 1]), fd >= 0 else {
-                    throw CLIError.usage("Invalid --passphrase-fd value.")
-                }
-                passphraseFD = fd
-                index += 2
-            default:
-                throw CLIError.usage("Unknown option: \(args[index])")
-            }
+        let parsed = try ParsedArgs.parse(
+            args, valueFlags: ["--primary", "--backup", "--forbid-under", "--passphrase-fd"])
+        let primaryPath = parsed.values["--primary"]
+        let backupPath = parsed.values["--backup"]
+        guard (primaryPath == nil) != (backupPath == nil),
+            let outputPath = primaryPath ?? backupPath
+        else {
+            throw CLIError.usage("Pass one of --primary <path> or --backup <path>.")
         }
-        guard let mode, let outputPath else {
-            throw CLIError.usage("Pass --primary <path> or --backup <path>.")
+        if let forbiddenRoot = parsed.values["--forbid-under"] {
+            try forbidPath(
+                outputPath, under: forbiddenRoot,
+                message: "refusing to store a signing key inside the repository.")
         }
-        if let forbiddenRoot {
-            let root = canonicalPath(forbiddenRoot)
-            let target = canonicalPath(outputPath)
-            if target == root || target.hasPrefix(root + "/") {
-                throw CLIError.failed("refusing to store a signing key inside the repository.")
-            }
-        }
+        let passphraseFD = try parsed.optionalFD("--passphrase-fd")
         let outputURL = URL(fileURLWithPath: outputPath)
-        if mode == "primary" {
+        if primaryPath != nil {
             guard passphraseFD == nil else {
                 throw CLIError.usage("--passphrase-fd applies only to --backup.")
             }
@@ -186,47 +199,287 @@ enum ReleaseSignerCLI {
         }
     }
 
-    private static func runInspectDraft(args: [String]) throws {
-        var repoJSONPath: String?
-        var latestJSONPath: String?
-        var releaseJSONPath: String?
-        var expectedRepoID: Int?
-        var tag: String?
-        var index = 0
-        while index < args.count {
-            let flag = args[index]
-            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
-            let value = args[index + 1]
-            switch flag {
-            case "--repo-json": repoJSONPath = value
-            case "--latest-json": latestJSONPath = value
-            case "--release-json": releaseJSONPath = value
-            case "--expected-repo-id": expectedRepoID = Int(value)
-            case "--tag": tag = value
-            default: throw CLIError.usage("Unknown option: \(flag)")
+    private static func runSign(args: [String]) throws {
+        let parsed = try ParsedArgs.parse(
+            args,
+            valueFlags: [
+                "--repo-root", "--work-dir", "--tag", "--commit", "--key", "--record",
+                "--init-since", "--allow-keys", "--passphrase-fd",
+            ],
+            boolFlags: ["--clobber", "--dry-run"])
+        let repoRoot = try parsed.require("--repo-root")
+        let workDir = URL(fileURLWithPath: try parsed.require("--work-dir"))
+        let tag = try parsed.require("--tag")
+        let localCommit = try parsed.require("--commit")
+        let keyPath = try parsed.require("--key")
+        let recordPath =
+            parsed.values["--record"]
+            ?? URL(fileURLWithPath: keyPath).deletingLastPathComponent()
+            .appendingPathComponent("release-record.json").path(percentEncoded: false)
+        let clobber = parsed.flags.contains("--clobber")
+        let dryRun = parsed.flags.contains("--dry-run")
+        let passphraseFD = try parsed.optionalFD("--passphrase-fd")
+
+        guard isPlainReleaseTag(tag), isCanonicalHex(localCommit, length: 40) else {
+            throw CLIError.failed("invalid release tag or commit.")
+        }
+        guard FileManager.default.fileExists(atPath: keyPath) else {
+            throw CLIError.failed("key file not found: \(keyPath)")
+        }
+        try forbidPath(
+            keyPath, under: repoRoot,
+            message: "refusing to use a signing key stored inside the repository.")
+        try forbidPath(
+            recordPath, under: repoRoot,
+            message: "refusing to store or read a signing record inside the repository.")
+
+        let ghPath = try findExecutable("gh")
+        let tagKeys = try loadCompiledPinnedKeys(label: tag)
+        let loadedKey = try loadKeyOnce(
+            fromKeyData: try Data(contentsOf: URL(fileURLWithPath: keyPath)), tag: tag)
+        let recordURL = URL(fileURLWithPath: recordPath)
+        let base = try resolveBaseAndCheckKeys(
+            tag: tag, localCommit: localCommit, repoRoot: repoRoot, tagKeys: tagKeys,
+            signerPublicKey: loadedKey.publicKey, recordURL: recordURL,
+            initSince: parsed.values["--init-since"], allowKeysRaw: parsed.values["--allow-keys"])
+
+        let version = String(tag.dropFirst())
+        let dmgName = "Polycop-\(version).dmg"
+        let sigName = "\(dmgName).sig"
+        let draft = try fetchDraftMetadata(ghPath: ghPath, tag: tag, dmgName: dmgName)
+        let dmgURL = try downloadReleaseAsset(
+            ghPath: ghPath, tag: tag, name: dmgName, into: workDir)
+        let shaURL =
+            draft.hasSHA
+            ? try downloadReleaseAsset(
+                ghPath: ghPath, tag: tag, name: "\(dmgName).sha256", into: workDir)
+            : nil
+        var existingSigURL: URL?
+        if draft.hasSig && !clobber {
+            let downloaded = try downloadReleaseAsset(
+                ghPath: ghPath, tag: tag, name: sigName, into: workDir)
+            let moved = workDir.appendingPathComponent("existing.sig")
+            try FileManager.default.moveItem(at: downloaded, to: moved)
+            existingSigURL = moved
+        }
+
+        let attestationData = try runTool(
+            ghPath,
+            arguments: [
+                "attestation", "verify", dmgURL.path(percentEncoded: false),
+                "--repo", repo, "--signer-workflow", "\(repo)/.github/workflows/release.yml",
+                "--source-ref", "refs/tags/\(tag)", "--source-digest", localCommit,
+                "--predicate-type", "https://slsa.dev/provenance/v1",
+                "--deny-self-hosted-runners", "--format", "json",
+            ])
+        let localSHA256 = try verifyDiskImageAndAttestation(
+            dmgURL: dmgURL, dmgName: dmgName, expectedSize: draft.dmgSize, sha256URL: shaURL,
+            attestationData: attestationData, tag: tag, commit: localCommit)
+        let payload = try UpdateSignature.Statement(
+            repositoryID: repositoryID, tag: tag, version: version,
+            assetName: dmgName, assetSize: draft.dmgSize, sha256: localSHA256
+        ).canonicalData()
+
+        let existingPrefix: String
+        if let existingSigURL {
+            existingPrefix = try validateExistingSignature(
+                at: existingSigURL, payload: payload, signerPublicKey: loadedKey.publicKey,
+                trustedPublicKeys: base.trustedPublicKeys)
+        } else if base.isResigningSameTag && !clobber {
+            throw CLIError.failed(
+                "draft \(tag) is already recorded as signed but has no .sig asset (inspect the draft or pass --clobber)."
+            )
+        } else {
+            existingPrefix = ""
+        }
+
+        try printReview(
+            repoRoot: repoRoot, baseTag: base.tag, tag: tag, commit: localCommit,
+            dmgName: dmgName, dmgSize: draft.dmgSize, sha256: localSHA256,
+            signerPublicKey: loadedKey.publicKey, keyLines: base.summaryLines)
+        if dryRun {
+            print("Dry run complete; nothing was signed, uploaded, or recorded.")
+            return
+        }
+
+        let signature = try signPayload(
+            loadedKey: loadedKey, payload: payload, passphraseFD: passphraseFD)
+        let combinedData = Data((existingPrefix + UpdateSignature.formatSignature(signature)).utf8)
+        guard combinedData.count <= UpdateSignature.maxFileSize else {
+            throw CLIError.failed(
+                "combined signature file exceeds \(UpdateSignature.maxFileSize) bytes.")
+        }
+        let outputURL = workDir.appendingPathComponent(sigName)
+        try writeFile(
+            combinedData, to: outputURL.path(percentEncoded: false),
+            flags: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, mode: 0o644)
+
+        var uploadArgs = [
+            "release", "upload", tag, outputURL.path(percentEncoded: false), "--repo", repo,
+        ]
+        if draft.hasSig || clobber { uploadArgs.append("--clobber") }
+        _ = try runTool(ghPath, arguments: uploadArgs)
+
+        let updatedRecord = ReleaseRecord(
+            format: recordFormat, lastSignedTag: tag, lastSignedCommit: localCommit,
+            pinnedKeyFingerprints: tagKeys.map(UpdateSignature.fingerprint(of:)))
+        try writeAtomicPrivateJSON(updatedRecord, to: recordURL)
+
+        print("Signed \(dmgName) with key \(UpdateSignature.fingerprint(of: loadedKey.publicKey))")
+        print(
+            "Uploaded \(sigName) to draft \(tag) and updated signing record. Review the draft on GitHub before publishing."
+        )
+    }
+
+    private struct ResolvedBase {
+        let tag: String
+        let isResigningSameTag: Bool
+        let trustedPublicKeys: [P256.Signing.PublicKey]
+        let summaryLines: [String]
+    }
+
+    private static func resolveBaseAndCheckKeys(
+        tag: String, localCommit: String, repoRoot: String, tagKeys: [P256.Signing.PublicKey],
+        signerPublicKey: P256.Signing.PublicKey, recordURL: URL, initSince: String?,
+        allowKeysRaw: String?
+    ) throws -> ResolvedBase {
+        let tagFPs = tagKeys.map(UpdateSignature.fingerprint(of:))
+        let tagSet = Set(tagFPs)
+        let allowed = try allowKeysRaw.map {
+            try validateFingerprintPair(
+                $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init),
+                label: "--allow-keys")
+        }
+        let baseTag: String
+        let recordedCommit: String?
+        let baseFPs: [String]
+        let isInitial = (initSince != nil)
+        if let initSince {
+            guard isPlainReleaseTag(initSince), initSince != tag else {
+                throw CLIError.failed(
+                    "--init-since must name a plain release tag different from \(tag).")
             }
-            index += 2
+            guard !FileManager.default.fileExists(atPath: recordURL.path(percentEncoded: false))
+            else {
+                throw CLIError.failed(
+                    "signing record already exists at \(recordURL.path(percentEncoded: false)); omit --init-since."
+                )
+            }
+            (baseTag, recordedCommit, baseFPs) = (initSince, nil, tagFPs)
+        } else {
+            let record = try loadReleaseRecord(at: recordURL)
+            (baseTag, recordedCommit, baseFPs) = (
+                record.lastSignedTag, record.lastSignedCommit, record.pinnedKeyFingerprints
+            )
         }
-        guard let repoJSONPath, let latestJSONPath, let releaseJSONPath, let tag else {
-            throw CLIError.usage("Missing required arguments for inspect-draft.")
+
+        let isResigningSameTag = !isInitial && tag == baseTag
+        let keysChanged = !isInitial && Set(baseFPs) != tagSet
+        let summaryLines = try checkKeyContinuity(
+            tag: tag, baseTag: baseTag, tagFPs: tagFPs, baseFPs: baseFPs,
+            allowed: allowed, isInitial: isInitial, keysChanged: keysChanged,
+            isResigningSameTag: isResigningSameTag)
+        try checkGitAncestry(
+            tag: tag, localCommit: localCommit, baseTag: baseTag, recordedCommit: recordedCommit,
+            isResigningSameTag: isResigningSameTag, repoRoot: repoRoot)
+
+        let baseSet = Set(baseFPs)
+        let signerFP = UpdateSignature.fingerprint(of: signerPublicKey)
+        guard baseSet.contains(signerFP) else {
+            throw CLIError.failed("signing key \(signerFP) is not pinned in the signing record.")
         }
-        let repoInfo = try JSONDecoder().decode(
-            RepoInfo.self, from: try Data(contentsOf: URL(fileURLWithPath: repoJSONPath)))
-        guard repoInfo.id > 0 else {
-            throw CLIError.failed("could not resolve repository ID.")
+        var trusted = tagKeys.filter { baseSet.contains(UpdateSignature.fingerprint(of: $0)) }
+        if !trusted.contains(where: { $0.derRepresentation == signerPublicKey.derRepresentation }) {
+            trusted.append(signerPublicKey)
         }
-        if let expectedRepoID, repoInfo.id != expectedRepoID {
+        return ResolvedBase(
+            tag: baseTag, isResigningSameTag: isResigningSameTag,
+            trustedPublicKeys: trusted, summaryLines: summaryLines)
+    }
+
+    private static func checkKeyContinuity(
+        tag: String, baseTag: String, tagFPs: [String], baseFPs: [String],
+        allowed: [String]?, isInitial: Bool, keysChanged: Bool, isResigningSameTag: Bool
+    ) throws -> [String] {
+        let tagSet = Set(tagFPs)
+        if !isInitial && !keysChanged {
+            if let allowed, Set(allowed) != tagSet {
+                throw CLIError.failed(
+                    "--allow-keys does not match compiled pinned keys at \(tag): \(tagFPs.joined(separator: ","))."
+                )
+            }
+            return ["Pinned release keys (unchanged since \(baseTag)):"] + tagFPs.map { "  \($0)" }
+        }
+        guard !isResigningSameTag else {
+            throw CLIError.failed("cannot change pinned keys while re-signing \(tag).")
+        }
+        guard let allowed, Set(allowed) == tagSet else {
+            let argList = tagFPs.joined(separator: ",")
+            if isInitial {
+                throw CLIError.failed(
+                    "first signed release requires --allow-keys \(argList) to confirm the compiled pinned keys."
+                )
+            }
             throw CLIError.failed(
-                "repository ID mismatch (expected \(expectedRepoID), got \(repoInfo.id)).")
+                "pinned release keys at \(tag) differ from signing record (\(baseTag)).\n"
+                    + "  record keys: \(baseFPs.joined(separator: ", "))\n"
+                    + "  tag keys:    \(tagFPs.joined(separator: ", "))\n"
+                    + "  Pass --allow-keys \(argList) if you intended this key change.")
         }
-        let latest = try JSONDecoder().decode(
-            LatestRelease.self, from: try Data(contentsOf: URL(fileURLWithPath: latestJSONPath)))
-        guard isPlainReleaseTag(latest.tagName), latest.tagName != tag else {
+        if isInitial {
+            return ["Pinned release keys (initial record since \(baseTag), restated):"]
+                + tagFPs.map { "  \($0)" }
+        }
+        return [
+            "Pinned release keys (CHANGED since \(baseTag), restated with --allow-keys):",
+            "  record (\(baseTag)): \(baseFPs.joined(separator: ", "))",
+            "  tag (\(tag)):    \(tagFPs.joined(separator: ", "))",
+        ]
+    }
+
+    private static func checkGitAncestry(
+        tag: String, localCommit: String, baseTag: String, recordedCommit: String?,
+        isResigningSameTag: Bool, repoRoot: String
+    ) throws {
+        guard let baseCommit = gitRevParse("refs/tags/\(baseTag)^{commit}", repoRoot: repoRoot)
+        else {
+            throw CLIError.failed("local git tag '\(baseTag)' (from signing record) not found.")
+        }
+        if let recordedCommit, baseCommit != recordedCommit {
             throw CLIError.failed(
-                "unexpected last published release tag '\(latest.tagName)' for draft \(tag).")
+                "local git tag '\(baseTag)' points to \(baseCommit), expected \(recordedCommit) from signing record."
+            )
         }
-        let release = try JSONDecoder().decode(
-            DraftRelease.self, from: try Data(contentsOf: URL(fileURLWithPath: releaseJSONPath)))
+        if isResigningSameTag {
+            guard localCommit == baseCommit else {
+                throw CLIError.failed(
+                    "tag '\(tag)' commit (\(localCommit)) does not match signing record commit (\(baseCommit))."
+                )
+            }
+            return
+        }
+        guard baseCommit != localCommit else {
+            throw CLIError.failed(
+                "tag '\(tag)' points to the same commit as signing record base '\(baseTag)'.")
+        }
+        guard isGitAncestor(baseCommit, of: localCommit, repoRoot: repoRoot) else {
+            throw CLIError.failed(
+                "tag '\(tag)' does not descend from signing record base '\(baseTag)'.")
+        }
+    }
+
+    private struct DraftMetadata {
+        let dmgSize: Int64
+        let hasSHA, hasSig: Bool
+    }
+
+    private static func fetchDraftMetadata(
+        ghPath: String, tag: String, dmgName: String
+    ) throws -> DraftMetadata {
+        let data = try runTool(
+            ghPath,
+            arguments: ["release", "view", tag, "--repo", repo, "--json", "isDraft,tagName,assets"])
+        let release = try JSONDecoder().decode(DraftRelease.self, from: data)
         guard release.isDraft else {
             throw CLIError.failed(
                 "release \(tag) is not a draft; refusing to sign a published release.")
@@ -235,170 +488,40 @@ enum ReleaseSignerCLI {
             throw CLIError.failed(
                 "release tag mismatch (expected \(tag), got \(release.tagName)).")
         }
-        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        let dmgName = "Polycop-\(version).dmg"
-        let shaName = "\(dmgName).sha256"
-        let sigName = "\(dmgName).sig"
         let dmgs = release.assets.filter { $0.name == dmgName }
         guard dmgs.count == 1, let dmg = dmgs.first, dmg.size > 0 else {
             throw CLIError.failed(
                 "expected exactly one valid \(dmgName) asset in draft \(tag), found \(dmgs.count)."
             )
         }
-        let sigs = release.assets.filter { $0.name == sigName }
+        let sigs = release.assets.filter { $0.name == "\(dmgName).sig" }
         guard sigs.count <= 1 else {
-            throw CLIError.failed("draft \(tag) has duplicate \(sigName) assets.")
+            throw CLIError.failed("draft \(tag) has duplicate \(dmgName).sig assets.")
         }
-        let hasSHA = release.assets.contains { $0.name == shaName }
-        let hasSig = !sigs.isEmpty
-        print("\(repoInfo.id) \(dmg.size) \(hasSHA ? 1 : 0) \(hasSig ? 1 : 0) \(latest.tagName)")
+        return DraftMetadata(
+            dmgSize: dmg.size,
+            hasSHA: release.assets.contains { $0.name == "\(dmgName).sha256" },
+            hasSig: !sigs.isEmpty)
     }
 
-    private struct SignDraftOptions {
-        var keyPath: String?
-        var repoID: Int?
-        var tag: String?
-        var commit: String?
-        var dmgPath: String?
-        var expectedSize: Int64?
-        var sha256FilePath: String?
-        var attestationPath: String?
-        var tagSignatureSwiftPath: String?
-        var prevSignatureSwiftPath: String?
-        var existingSigPath: String?
-        var outputPath: String?
-        var clobber = false
-        var passphraseFD: Int32?
-    }
-
-    private static func parseSignDraftOptions(_ args: [String]) throws -> SignDraftOptions {
-        var options = SignDraftOptions()
-        var index = 0
-        while index < args.count {
-            let flag = args[index]
-            if flag == "--clobber" {
-                options.clobber = true
-                index += 1
-                continue
-            }
-            guard index + 1 < args.count else { throw CLIError.usage("Missing value for \(flag).") }
-            let value = args[index + 1]
-            switch flag {
-            case "--key": options.keyPath = value
-            case "--repo-id": options.repoID = Int(value)
-            case "--tag": options.tag = value
-            case "--commit": options.commit = value
-            case "--dmg": options.dmgPath = value
-            case "--expected-size": options.expectedSize = Int64(value)
-            case "--sha256-file": options.sha256FilePath = value
-            case "--attestation-json": options.attestationPath = value
-            case "--tag-signature-swift": options.tagSignatureSwiftPath = value
-            case "--prev-signature-swift": options.prevSignatureSwiftPath = value
-            case "--existing-sig": options.existingSigPath = value
-            case "--output": options.outputPath = value
-            case "--passphrase-fd":
-                // For Tools/test-release-tools.sh; interactive callers read from /dev/tty.
-                guard let fd = Int32(value), fd >= 0 else {
-                    throw CLIError.usage("Invalid --passphrase-fd value.")
-                }
-                options.passphraseFD = fd
-            default:
-                throw CLIError.usage("Unknown option: \(flag)")
-            }
-            index += 2
-        }
-        return options
-    }
-
-    private static func runSignDraft(args: [String]) throws {
-        let options = try parseSignDraftOptions(args)
-        guard let keyPath = options.keyPath,
-            let repoID = options.repoID,
-            let tag = options.tag,
-            let commit = options.commit,
-            let dmgPath = options.dmgPath,
-            let expectedSize = options.expectedSize,
-            let attestationPath = options.attestationPath,
-            let tagSignatureSwiftPath = options.tagSignatureSwiftPath,
-            let outputPath = options.outputPath
-        else {
-            throw CLIError.usage("Missing required arguments for sign-draft.")
-        }
-
-        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        let dmgName = "Polycop-\(version).dmg"
-        let localSHA256 = try verifyDiskImageAndAttestation(
-            dmgURL: URL(fileURLWithPath: dmgPath),
-            dmgName: dmgName,
-            expectedSize: expectedSize,
-            sha256FilePath: options.sha256FilePath,
-            attestationPath: attestationPath,
-            repoID: repoID,
-            tag: tag,
-            commit: commit)
-
-        let statement = UpdateSignature.Statement(
-            repositoryID: repoID,
-            tag: tag,
-            version: version,
-            assetName: dmgName,
-            assetSize: expectedSize,
-            sha256: localSHA256)
-        let payload = try statement.canonicalData()
-
-        let tagKeys = try parsePinnedKeys(
-            fromSwiftFile: URL(fileURLWithPath: tagSignatureSwiftPath), label: tag)
-        let prevKeys: [P256.Signing.PublicKey]
-        if let prevPath = options.prevSignatureSwiftPath {
-            prevKeys = try parsePinnedKeys(
-                fromSwiftFile: URL(fileURLWithPath: prevPath), label: "last published release")
-        } else {
-            prevKeys = tagKeys
-        }
-
-        let keyData = try Data(contentsOf: URL(fileURLWithPath: keyPath))
-        let signerPublicKey = try readPublicKey(fromKeyData: keyData)
-        let existingPrefix = try validateSigningPolicy(
-            signerPublicKey: signerPublicKey,
-            statement: statement,
-            payload: payload,
-            tagKeys: tagKeys,
-            prevKeys: prevKeys,
-            existingSigPath: options.clobber ? nil : options.existingSigPath)
-
-        print("Verified draft release before signing:")
-        print("  Repository ID: \(repoID)")
-        print("  Tag:           \(tag) (version \(version))")
-        print("  Commit:        \(commit)")
-        print("  Asset:         \(dmgName) (\(expectedSize) bytes)")
-        print("  SHA-256:       \(localSHA256)")
-        print("  Signer key:    \(UpdateSignature.fingerprint(of: signerPublicKey))")
-
-        let signature = try signPayload(
-            keyData: keyData,
-            expectedPublicKey: signerPublicKey,
-            payload: payload,
-            tag: tag,
-            passphraseFD: options.passphraseFD)
-        let combined = existingPrefix + UpdateSignature.formatSignature(signature)
-        let combinedData = Data(combined.utf8)
-        guard combinedData.count <= UpdateSignature.maxFileSize else {
-            throw CLIError.failed(
-                "combined signature file exceeds \(UpdateSignature.maxFileSize) bytes.")
-        }
-        try UpdateSignature.verify(
-            signatureData: combinedData, statement: statement, keys: prevKeys)
-        try writePublicFile(combinedData, to: URL(fileURLWithPath: outputPath))
-        print("Signed \(dmgName) with key \(UpdateSignature.fingerprint(of: signerPublicKey))")
+    private static func downloadReleaseAsset(
+        ghPath: String, tag: String, name: String, into dir: URL
+    ) throws -> URL {
+        _ = try runTool(
+            ghPath,
+            arguments: [
+                "release", "download", tag, "--repo", repo,
+                "--dir", dir.path(percentEncoded: false), "--pattern", name,
+            ])
+        return dir.appendingPathComponent(name)
     }
 
     private static func verifyDiskImageAndAttestation(
         dmgURL: URL,
         dmgName: String,
         expectedSize: Int64,
-        sha256FilePath: String?,
-        attestationPath: String,
-        repoID: Int,
+        sha256URL: URL?,
+        attestationData: Data,
         tag: String,
         commit: String
     ) throws -> String {
@@ -408,20 +531,20 @@ enum ReleaseSignerCLI {
                 "downloaded \(dmgName) size (\(actualSize)) does not match draft metadata (\(expectedSize))."
             )
         }
-        let localSHA256 = try sha256Hex(of: dmgURL)
-        if let sha256FilePath {
-            let sidecarData = try Data(contentsOf: URL(fileURLWithPath: sha256FilePath))
-            guard parseChecksumSidecar(sidecarData, expectedName: dmgName) == localSHA256 else {
+        let localSHA256 = try FileDigest.sha256(of: dmgURL)
+        if let sha256URL {
+            let sidecarData = try Data(contentsOf: sha256URL)
+            guard FileDigest.parseChecksumFile(sidecarData, expectedName: dmgName) == localSHA256
+            else {
                 throw CLIError.failed(".sha256 sidecar does not match downloaded disk image.")
             }
         }
-        let attestationData = try Data(contentsOf: URL(fileURLWithPath: attestationPath))
         let entries = try JSONDecoder().decode([AttestationEntry].self, from: attestationData)
         let expectedRef = "refs/tags/\(tag)"
         let matched = entries.contains { entry in
             let cert = entry.verificationResult.signature.certificate
             let certOK =
-                cert.sourceRepositoryIdentifier == String(repoID)
+                cert.sourceRepositoryIdentifier == String(repositoryID)
                 && cert.sourceRepositoryRef == expectedRef
                 && cert.sourceRepositoryDigest == commit
                 && cert.buildTrigger == "push"
@@ -440,53 +563,95 @@ enum ReleaseSignerCLI {
         return localSHA256
     }
 
-    private static func validateSigningPolicy(
-        signerPublicKey: P256.Signing.PublicKey,
-        statement: UpdateSignature.Statement,
+    private static func validateExistingSignature(
+        at url: URL,
         payload: Data,
-        tagKeys: [P256.Signing.PublicKey],
-        prevKeys: [P256.Signing.PublicKey],
-        existingSigPath: String?
+        signerPublicKey: P256.Signing.PublicKey,
+        trustedPublicKeys: [P256.Signing.PublicKey]
     ) throws -> String {
-        let signerDER = signerPublicKey.derRepresentation
-        let inPrev = prevKeys.contains { $0.derRepresentation == signerDER }
-        let inTag = tagKeys.contains { $0.derRepresentation == signerDER }
-        guard let existingSigPath else {
-            guard inPrev else {
-                throw CLIError.failed(
-                    "signing key is not pinned in the last published release that ships the updater."
-                )
-            }
-            return ""
-        }
-        let existingURL = URL(fileURLWithPath: existingSigPath)
-        let existingData = try Data(contentsOf: existingURL)
+        let existingData = try Data(contentsOf: url)
         let existingSignatures = try UpdateSignature.parseSignatures(existingData)
+        let existingText = String(decoding: existingData, as: UTF8.self)
+        let body = existingText.hasSuffix("\n") ? String(existingText.dropLast()) : existingText
+        let rawLineCount = body.split(separator: "\n", omittingEmptySubsequences: false).count
+        guard existingSignatures.count == rawLineCount else {
+            throw CLIError.failed(
+                "existing .sig on draft contains unrecognized lines (inspect the draft or pass --clobber)."
+            )
+        }
+        let allTrusted = existingSignatures.allSatisfy { signature in
+            trustedPublicKeys.contains { $0.isValidSignature(signature, for: payload) }
+        }
+        guard allTrusted else {
+            throw CLIError.failed(
+                "existing .sig on draft contains a signature not trusted by the signing record (inspect the draft or pass --clobber)."
+            )
+        }
         let alreadySigned = existingSignatures.contains {
             signerPublicKey.isValidSignature($0, for: payload)
         }
-        if alreadySigned {
+        guard !alreadySigned else {
             throw CLIError.failed(
                 "this key has already signed this draft (pass --clobber to replace the signature file)."
             )
         }
-        let existingVerifiesPrev =
-            (try? UpdateSignature.verify(
-                signatureData: existingData, statement: statement, keys: prevKeys)) != nil
-        guard inPrev || (existingVerifiesPrev && inTag) else {
+        let prefix = existingText.hasSuffix("\n") ? existingText : existingText + "\n"
+        guard prefix.utf8.count + formattedSignatureLineBytes <= UpdateSignature.maxFileSize else {
             throw CLIError.failed(
-                "signing key is not pinned in the last published release (sign with a key pinned by that release first)."
-            )
+                "combined signature file would exceed \(UpdateSignature.maxFileSize) bytes.")
         }
-        let existingText = String(decoding: existingData, as: UTF8.self)
-        return existingText.hasSuffix("\n") ? existingText : existingText + "\n"
+        return prefix
     }
 
-    private static func parsePinnedKeys(
-        fromSwiftFile url: URL, label: String
-    ) throws -> [P256.Signing.PublicKey] {
-        let source = try String(contentsOf: url, encoding: .utf8)
-        let encoded = try extractPinnedKeyLiterals(fromSwiftSource: source, label: label)
+    private static func printReview(
+        repoRoot: String,
+        baseTag: String,
+        tag: String,
+        commit: String,
+        dmgName: String,
+        dmgSize: Int64,
+        sha256: String,
+        signerPublicKey: P256.Signing.PublicKey,
+        keyLines: [String]
+    ) throws {
+        if tag == baseTag {
+            print("Appending to or replacing signature on already-signed tag \(tag) (\(commit)).")
+        } else {
+            print("Commits since \(baseTag) (\(baseTag)..\(tag)):")
+            let logArgs = ["log", "--format=  %h %an: %s", "\(baseTag)..\(tag)"]
+            let logText = stripControlCharacters(try runGit(logArgs, repoRoot: repoRoot))
+            print(logText, terminator: logText.hasSuffix("\n") ? "" : "\n")
+            print("Sensitive files changed since \(baseTag) (.github, Tools, updater):")
+            let diffArgs =
+                ["-c", "core.quotePath=true", "diff", "--stat", "\(baseTag)..\(tag)", "--"]
+                + sensitivePaths
+            let diffText = stripControlCharacters(try runGit(diffArgs, repoRoot: repoRoot))
+            if diffText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                print("  (none)")
+            } else {
+                print(diffText, terminator: diffText.hasSuffix("\n") ? "" : "\n")
+            }
+        }
+        for line in keyLines { print(line) }
+        print("Verified draft release before signing:")
+        print("  Repository ID: \(repositoryID)")
+        print("  Tag:           \(tag) (version \(tag.dropFirst()))")
+        print("  Commit:        \(commit)")
+        print("  Asset:         \(dmgName) (\(dmgSize) bytes)")
+        print("  SHA-256:       \(sha256)")
+        print("  Signer key:    \(UpdateSignature.fingerprint(of: signerPublicKey))")
+    }
+
+    private static func stripControlCharacters(_ text: String) -> String {
+        let filtered = text.unicodeScalars.filter { scalar in
+            let v = scalar.value
+            return v == 0x09 || v == 0x0A || (v >= 0x20 && v != 0x7F && !(0x80...0x9F).contains(v))
+        }
+        return String(String.UnicodeScalarView(filtered))
+    }
+
+    private static func loadCompiledPinnedKeys(label: String) throws -> [P256.Signing.PublicKey] {
+        let encoded = UpdateSignature.pinnedPublicKeys
         guard encoded.count == 2 else {
             throw CLIError.failed(
                 "UpdateSignature.pinnedPublicKeys at \(label) must pin exactly 2 keys (found \(encoded.count))."
@@ -500,111 +665,40 @@ enum ReleaseSignerCLI {
         return keys
     }
 
-    private static func extractPinnedKeyLiterals(
-        fromSwiftSource source: String, label: String
-    ) throws -> [String] {
-        let stripped = stripSwiftComments(source)
-        let pattern = #"static\s+let\s+pinnedPublicKeys(?:\s*:\s*\[\s*String\s*\])?\s*="#
-        let regex = try NSRegularExpression(pattern: pattern)
-        let nsRange = NSRange(stripped.startIndex..., in: stripped)
-        let matches = regex.matches(in: stripped, range: nsRange)
-        guard matches.count == 1, let match = matches.first,
-            let matchRange = Range(match.range, in: stripped)
-        else {
+    private static func loadReleaseRecord(at url: URL) throws -> ReleaseRecord {
+        let path = url.path(percentEncoded: false)
+        guard FileManager.default.fileExists(atPath: path) else {
             throw CLIError.failed(
-                "could not find a single UpdateSignature.pinnedPublicKeys declaration at \(label)."
+                "signing record not found at \(path) (pass --record <file>, or --init-since <base-tag> --allow-keys <fp1>,<fp2> for the first signed release)."
             )
         }
-        var cursor = matchRange.upperBound
-        while cursor < stripped.endIndex, stripped[cursor].isWhitespace {
-            cursor = stripped.index(after: cursor)
+        let record = try JSONDecoder().decode(ReleaseRecord.self, from: try Data(contentsOf: url))
+        guard record.format == recordFormat else {
+            throw CLIError.failed("unsupported signing record format: \(record.format)")
         }
-        guard cursor < stripped.endIndex, stripped[cursor] == "[" else {
-            throw CLIError.failed(
-                "UpdateSignature.pinnedPublicKeys at \(label) must be an array literal.")
+        guard isPlainReleaseTag(record.lastSignedTag) else {
+            throw CLIError.failed("invalid lastSignedTag in signing record.")
         }
-        cursor = stripped.index(after: cursor)
-        var literals: [String] = []
-        while cursor < stripped.endIndex {
-            let char = stripped[cursor]
-            if char.isWhitespace || char == "," {
-                cursor = stripped.index(after: cursor)
-                continue
+        if let commit = record.lastSignedCommit {
+            guard isCanonicalHex(commit, length: 40) else {
+                throw CLIError.failed("invalid lastSignedCommit in signing record.")
             }
-            if char == "]" {
-                return literals
-            }
-            guard char == "\"" else {
-                throw CLIError.failed(
-                    "unexpected token in UpdateSignature.pinnedPublicKeys at \(label).")
-            }
-            cursor = stripped.index(after: cursor)
-            var value = ""
-            while cursor < stripped.endIndex, stripped[cursor] != "\"" {
-                let current = stripped[cursor]
-                guard current != "\\", current != "\n", current != "\r" else {
-                    throw CLIError.failed(
-                        "invalid string literal in UpdateSignature.pinnedPublicKeys at \(label).")
-                }
-                value.append(current)
-                cursor = stripped.index(after: cursor)
-            }
-            guard cursor < stripped.endIndex, stripped[cursor] == "\"" else {
-                throw CLIError.failed(
-                    "unterminated string literal in UpdateSignature.pinnedPublicKeys at \(label).")
-            }
-            literals.append(value)
-            cursor = stripped.index(after: cursor)
         }
-        throw CLIError.failed(
-            "unterminated UpdateSignature.pinnedPublicKeys array at \(label).")
+        _ = try validateFingerprintPair(record.pinnedKeyFingerprints, label: "signing record")
+        return record
     }
 
-    private static func stripSwiftComments(_ source: String) -> String {
-        var result = ""
-        result.reserveCapacity(source.count)
-        let chars = Array(source)
-        var i = 0
-        var inString = false
-        while i < chars.count {
-            let c = chars[i]
-            if inString {
-                result.append(c)
-                if c == "\\" && i + 1 < chars.count {
-                    i += 1
-                    result.append(chars[i])
-                } else if c == "\"" {
-                    inString = false
-                }
-                i += 1
-            } else if c == "\"" {
-                inString = true
-                result.append(c)
-                i += 1
-            } else if c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
-                i += 2
-                while i < chars.count && chars[i] != "\n" { i += 1 }
-            } else if c == "/", i + 1 < chars.count, chars[i + 1] == "*" {
-                i += 2
-                var depth = 1
-                while i + 1 < chars.count && depth > 0 {
-                    if chars[i] == "/" && chars[i + 1] == "*" {
-                        depth += 1
-                        i += 2
-                    } else if chars[i] == "*" && chars[i + 1] == "/" {
-                        depth -= 1
-                        i += 2
-                    } else {
-                        i += 1
-                    }
-                }
-                result.append(" ")
-            } else {
-                result.append(c)
-                i += 1
-            }
+    private static func validateFingerprintPair(_ values: [String], label: String) throws
+        -> [String]
+    {
+        guard values.count == 2,
+            values.allSatisfy({ isCanonicalHex($0, length: 64) }),
+            Set(values).count == 2
+        else {
+            throw CLIError.failed(
+                "\(label) must list 2 distinct 64-character lowercase SHA-256 fingerprints.")
         }
-        return result
+        return values
     }
 
     private static func isPlainReleaseTag(_ tag: String) -> Bool {
@@ -616,13 +710,84 @@ enum ReleaseSignerCLI {
             }
     }
 
+    private static func isCanonicalHex(_ value: String, length: Int) -> Bool {
+        value.count == length
+            && value.unicodeScalars.allSatisfy {
+                (0x30...0x39).contains($0.value) || (0x61...0x66).contains($0.value)
+            }
+    }
+
+    private static func forbidPath(_ path: String, under root: String, message: String) throws {
+        let canonicalRoot = canonicalPath(root)
+        let canonicalTarget = canonicalPath(path)
+        if canonicalTarget == canonicalRoot || canonicalTarget.hasPrefix(canonicalRoot + "/") {
+            throw CLIError.failed(message)
+        }
+    }
+
+    private static func findExecutable(_ name: String) throws -> String {
+        let pathEnv = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        for dir in pathEnv.split(separator: ":") {
+            let candidate = URL(fileURLWithPath: String(dir))
+                .appendingPathComponent(name).path(percentEncoded: false)
+            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+        }
+        throw CLIError.failed("\(name) CLI is required.")
+    }
+
+    private static func runTool(
+        _ executable: String, arguments: [String], silenceStderr: Bool = false
+    ) throws -> Data {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        let outPipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = outPipe
+        process.standardError = silenceStderr ? FileHandle.nullDevice : FileHandle.standardError
+        try process.run()
+        let output = try outPipe.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let tool = URL(fileURLWithPath: executable).lastPathComponent
+            throw CLIError.failed("\(tool) failed with exit status \(process.terminationStatus).")
+        }
+        return output
+    }
+
+    private static func runGit(_ args: [String], repoRoot: String) throws -> String {
+        let data = try runTool("/usr/bin/git", arguments: ["-C", repoRoot, "--no-pager"] + args)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func gitRevParse(_ rev: String, repoRoot: String) -> String? {
+        guard
+            let data = try? runTool(
+                "/usr/bin/git",
+                arguments: ["-C", repoRoot, "rev-parse", "--verify", rev], silenceStderr: true)
+        else { return nil }
+        let value = String(decoding: data, as: UTF8.self).trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
+    private static func isGitAncestor(_ ancestor: String, of commit: String, repoRoot: String)
+        -> Bool
+    {
+        (try? runTool(
+            "/usr/bin/git",
+            arguments: ["-C", repoRoot, "merge-base", "--is-ancestor", ancestor, commit],
+            silenceStderr: true)) != nil
+    }
+
     private static func generatePrimaryKey(at outputURL: URL) throws {
         guard SecureEnclave.isAvailable else {
             throw CLIError.failed("Secure Enclave is not available on this Mac.")
         }
-        let check = LAContext()
         var authError: NSError?
-        guard check.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError)
+        guard
+            LAContext().canEvaluatePolicy(
+                .deviceOwnerAuthenticationWithBiometrics, error: &authError)
         else {
             throw CLIError.failed("Touch ID is unavailable on this Mac.")
         }
@@ -637,17 +802,14 @@ enum ReleaseSignerCLI {
             )
         }
         let privateKey = try SecureEnclave.P256.Signing.PrivateKey(accessControl: accessControl)
-        let publicKeyDER = privateKey.publicKey.derRepresentation.base64EncodedString()
         let envelope = SecureEnclaveKeyEnvelope(
-            format: seKeyFormat,
-            algorithm: UpdateSignature.algorithmName,
-            publicKeyDER: publicKeyDER,
+            format: seKeyFormat, algorithm: UpdateSignature.algorithmName,
+            publicKeyDER: privateKey.publicKey.derRepresentation.base64EncodedString(),
             dataRepresentation: privateKey.dataRepresentation.base64EncodedString())
         try writeExclusiveJSON(envelope, to: outputURL)
         printPublicKeySummary(
             kind: "Secure Enclave primary key (Touch ID required)",
-            keyPath: outputURL.path(percentEncoded: false),
-            publicKey: privateKey.publicKey)
+            keyPath: outputURL.path(percentEncoded: false), publicKey: privateKey.publicKey)
     }
 
     private static func generateBackupKey(at outputURL: URL, passphraseFD: Int32?) throws {
@@ -677,141 +839,107 @@ enum ReleaseSignerCLI {
         let aad = backupAAD(
             publicKeyDER: publicKeyDER, iterations: backupIterations, saltBase64: saltBase64)
         let sealed = try AES.GCM.seal(
-            Data(rawPrivateKey),
-            using: SymmetricKey(data: derivedKeyBytes),
-            authenticating: aad)
+            Data(rawPrivateKey), using: SymmetricKey(data: derivedKeyBytes), authenticating: aad)
         guard let combined = sealed.combined else {
             throw CLIError.failed("Could not serialize encrypted backup key.")
         }
 
         let envelope = BackupKeyEnvelope(
-            format: backupKeyFormat,
-            algorithm: UpdateSignature.algorithmName,
-            kdf: backupKDF,
-            iterations: backupIterations,
-            salt: saltBase64,
-            cipher: backupCipher,
-            publicKeyDER: publicKeyDER,
-            sealedBox: combined.base64EncodedString())
+            format: backupKeyFormat, algorithm: UpdateSignature.algorithmName, kdf: backupKDF,
+            iterations: backupIterations, salt: saltBase64, cipher: backupCipher,
+            publicKeyDER: publicKeyDER, sealedBox: combined.base64EncodedString())
         try writeExclusiveJSON(envelope, to: outputURL)
         printPublicKeySummary(
             kind: "Encrypted offline backup key",
-            keyPath: outputURL.path(percentEncoded: false),
-            publicKey: privateKey.publicKey)
+            keyPath: outputURL.path(percentEncoded: false), publicKey: privateKey.publicKey)
     }
 
-    private static func readPublicKey(fromKeyData data: Data) throws -> P256.Signing.PublicKey {
+    private static func loadKeyOnce(fromKeyData data: Data, tag: String) throws -> LoadedKey {
         let header = try JSONDecoder().decode(FormatHeader.self, from: data)
         switch header.format {
         case seKeyFormat:
             let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: data)
-            let expected = try parseSinglePublicKey(envelope.publicKeyDER)
-            guard let rep = Data(base64Encoded: envelope.dataRepresentation) else {
-                throw CLIError.failed("Invalid Secure Enclave key data.")
+            guard envelope.algorithm == UpdateSignature.algorithmName,
+                let rep = Data(base64Encoded: envelope.dataRepresentation)
+            else {
+                throw CLIError.failed("Invalid Secure Enclave key file.")
             }
+            let expected = try parseSinglePublicKey(envelope.publicKeyDER)
             let context = LAContext()
+            context.localizedReason = "sign Polycop \(tag)"
+            context.localizedFallbackTitle = ""
             context.interactionNotAllowed = true
-            let loaded = try SecureEnclave.P256.Signing.PrivateKey(
+            let privateKey = try SecureEnclave.P256.Signing.PrivateKey(
                 dataRepresentation: rep, authenticationContext: context)
-            guard loaded.publicKey.derRepresentation == expected.derRepresentation else {
+            guard privateKey.publicKey.derRepresentation == expected.derRepresentation else {
                 throw CLIError.failed("Secure Enclave key does not match its stored public key.")
             }
-            return expected
+            return .secureEnclave(privateKey, context, expected)
         case backupKeyFormat:
             let envelope = try JSONDecoder().decode(BackupKeyEnvelope.self, from: data)
-            return try parseSinglePublicKey(envelope.publicKeyDER)
+            guard envelope.algorithm == UpdateSignature.algorithmName,
+                envelope.kdf == backupKDF,
+                envelope.cipher == backupCipher,
+                envelope.iterations >= backupIterations,
+                let salt = Data(base64Encoded: envelope.salt),
+                salt.count == backupSaltByteCount,
+                salt.base64EncodedString() == envelope.salt,
+                Data(base64Encoded: envelope.sealedBox) != nil
+            else {
+                throw CLIError.failed("Invalid encrypted backup key file.")
+            }
+            return .backup(envelope, try parseSinglePublicKey(envelope.publicKeyDER))
         default:
             throw CLIError.failed("Unsupported key format: \(header.format)")
         }
     }
 
     private static func signPayload(
-        keyData: Data,
-        expectedPublicKey: P256.Signing.PublicKey,
-        payload: Data,
-        tag: String,
-        passphraseFD: Int32?
+        loadedKey: LoadedKey, payload: Data, passphraseFD: Int32?
     ) throws -> P256.Signing.ECDSASignature {
-        let header = try JSONDecoder().decode(FormatHeader.self, from: keyData)
-        switch header.format {
-        case seKeyFormat:
-            return try signWithSecureEnclaveKey(
-                keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload, tag: tag)
-        case backupKeyFormat:
+        switch loadedKey {
+        case .secureEnclave(let privateKey, let context, _):
+            context.interactionNotAllowed = false
+            return try privateKey.signature(for: payload)
+        case .backup(let envelope, let expectedPublicKey):
             return try signWithBackupKey(
-                keyData: keyData, expectedPublicKey: expectedPublicKey, payload: payload,
-                passphraseFD: passphraseFD)
-        default:
-            throw CLIError.failed("Unsupported key format: \(header.format)")
+                envelope: envelope, expectedPublicKey: expectedPublicKey,
+                payload: payload, passphraseFD: passphraseFD)
         }
-    }
-
-    private static func signWithSecureEnclaveKey(
-        keyData: Data,
-        expectedPublicKey: P256.Signing.PublicKey,
-        payload: Data,
-        tag: String
-    ) throws -> P256.Signing.ECDSASignature {
-        let envelope = try JSONDecoder().decode(SecureEnclaveKeyEnvelope.self, from: keyData)
-        guard envelope.algorithm == UpdateSignature.algorithmName,
-            let rep = Data(base64Encoded: envelope.dataRepresentation)
-        else {
-            throw CLIError.failed("Invalid Secure Enclave key file.")
-        }
-        let context = LAContext()
-        context.localizedReason = "sign Polycop \(tag)"
-        context.localizedFallbackTitle = ""
-        let privateKey = try SecureEnclave.P256.Signing.PrivateKey(
-            dataRepresentation: rep, authenticationContext: context)
-        guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
-            throw CLIError.failed("Secure Enclave key does not match its stored public key.")
-        }
-        return try privateKey.signature(for: payload)
     }
 
     private static func signWithBackupKey(
-        keyData: Data,
+        envelope: BackupKeyEnvelope,
         expectedPublicKey: P256.Signing.PublicKey,
         payload: Data,
         passphraseFD: Int32?
     ) throws -> P256.Signing.ECDSASignature {
-        let envelope = try JSONDecoder().decode(BackupKeyEnvelope.self, from: keyData)
-        guard envelope.algorithm == UpdateSignature.algorithmName,
-            envelope.kdf == backupKDF,
-            envelope.cipher == backupCipher,
-            envelope.iterations >= backupIterations,
-            let salt = Data(base64Encoded: envelope.salt),
-            salt.count == backupSaltByteCount,
-            salt.base64EncodedString() == envelope.salt,
+        guard let salt = Data(base64Encoded: envelope.salt),
             let sealedData = Data(base64Encoded: envelope.sealedBox)
         else {
             throw CLIError.failed("Invalid encrypted backup key file.")
         }
-
         var passphraseBytes = try readSinglePassphrase(
             prompt: "Backup key passphrase: ", fromFD: passphraseFD)
         defer { zeroBytes(&passphraseBytes) }
-
         var derivedKeyBytes = try deriveBackupAESKey(
             passphrase: passphraseBytes, salt: Array(salt), iterations: envelope.iterations)
         defer { zeroBytes(&derivedKeyBytes) }
 
         let aad = backupAAD(
-            publicKeyDER: envelope.publicKeyDER,
-            iterations: envelope.iterations,
+            publicKeyDER: envelope.publicKeyDER, iterations: envelope.iterations,
             saltBase64: envelope.salt)
-        let box = try AES.GCM.SealedBox(combined: sealedData)
         let decrypted: Data
         do {
             decrypted = try AES.GCM.open(
-                box, using: SymmetricKey(data: derivedKeyBytes), authenticating: aad)
+                try AES.GCM.SealedBox(combined: sealedData),
+                using: SymmetricKey(data: derivedKeyBytes), authenticating: aad)
         } catch {
             throw CLIError.failed(
                 "Could not decrypt backup key (wrong passphrase or damaged file).")
         }
         var rawPrivateKey = Array(decrypted)
         defer { zeroBytes(&rawPrivateKey) }
-
         let privateKey = try P256.Signing.PrivateKey(rawRepresentation: rawPrivateKey)
         guard privateKey.publicKey.derRepresentation == expectedPublicKey.derRepresentation else {
             throw CLIError.failed("Decrypted backup key does not match its stored public key.")
@@ -820,15 +948,12 @@ enum ReleaseSignerCLI {
     }
 
     private static func canonicalPath(_ path: String) -> String {
-        let absolute = URL(fileURLWithPath: path).standardizedFileURL
-        var existing = absolute
+        var existing = URL(fileURLWithPath: path).standardizedFileURL
         var tail: [String] = []
-        let manager = FileManager.default
-        while !manager.fileExists(atPath: existing.path(percentEncoded: false)) {
-            let name = existing.lastPathComponent
+        while !FileManager.default.fileExists(atPath: existing.path(percentEncoded: false)) {
             let parent = existing.deletingLastPathComponent()
             if parent == existing { break }
-            tail.append(name)
+            tail.append(existing.lastPathComponent)
             existing = parent
         }
         let existingPath = existing.path(percentEncoded: false)
@@ -838,42 +963,10 @@ enum ReleaseSignerCLI {
             free(cResolved)
         }
         var components = [resolvedPath] + tail.reversed()
-        if components.count > 1, components[0] == "/" {
-            components[0] = ""
-        }
+        if components.count > 1, components[0] == "/" { components[0] = "" }
         var joined = components.joined(separator: "/")
-        while joined.count > 1 && joined.hasSuffix("/") {
-            joined.removeLast()
-        }
+        while joined.count > 1 && joined.hasSuffix("/") { joined.removeLast() }
         return joined
-    }
-
-    private static func sha256Hex(of url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 65_536), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
-    private static func parseChecksumSidecar(_ data: Data, expectedName: String) -> String? {
-        guard data.count <= 4096, let text = String(data: data, encoding: .utf8) else { return nil }
-        let tokens = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-        guard tokens.count == 2 else { return nil }
-        let hex = tokens[0].lowercased()
-        guard hex.count == 64,
-            hex.unicodeScalars.allSatisfy({
-                ($0.value >= 0x30 && $0.value <= 0x39) || ($0.value >= 0x61 && $0.value <= 0x66)
-            })
-        else {
-            return nil
-        }
-        let filename = tokens[1].hasPrefix("*") ? String(tokens[1].dropFirst()) : tokens[1]
-        return filename == expectedName ? hex : nil
     }
 
     private static func parseSinglePublicKey(_ derBase64: String) throws -> P256.Signing.PublicKey {
@@ -891,14 +984,10 @@ enum ReleaseSignerCLI {
             salt.withUnsafeBytes { saltBuffer in
                 CCKeyDerivationPBKDF(
                     CCPBKDFAlgorithm(kCCPBKDF2),
-                    passBuffer.bindMemory(to: Int8.self).baseAddress,
-                    passphrase.count,
-                    saltBuffer.bindMemory(to: UInt8.self).baseAddress,
-                    salt.count,
-                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
-                    iterations,
-                    &derived,
-                    derived.count)
+                    passBuffer.bindMemory(to: Int8.self).baseAddress, passphrase.count,
+                    saltBuffer.bindMemory(to: UInt8.self).baseAddress, salt.count,
+                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), iterations,
+                    &derived, derived.count)
             }
         }
         guard status == kCCSuccess else {
@@ -915,9 +1004,7 @@ enum ReleaseSignerCLI {
     }
 
     private static func readNewPassphrase(fromFD fd: Int32?) throws -> [UInt8] {
-        if let fd {
-            return try readLineBytes(fromFD: fd)
-        }
+        if let fd { return try readLineBytes(fromFD: fd) }
         var first = try readTTYPassphrase(prompt: "Backup key passphrase (16+ characters): ")
         var second = try readTTYPassphrase(prompt: "Confirm passphrase: ")
         defer { zeroBytes(&second) }
@@ -929,9 +1016,7 @@ enum ReleaseSignerCLI {
     }
 
     private static func readSinglePassphrase(prompt: String, fromFD fd: Int32?) throws -> [UInt8] {
-        if let fd {
-            return try readLineBytes(fromFD: fd)
-        }
+        if let fd { return try readLineBytes(fromFD: fd) }
         return try readTTYPassphrase(prompt: prompt)
     }
 
@@ -942,19 +1027,16 @@ enum ReleaseSignerCLI {
         var buffer = [CChar](repeating: 0, count: 1025)
         defer {
             buffer.withUnsafeMutableBytes { raw in
-                if let base = raw.baseAddress {
-                    _ = memset_s(base, raw.count, 0, raw.count)
-                }
+                if let base = raw.baseAddress { _ = memset_s(base, raw.count, 0, raw.count) }
             }
         }
-        let result = prompt.withCString { promptPtr in
-            readpassphrase(promptPtr, &buffer, buffer.count, RPP_ECHO_OFF | RPP_REQUIRE_TTY)
+        let result = prompt.withCString {
+            readpassphrase($0, &buffer, buffer.count, RPP_ECHO_OFF | RPP_REQUIRE_TTY)
         }
         guard result != nil else {
             throw CLIError.failed("Could not read passphrase from terminal (errno \(errno)).")
         }
-        let length = strnlen(buffer, buffer.count)
-        return buffer.prefix(length).map { UInt8(bitPattern: $0) }
+        return buffer.prefix(strnlen(buffer, buffer.count)).map { UInt8(bitPattern: $0) }
     }
 
     private static func readLineBytes(fromFD fd: Int32) throws -> [UInt8] {
@@ -980,39 +1062,62 @@ enum ReleaseSignerCLI {
         return bytes
     }
 
-    private static func writeExclusiveJSON<T: Encodable>(_ value: T, to url: URL) throws {
+    private static func encodeJSON<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         var data = try encoder.encode(value)
         data.append(0x0A)
+        return data
+    }
 
+    private static func writeExclusiveJSON<T: Encodable>(_ value: T, to url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        try writeFile(
+            try encodeJSON(value), to: url.path(percentEncoded: false),
+            flags: O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode: 0o600,
+            unlinkOnFailure: true, existsMessage: "Refusing to overwrite existing key file")
+    }
+
+    private static func writeAtomicPrivateJSON<T: Encodable>(_ value: T, to url: URL) throws {
         let parent = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(
             at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let path = url.path(percentEncoded: false)
-        let fd = Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-        guard fd >= 0 else {
-            if errno == EEXIST {
-                throw CLIError.failed("Refusing to overwrite existing key file: \(path)")
-            }
-            throw CLIError.failed("Could not create key file (errno \(errno)).")
+        var st = stat()
+        if Darwin.lstat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFLNK {
+            throw CLIError.failed("Refusing to write signing record through a symlink: \(path)")
         }
-        defer { Darwin.close(fd) }
-        guard writeAll(data, toFD: fd) else {
-            Darwin.unlink(path)
-            throw CLIError.failed("Could not write key file.")
+        let tempPath = parent.appendingPathComponent(
+            ".\(url.lastPathComponent).\(UUID().uuidString).tmp"
+        ).path(percentEncoded: false)
+        try writeFile(
+            try encodeJSON(value), to: tempPath,
+            flags: O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode: 0o600,
+            sync: true, unlinkOnFailure: true)
+        guard Darwin.rename(tempPath, path) == 0 else {
+            Darwin.unlink(tempPath)
+            throw CLIError.failed("Could not update signing record (errno \(errno)).")
         }
     }
 
-    private static func writePublicFile(_ data: Data, to url: URL) throws {
-        let path = url.path(percentEncoded: false)
-        let fd = Darwin.open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
+    private static func writeFile(
+        _ data: Data, to path: String, flags: Int32, mode: mode_t,
+        sync: Bool = false, unlinkOnFailure: Bool = false, existsMessage: String? = nil
+    ) throws {
+        let fd = Darwin.open(path, flags, mode)
         guard fd >= 0 else {
-            throw CLIError.failed("Could not write output file (errno \(errno)).")
+            if errno == EEXIST, let existsMessage {
+                throw CLIError.failed("\(existsMessage): \(path)")
+            }
+            throw CLIError.failed("Could not open \(path) for writing (errno \(errno)).")
         }
-        defer { Darwin.close(fd) }
-        guard writeAll(data, toFD: fd) else {
-            throw CLIError.failed("Could not finish writing output file.")
+        let wrote = writeAll(data, toFD: fd) && (!sync || Darwin.fsync(fd) == 0)
+        let closed = Darwin.close(fd) == 0
+        guard wrote && closed else {
+            if unlinkOnFailure { Darwin.unlink(path) }
+            throw CLIError.failed("Could not finish writing \(path).")
         }
     }
 
@@ -1035,9 +1140,7 @@ enum ReleaseSignerCLI {
     private static func zeroBytes(_ bytes: inout [UInt8]) {
         guard !bytes.isEmpty else { return }
         bytes.withUnsafeMutableBytes { buffer in
-            if let base = buffer.baseAddress {
-                _ = memset_s(base, buffer.count, 0, buffer.count)
-            }
+            if let base = buffer.baseAddress { _ = memset_s(base, buffer.count, 0, buffer.count) }
         }
         bytes.removeAll(keepingCapacity: false)
     }

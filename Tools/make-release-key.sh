@@ -14,6 +14,7 @@ set -euo pipefail
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERIFIER_SRC="$ROOT/App/Polycop/Application/UpdateSignature.swift"
+DIGEST_SRC="$ROOT/App/Polycop/Support/FileDigest.swift"
 SIGNER_SRC="$ROOT/Tools/release-signer.swift"
 
 if [ "$#" -lt 2 ]; then
@@ -29,6 +30,6 @@ trap 'rm -rf "$WORK"' EXIT
 SIGNER="$WORK/polycop-release-sign"
 
 xcrun swiftc -swift-version 6 -parse-as-library \
-    "$VERIFIER_SRC" "$SIGNER_SRC" -o "$SIGNER"
+    "$VERIFIER_SRC" "$DIGEST_SRC" "$SIGNER_SRC" -o "$SIGNER"
 
 "$SIGNER" keygen --forbid-under "$ROOT" "$@"
