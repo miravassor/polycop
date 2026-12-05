@@ -14,8 +14,10 @@ struct CompareCommand: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Toggle("Compare with Original", isOn: comparesOriginal ?? .constant(false))
-                .disabled(comparesOriginal == nil)
+            ForWindowInFront {
+                Toggle("Compare with Original", isOn: comparesOriginal ?? .constant(false))
+                    .disabled(comparesOriginal == nil)
+            }
         }
     }
 }

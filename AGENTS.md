@@ -284,6 +284,10 @@ Every page speaks the same visual language. The shared pieces live in
 * A drag in a text view of the lazy list scrolls through the scroll view it was in at
   the press, not through its ancestors, which a row far out of sight no longer has
   (see Editing and playback in `ARCHITECTURE.md`).
+* A focused scene value outlives a sheet, which belongs to its scene, so a menu command
+  reading one, or the model, would act on the page behind it. A command that acts on the
+  main window, its library, its page or the work it shows sits in `ForWindowInFront`,
+  which dims it unless that window is key.
 * Space plays and pauses through a key monitor (`SpaceToPlay`) unless text being
   edited or a control reached with the keyboard has it. A new view that needs Space
   must be one of those, or the player takes the key.
