@@ -65,6 +65,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
+* Command-F and Command-Option-F open Find on a transcript, and Command-plus and Command-minus change the size of its text. They are now in the Edit menu, under Find, and in the View menu.
 * The play symbol over a video sits optically centred inside its circle.
 * Leaving a video's transcript while its picture is still loading no longer leaves that video in the player of the next transcript, where Space played it.
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.

@@ -80,3 +80,22 @@ import Testing
         ReadingSettings(defaults: defaults).foldedSections
             == [.video, .export, .warnings, .details])
 }
+
+/// The text grows and shrinks a point at a time and stops at the ends of its
+/// sizes, where the step is unavailable.
+@MainActor
+@Test func theTextSizeStaysWithinItsSizes() {
+    let settings = ReadingSettings(defaults: MemoryDefaults())
+    settings.textSize = 27
+    settings.changeTextSize(by: 1)
+    #expect(settings.textSize == 28)
+    #expect(!settings.canChangeTextSize(by: 1))
+    settings.changeTextSize(by: 1)
+    #expect(settings.textSize == 28)
+    settings.textSize = 11
+    settings.changeTextSize(by: -1)
+    #expect(settings.textSize == 10)
+    #expect(!settings.canChangeTextSize(by: -1))
+    settings.changeTextSize(by: -1)
+    #expect(settings.textSize == 10)
+}

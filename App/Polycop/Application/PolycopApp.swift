@@ -115,6 +115,7 @@ struct PolycopApp: App {
                 LibraryFilterAndSortMenu(model: model)
             }
             CompareCommand()
+            TextCommands(reading: model.reading)
             CommandGroup(after: .help) {
                 Button("Keyboard Shortcuts…") { openWindow(id: "shortcuts") }
                     .keyboardShortcut("/", modifiers: [.command, .option])

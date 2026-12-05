@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AppKit
+import Testing
+
+@testable import Polycop
+
+/// Find and the text size have their shortcuts on items of the menu bar,
+/// which a key reaches, rather than only in the toolbar's Text menu, which no
+/// key does.
+@MainActor
+@Test func findAndTheTextSizeHaveTheirShortcutsInTheMenuBar() throws {
+    let menus = try #require(NSApp.mainMenu)
+    let edit = try #require(menus.items.first { $0.title == "Edit" }?.submenu)
+    let find = try #require(edit.items.first { $0.title == "Find" }?.submenu)
+    let view = try #require(menus.items.first { $0.title == "View" }?.submenu)
+
+    let findItem = try #require(find.items.first { $0.title == "Find…" })
+    #expect(findItem.keyEquivalent == "f")
+    #expect(findItem.keyEquivalentModifierMask == [.command])
+    let replaceItem = try #require(find.items.first { $0.title == "Find and Replace…" })
+    #expect(replaceItem.keyEquivalent == "f")
+    #expect(replaceItem.keyEquivalentModifierMask == [.command, .option])
+    let larger = try #require(view.items.first { $0.title == "Larger Text" })
+    #expect(larger.keyEquivalent == "+")
+    #expect(larger.keyEquivalentModifierMask == [.command])
+    let smaller = try #require(view.items.first { $0.title == "Smaller Text" })
+    #expect(smaller.keyEquivalent == "-")
+    #expect(smaller.keyEquivalentModifierMask == [.command])
+}

@@ -49,6 +49,8 @@ struct EntryPage: View {
         ParagraphSteps(model: model, facts: facts.steps, state: navigation, cursor: cursor)
     }
 
+    private var text: PageText { PageText(find: find, isSearchFocused: $isSearchFocused) }
+
     var body: some View {
         // For RedrawTests, in the test host only, with the pointer they move.
         let _ = Redraws.count(.page, in: model)
@@ -76,6 +78,8 @@ struct EntryPage: View {
         .focusedSceneValue(\.paragraphSteps, steps)
         .focusedSceneValue(\.comparesOriginal, Bindable(reading).isComparing)
         .focusedSceneValue(\.selectedTranscripts, [facts.id])
+        // Find and the text size in the menu bar, while there is text.
+        .focusedSceneValue(\.pageText, facts.tools.hasText ? text : nil)
         .onChange(of: model.player.isOpen) { _, isOpen in
             if !isOpen { navigation.isFollowSuspended = false }
         }
@@ -106,8 +110,7 @@ struct EntryPage: View {
     @ToolbarContentBuilder private var pageTools: some ToolbarContent {
         ToolbarItemGroup(placement: .principal) {
             EntryTools(
-                model: model, id: facts.id, facts: facts.tools, page: page,
-                find: find, isSearchFocused: $isSearchFocused,
+                model: model, id: facts.id, facts: facts.tools, page: page, text: text,
                 confirmingRevert: $confirmingRevert, confirmingRemoval: $confirmingRemoval)
         }
     }
