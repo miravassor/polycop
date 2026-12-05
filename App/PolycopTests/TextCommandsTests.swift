@@ -27,4 +27,7 @@ import Testing
     let smaller = try #require(view.items.first { $0.title == "Smaller Text" })
     #expect(smaller.keyEquivalent == "-")
     #expect(smaller.keyEquivalentModifierMask == [.command])
+    // The text size is a group of its own, apart from the toggles above it.
+    let largerIndex = view.index(of: larger)
+    #expect(largerIndex > 0 && view.items[largerIndex - 1].isSeparatorItem)
 }

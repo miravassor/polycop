@@ -46,6 +46,7 @@ struct TextCommands: Commands {
             .disabled(text == nil)
         }
         CommandGroup(after: .sidebar) {
+            Divider()
             Button("Larger Text") { reading.changeTextSize(by: 1) }
                 .keyboardShortcut("+")
                 .disabled(text == nil || !reading.canChangeTextSize(by: 1))
