@@ -17,10 +17,13 @@ nonisolated enum UpdateSignature {
     static let rawSignatureByteCount = 64
     static let base64SignatureLength = 88
 
-    /// Base64-encoded DER SubjectPublicKeyInfo P-256 public keys (primary
-    /// Secure Enclave key and offline backup key). Empty ships fail closed so
-    /// no update installs until keys are pinned.
-    static let pinnedPublicKeys: [String] = []
+    /// Base64-encoded DER SubjectPublicKeyInfo P-256 public keys: the primary
+    /// Secure Enclave key, then the offline backup key. With none, every update
+    /// is refused.
+    static let pinnedPublicKeys: [String] = [
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQhMcbOtlFp62FNFvHNvEyIR1quu9jR2vH7tMtY1Iq7sKqEQP5pL3CduAi1XVKnHS+Rlm1SmetnJeI+2yabWnAw==",
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOPCWvl4xpTxFJMVjEnM1pbLpqpsafJq1rnlHtm63JrNrLQGZp16miI6kKrEQi17lOtQEcxPrw4k09LCM5nZU+A==",
+    ]
 
     struct Statement: Equatable, Sendable {
         let repositoryID: Int
