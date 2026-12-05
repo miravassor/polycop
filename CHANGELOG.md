@@ -40,6 +40,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Previous Paragraph, in the player, the Playback menu and with Option-Command-Up Arrow, first goes back to the start of the paragraph playing, and to the one before in its first seconds, as the previous button of a music player does.
 * New Transcription has the recordings in the middle and their settings in the inspector, where a model not downloaded yet can be downloaded.
 * Models, Glossaries and Find Terms in Documents, formerly Terms from Documents, are laid out like the rest of the app. Find Terms starts as soon as documents are chosen.
+* Import Transcript and Recording matches the app's other sheets, with plain guidance under the rows, and greys out unsupported transcript files in the picker.
 * A transcript being transcribed shows its progress above its text, with Pause, Resume and Stop. A transcript with no text yet says why and offers the button that moves it on.
 * Recordings added while another is transcribed no longer wait for the whole queue: Add to Queue puts them behind the one running.
 * Follow, in the toolbar's Text menu and the Playback menu, offers Off, Page, or Page and Cursor, and Page is on from the start. With Page and Cursor, clicking or typing in the text no longer stops the page from following, and the paragraph the cursor moves into is outlined as the one you work in. It needs a transcript with word timings. Once you scroll away, Return to Playback (⌥⌘L), in the player and in the Playback menu, brings the paragraph playing to the top.
