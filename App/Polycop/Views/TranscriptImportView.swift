@@ -49,7 +49,7 @@ struct TranscriptImportView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, Spacing.sheet)
-                    .padding(.bottom, Spacing.block)
+                    .padding(.top, Spacing.block)
             }
             HStack(spacing: 12) {
                 if importing {
@@ -86,7 +86,7 @@ struct TranscriptImportView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(transcript == nil || audio == nil || model.stage.isBusy || importing)
             }
-            .padding([.horizontal, .bottom], Spacing.sheet)
+            .padding(Spacing.sheet)
         }
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
