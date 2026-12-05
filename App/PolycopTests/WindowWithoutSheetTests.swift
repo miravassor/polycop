@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
+import SwiftUI
 import Testing
 
 @testable import Polycop
@@ -8,8 +9,9 @@ import Testing
 /// The window's commands wait for its sheet to close: while a sheet, an alert
 /// or a confirmation dialog is attached to the window, as this one is, each of
 /// these items, enabled whatever the page shows, is dimmed, its shortcut with
-/// it. Behind another app, as the test host often is, the scene is not active
-/// and they are dimmed anyway, so the sheet's end is checked on its own below.
+/// it. Behind another app, as the test host often is, the scene is not active,
+/// so they are dimmed anyway: this then checks that each waits for the
+/// window's value, and the test below how the window learns of its sheet.
 @MainActor
 @Test func theWindowsCommandsWaitForItsSheetToClose() async throws {
     let menus = try #require(NSApp.mainMenu)
@@ -48,32 +50,65 @@ import Testing
     #expect(during == [])
 }
 
-/// The window learns of its sheets from AppKit, which announces one on the
-/// window it covers before it shows and after it ends.
+/// The window learns of its sheets from AppKit: one attached before it looks,
+/// one beginning and ending, and one opened over a sheet, which leaves the
+/// window's own attached.
 @MainActor
 @Test func theWindowLearnsWhenASheetBeginsAndEnds() async throws {
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled],
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    let watcher = SheetWatcher.Watcher()
-    var reports: [Bool] = []
-    watcher.changed = { reports.append($0) }
-    window.contentView = watcher
     window.orderFront(nil)
-    defer {
-        watcher.stopWatching()
-        window.close()
+    defer { window.close() }
+    func sheet() -> NSWindow {
+        let sheet = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        return sheet
     }
-    let sheet = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
-        backing: .buffered, defer: false)
-    sheet.isReleasedWhenClosed = false
+    let reports = SheetReports()
+    func wait(for count: Int) async throws {
+        for _ in 0..<40 where reports.seen.count < count {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
 
-    window.beginSheet(sheet, completionHandler: nil)
-    for _ in 0..<40 where reports.count < 1 { try await Task.sleep(for: .milliseconds(50)) }
-    #expect(reports == [true])
-    window.endSheet(sheet)
-    for _ in 0..<40 where reports.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
-    #expect(reports == [true, false])
+    let first = sheet()
+    window.beginSheet(first, completionHandler: nil)
+    window.contentView = NSHostingView(rootView: SheetReporter(reports: reports))
+    try await wait(for: 1)
+    #expect(reports.seen == [true])
+    window.endSheet(first)
+    try await wait(for: 2)
+    #expect(reports.seen == [true, false])
+
+    let outer = sheet()
+    let inner = sheet()
+    window.beginSheet(outer, completionHandler: nil)
+    try await wait(for: 3)
+    outer.beginSheet(inner, completionHandler: nil)
+    outer.endSheet(inner)
+    // Nothing to wait for but time: a wrong report would come within a turn.
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(reports.seen == [true, false, true])
+    window.endSheet(outer)
+    try await wait(for: 4)
+    #expect(reports.seen == [true, false, true, false])
+}
+
+@MainActor @Observable private final class SheetReports {
+    var hasSheet = false {
+        didSet { seen.append(hasSheet) }
+    }
+    var seen: [Bool] = []
+}
+
+private struct SheetReporter: View {
+    @Bindable var reports: SheetReports
+
+    var body: some View {
+        Color.clear.background(SheetWatcher(hasSheet: $reports.hasSheet))
+    }
 }

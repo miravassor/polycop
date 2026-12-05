@@ -28,9 +28,7 @@ struct PublishesWindowWithoutSheet: ViewModifier {
 /// Menu commands that act on the main window, its library, its page or the
 /// work it shows: dimmed, shortcuts included, while a sheet covers that
 /// window. Apple's sheets page: on macOS a sheet "prevents people from
-/// interacting with the parent view until they dismiss the sheet". A panel
-/// run app-modal, as Export's save panel, already dims these, as AppKit dims
-/// the app's commands for a modal session.
+/// interacting with the parent view until they dismiss the sheet".
 struct ForWindowWithoutSheet<Content: View>: View {
     @FocusedValue(\.windowWithoutSheet) private var layout
     @ViewBuilder let content: Content
@@ -40,9 +38,9 @@ struct ForWindowWithoutSheet<Content: View>: View {
     }
 }
 
-/// Follows the sheets of the window it sits in, as AppKit announces them on
-/// that window: before one shows and after it ends. A sheet opened over a
-/// sheet is announced on that sheet, and the window's stays attached. Not
+/// Whether a sheet is attached to the window it sits in, read from that
+/// window whenever AppKit announces one beginning or ending there. A sheet
+/// opened over a sheet is that sheet's, and the window's stays attached. Not
 /// private, for its test.
 struct SheetWatcher: NSViewRepresentable {
     @Binding var hasSheet: Bool
@@ -50,7 +48,7 @@ struct SheetWatcher: NSViewRepresentable {
     func makeNSView(context: Context) -> Watcher { Watcher() }
 
     func updateNSView(_ view: Watcher, context: Context) {
-        view.changed = { hasSheet = $0 }
+        view.changed = { if hasSheet != $0 { hasSheet = $0 } }
     }
 
     static func dismantleNSView(_ view: Watcher, coordinator: ()) {
@@ -68,23 +66,28 @@ struct SheetWatcher: NSViewRepresentable {
             stopWatching()
             guard let window else { return }
             let center = NotificationCenter.default
-            observers = [
-                center.addObserver(
-                    forName: NSWindow.willBeginSheetNotification, object: window, queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.changed(true) }
-                },
-                center.addObserver(
-                    forName: NSWindow.didEndSheetNotification, object: window, queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.changed(false) }
-                },
-            ]
+            observers = [NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification]
+                .map { name in
+                    center.addObserver(forName: name, object: window, queue: .main) {
+                        [weak self] _ in
+                        MainActor.assumeIsolated { self?.readSheet() }
+                    }
+                }
+            readSheet()
         }
 
         func stopWatching() {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
+        }
+
+        /// On the next turn: AppKit attaches a sheet after announcing it, and
+        /// SwiftUI may still be updating its views when this one joins a window.
+        private func readSheet() {
+            Task { @MainActor [weak self] in
+                guard let self, let window else { return }
+                changed(window.attachedSheet != nil)
+            }
         }
     }
 }
