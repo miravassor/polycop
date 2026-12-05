@@ -364,10 +364,11 @@ extension LoadingAModel {
     #expect(model.entry(entry.id)?.paragraphs.first?.text == "Corrigé.")
 }
 
-/// Leaving a transcript while its recording is prepared keeps the point asked
-/// for, which the playhead showed, as where the reader left it.
+/// While a recording is prepared, the point asked for, which the playhead
+/// shows, is where a step to the next paragraph counts from, and on leaving
+/// where the reader left off.
 @MainActor
-@Test func leavingWhilePreparingKeepsThePointAsked() async throws {
+@Test func thePointAskedWhilePreparingIsWhereStepsCountAndTheReaderLeft() async throws {
     // A recording AVFoundation cannot play, which is decoded into a copy first.
     let ogg = URL(filePath: #filePath)
         .deletingLastPathComponent()
@@ -376,7 +377,12 @@ extension LoadingAModel {
     var entry = Entry(
         recording: ogg, modelFile: ModelCatalog.recommended.id, glossary: nil,
         skipsSilence: false, subtitles: false)
-    entry.publish([Segment(start: 0, end: 3, text: "Un.")], partial: false)
+    entry.publish([Segment(start: 0, end: 3, text: "Un. Deux. Trois.")], partial: false)
+    entry.paragraphs = [
+        Transcript.Paragraph(start: 0, text: "Un."),
+        Transcript.Paragraph(start: 1_000, text: "Deux."),
+        Transcript.Paragraph(start: 2_000, text: "Trois."),
+    ]
     entry.state = .finished
     let history = folder.appending(path: "History")
     try HistoryStore.write(entry, in: history)
@@ -385,15 +391,19 @@ extension LoadingAModel {
         playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
 
     model.pane = .entry(entry.id)
-    model.replay(entry.id, from: 2, leadIn: 0)
+    // The point chosen is in the second paragraph, the cursor in the first.
+    model.replay(entry.id, from: 1.2, leadIn: 0)
     let wasPreparing = model.player.isPreparing
+    let stepped = model.stepParagraph(of: entry.id, by: 1, from: 0)
     model.pane = .new
     let kept = model.entry(entry.id)?.playbackPosition
     // Writes asked meanwhile end first, or one would make the folder again.
     await model.shutDown()
     try? FileManager.default.removeItem(at: folder)
     #expect(wasPreparing)
-    #expect(kept == 2)
+    #expect(stepped == 2)
+    // The third paragraph, with the lead-in a step gives.
+    #expect(kept == 1.5)
 }
 
 /// The app the tests run in opens a library of its own: opening the user's
