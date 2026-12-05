@@ -116,31 +116,37 @@ struct EntryFindBar: View {
                 .onExitCommand { find.close() }
             Text(position)
                 .font(.caption).foregroundStyle(.secondary).fixedSize()
-            Button {
-                navigate(false)
-            } label: {
-                Image(systemName: "chevron.up")
-            }
+            iconButton(
+                "Find Previous", help: "Go back to the result before (Shift-Command-G)",
+                symbol: "chevron.up"
+            ) { navigate(false) }
             .keyboardShortcut("g", modifiers: [.command, .shift])
             .disabled(find.matches.isEmpty)
-            .accessibilityLabel("Previous search result")
-            Button {
-                navigate(true)
-            } label: {
-                Image(systemName: "chevron.down")
-            }
+            iconButton(
+                "Find Next", help: "Go on to the result after (Command-G)", symbol: "chevron.down"
+            ) { navigate(true) }
             .keyboardShortcut("g")
             .disabled(find.matches.isEmpty)
-            .accessibilityLabel("Next search result")
             Toggle("Replace", isOn: $find.isReplacing)
                 .toggleStyle(.checkbox)
-            Button {
-                find.close()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .accessibilityLabel("Close search")
+            iconButton(
+                "Close Find Bar", help: "Clear the search and hide the bar", symbol: "xmark"
+            ) { find.close() }
         }
+    }
+
+    /// VoiceOver reads the title, as a menu would name the action; the help is
+    /// both the tooltip and VoiceOver's hint, so it says what happens instead.
+    private func iconButton(
+        _ title: LocalizedStringKey, help: LocalizedStringKey, symbol: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .help(help)
     }
 
     /// Where the reader is among the results, or how many there are while
@@ -189,4 +195,52 @@ struct EntryFindBar: View {
         guard let paragraphs = model.entry(entry.id)?.paragraphs else { return }
         find.showFirst(after: current, replacedBy: find.replacement, in: paragraphs)
     }
+}
+
+private struct EntryFindBarPreview: View {
+    // Constructed once for the preview, using isolated folders rather than the user's library.
+    @State private var model: AppModel
+    @State private var find: TranscriptFind
+    @FocusState private var isFocused: Bool
+    private let entry = Entry(
+        recording: URL(filePath: "/tmp/lecture.m4a"),
+        modelFile: ModelCatalog.recommended.id,
+        glossary: Glossary(name: "Psychologie", text: ""),
+        skipsSilence: false, subtitles: false)
+
+    init() {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        _model = State(
+            initialValue: AppModel(
+                history: folder.appending(path: "History"),
+                glossaries: folder.appending(path: "Glossaries"),
+                models: folder.appending(path: "Models"),
+                playbackCopies: folder.appending(path: "Copies"),
+                defaults: MemoryDefaults()))
+        let previewFind = TranscriptFind()
+        previewFind.isShown = true
+        previewFind.query = "Freud"
+        previewFind.isReplacing = true
+        previewFind.replacement = "Froid"
+        previewFind.refresh(
+            in: [
+                Transcript.Paragraph(start: 0, text: "Freud introduit la notion."),
+                Transcript.Paragraph(start: 30_000, text: "On relit Freud au chapitre deux."),
+            ],
+            startingOver: true)
+        _find = State(initialValue: previewFind)
+    }
+
+    var body: some View {
+        EntryFindBar(
+            model: model, entry: entry, isRunning: false, find: find, isFocused: $isFocused,
+            navigate: { find.step(forward: $0) }
+        )
+        .frame(width: PlayerBar.narrowest)
+        .padding(Spacing.sheet)
+    }
+}
+
+#Preview {
+    EntryFindBarPreview()
 }
