@@ -24,8 +24,8 @@ struct PlayerBar: View, @MainActor Equatable {
     let isFollowSuspended: Bool
     /// The length the transcription measured, used until a file is open.
     let length: TimeInterval
-    /// Where playback stood when the transcript was last left, until a point is
-    /// asked of the player.
+    /// Where playback stood when the transcript was last left, shown while the
+    /// player holds no recording.
     let resume: TimeInterval
     /// Opens the recording at a point and plays from there.
     let play: (TimeInterval) -> Void
@@ -56,7 +56,7 @@ struct PlayerBar: View, @MainActor Equatable {
 
     private var duration: TimeInterval { player.duration > 0 ? player.duration : length }
     private var position: TimeInterval {
-        scrubbed ?? (player.isOpen || player.isPreparing ? player.position : resume)
+        scrubbed ?? player.playhead ?? resume
     }
 
     var body: some View {

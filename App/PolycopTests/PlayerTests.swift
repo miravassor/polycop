@@ -42,12 +42,13 @@ private func open(_ player: Player) async throws {
         try? FileManager.default.removeItem(at: copies)
     }
 
+    #expect(player.playhead == nil)
     player.play(ogg, from: 1)
     try #require(player.isPreparing)
-    #expect(player.position == 1)
+    #expect(player.playhead == 1)
     player.play(ogg, from: 2)
     #expect(player.isPreparing)
-    #expect(player.position == 2)
+    #expect(player.playhead == 2)
 
     for _ in 0..<100 where !(player.isOpen && player.duration > 0) {
         try await Task.sleep(for: .milliseconds(50))

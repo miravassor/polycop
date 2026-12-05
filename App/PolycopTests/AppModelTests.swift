@@ -364,6 +364,38 @@ extension LoadingAModel {
     #expect(model.entry(entry.id)?.paragraphs.first?.text == "Corrigé.")
 }
 
+/// Leaving a transcript while its recording is prepared keeps the point asked
+/// for, which the playhead showed, as where the reader left it.
+@MainActor
+@Test func leavingWhilePreparingKeepsThePointAsked() async throws {
+    // A recording AVFoundation cannot play, which is decoded into a copy first.
+    let ogg = URL(filePath: #filePath)
+        .deletingLastPathComponent()
+        .appending(path: "Fixtures/formats/clip.ogg")
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    var entry = Entry(
+        recording: ogg, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    entry.publish([Segment(start: 0, end: 3, text: "Un.")], partial: false)
+    entry.state = .finished
+    let history = folder.appending(path: "History")
+    try HistoryStore.write(entry, in: history)
+    let model = AppModel(
+        history: history, glossaries: folder.appending(path: "Glossaries"),
+        playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
+
+    model.pane = .entry(entry.id)
+    model.replay(entry.id, from: 2, leadIn: 0)
+    let wasPreparing = model.player.isPreparing
+    model.pane = .new
+    let kept = model.entry(entry.id)?.playbackPosition
+    // Writes asked meanwhile end first, or one would make the folder again.
+    await model.shutDown()
+    try? FileManager.default.removeItem(at: folder)
+    #expect(wasPreparing)
+    #expect(kept == 2)
+}
+
 /// The app the tests run in opens a library of its own: opening the user's
 /// would mark what their own copy is transcribing as stopped.
 @MainActor

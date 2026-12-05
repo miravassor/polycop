@@ -55,7 +55,7 @@ final class Player {
     /// Whether playback was paused while playing, as opposed to moved while
     /// paused: only the first resumes a little earlier.
     @ObservationIgnored private var resumesEarlier = false
-    /// A position asked for and not yet reached, since the audio first fades.
+    /// A position asked for and not yet reached, as the audio fades or opens.
     @ObservationIgnored private var pendingSeek: TimeInterval?
     /// The seek sent to AVPlayer and not yet finished: until it lands, the
     /// player still reports where it was, which must not be shown.
@@ -100,6 +100,9 @@ final class Player {
     /// A file is open, playing or not.
     var isOpen: Bool { player != nil }
 
+    /// The position of the recording open or being prepared, nil with none.
+    var playhead: TimeInterval? { isOpen || isPreparing ? position : nil }
+
     /// Whether the open file plays without sound, as under tests.
     var isSilent: Bool { player?.isMuted ?? false }
 
@@ -109,8 +112,7 @@ final class Player {
         failure = nil
         opensPaused = false
         if recording == self.recording {
-            // A copy being decoded would be decoded again from the start, so
-            // the click moves where it opens.
+            // The copy being decoded would start over: the click moves where it opens.
             if isPreparing {
                 ask(for: time)
                 return
@@ -135,8 +137,7 @@ final class Player {
                 open(asset, at: position)
             } catch {
                 guard !Task.isCancelled else { return }
-                // Nothing opened: the player lets go of the recording and of
-                // the point asked for.
+                // Nothing opened: let go of the recording and the point asked.
                 stop()
                 guard !(error is CancellationError) else { return }
                 Log.playback.error("could not open a recording: \(error, privacy: .private)")
@@ -165,8 +166,7 @@ final class Player {
         publishNowPlaying()
     }
 
-    /// Records a position at once; `apply` takes the audio there, or opening
-    /// the recording being prepared does.
+    /// Records a position at once; `apply`, or opening the recording, takes the audio there.
     private func ask(for time: TimeInterval) {
         // Until the length is known, the longest recording the app accepts
         // bounds the position.

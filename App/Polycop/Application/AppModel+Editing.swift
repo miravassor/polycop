@@ -5,16 +5,16 @@ import Foundation
 // MARK: Editing and undo
 
 extension AppModel {
-    /// Plays the paragraph `offset` places from the one playing, or with the
-    /// recording closed from `active`, the one the reader works in, and
-    /// returns it; nil when there is none to play that way. The player bar,
+    /// Plays the paragraph `offset` places from the playhead, or, with no
+    /// recording open or prepared, from `active`, the one the reader works in,
+    /// and returns it; nil when there is none to play that way. The player bar,
     /// the Playback menu and the media keys step through this one.
     func stepParagraph(of id: Entry.ID, by offset: Int, from active: Int?) -> Int? {
         guard let entry = entry(id) else { return nil }
         let starts = entry.paragraphs.map(\.seconds)
         guard
             let next = TranscriptNavigation.paragraph(
-                steppingBy: offset, at: player.isOpen ? player.position : nil, from: active,
+                steppingBy: offset, at: player.playhead, from: active,
                 starts: starts)
         else { return nil }
         replay(id, from: starts[next])
@@ -42,7 +42,7 @@ extension AppModel {
     func rememberPlace(in pane: Pane) {
         guard case .entry(let id) = pane else { return }
         let paragraph = readingParagraph
-        let position = player.isOpen ? player.position : nil
+        let position = player.playhead
         readingParagraph = nil
         updateEntry(id, whileTyping: true) { entry in
             if let paragraph { entry.readingParagraph = paragraph }
