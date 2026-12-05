@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
+import Testing
 
 @testable import Polycop
 
 /// The scenes `Tools/scenes.sh` can capture. A pull request that adds a state
 /// a reader can meet adds its scene here.
 extension AppScene {
+    /// The model of the scene shown, for an act that needs what its page keeps to
+    /// itself. Scenes are shown one at a time on the main actor, each arranged
+    /// just before it acts, so the model kept is the one on screen.
+    @MainActor private static var modelShown: AppModel?
+
     static let all: [AppScene] = [
         AppScene(name: "new-transcription") { $0.model.pane = .new },
         AppScene(name: "no-model") { stage in
@@ -90,6 +96,14 @@ extension AppScene {
             }
             stage.model.pane = .entry(stage.first)
         },
+        // A transcript whose recording is no longer where it was, which offers to find it.
+        AppScene(name: "missing-recording") { stage in
+            stage.finish(stage.first)
+            if let recording = stage.model.entry(stage.first)?.location {
+                try? FileManager.default.removeItem(at: recording)
+            }
+            stage.model.pane = .entry(stage.first)
+        },
         AppScene(
             name: "selection",
             arrange: { stage in
@@ -122,6 +136,26 @@ extension AppScene {
                     clickCount: 1, pressure: 1)
                 // Through the application, whose monitors see it first, as the page's does.
                 if let click { NSApp.sendEvent(click) }
+            }),
+        // Find and Replace open on a word the text holds, its results counted.
+        AppScene(
+            name: "find-bar",
+            arrange: { stage in
+                stage.finish(stage.first)
+                stage.model.pane = .entry(stage.first)
+                modelShown = stage.model
+            },
+            act: { _ in
+                // Find and Replace is a command of a toolbar menu, which no key
+                // reaches in a window with no menu bar: opened as it opens it,
+                // through the page's Find, which only a Debug build exposes. The
+                // scenes run in Debug; the benches build this target in Release.
+                #if DEBUG
+                    let find = try #require(modelShown.flatMap(Redraws.find(of:)))
+                    find.isShown = true
+                    find.isReplacing = true
+                    find.query = "memory"
+                #endif
             }),
         AppScene(
             name: "library",

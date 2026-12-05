@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -12,15 +11,27 @@ struct EntryNotices: View {
     let checks: TextChecks.Facts
     let hasRecording: Bool
     let model: AppModel
+    @State private var isLocating = false
+    @State private var defaultDirectory: URL?
 
     var body: some View {
         let aboveText = TextChecks(facts: checks, model: model).aboveText
         if !hasRecording || !aboveText.isEmpty {
-            // Side by side when they fit, for the height of the text.
+            // Side by side when they fit, for the height of the text. The file
+            // importer lives here rather than inside ViewThatFits's two
+            // branches so SwiftUI attaches one sheet, and clean transcripts
+            // emit no view.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { capsules(aboveText) }
                 VStack(spacing: 8) { capsules(aboveText) }
             }
+            .fileImporter(isPresented: $isLocating, allowedContentTypes: [.audio, .movie]) {
+                applyLocatedRecording($0)
+            }
+            .fileDialogDefaultDirectory(defaultDirectory)
+            .fileDialogMessage("Choose the recording this transcript was made from.")
+            .onChange(of: checks.isRunning) { if checks.isRunning { isLocating = false } }
+            .onDisappear { isLocating = false }
         }
         ForEach(
             [model.failure, model.failure(for: checks.id), model.player.failure].compactMap { $0 },
@@ -55,23 +66,40 @@ struct EntryNotices: View {
             Label("Recording unavailable", systemImage: "questionmark.folder")
                 .notice(.orange)
                 .help(help)
-            Button("Locate Recording…") { locateRecording() }
-                .disabled(checks.isRunning)
+            Button("Locate Recording…") {
+                defaultDirectory = model.entry(checks.id).flatMap {
+                    Self.locateDirectory(for: $0.location)
+                }
+                isLocating = true
+            }
+            .disabled(checks.isRunning)
         }
         .statusCapsule()
     }
 
     /// Where the recording went. Nothing is transcribed again: the transcript
-    /// only needs its audio back to be listened to.
-    private func locateRecording() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio, .movie]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = String(localized: "Choose the recording this transcript was made from.")
-        panel.directoryURL = model.entry(checks.id)?.location.deletingLastPathComponent()
-        guard panel.runModal() == .OK, let found = panel.url else { return }
-        model.locateRecording(checks.id, at: found)
+    /// only needs its audio back to be listened to. Internal for tests.
+    func applyLocatedRecording(_ result: Result<URL, any Error>) {
+        switch result {
+        case .success(let found):
+            model.locateRecording(checks.id, at: found)
+        case .failure(let error):
+            model.report(error, for: checks.id)
+        }
+    }
+
+    /// The folder the recording was last seen in, if it still exists as a
+    /// directory. Internal for tests.
+    static func locateDirectory(for location: URL) -> URL? {
+        guard location.isFileURL else { return nil }
+        let directory = location.deletingLastPathComponent()
+        var isDirectory: ObjCBool = false
+        guard
+            FileManager.default.fileExists(
+                atPath: directory.path(percentEncoded: false), isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { return nil }
+        return directory
     }
 }
 
