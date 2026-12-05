@@ -11,7 +11,7 @@ import os
 final class Player {
     private(set) var isPreparing = false
     private(set) var isPlaying = false
-    /// Seconds into the recording.
+    /// Seconds into the recording, or where it opens while it is prepared.
     private(set) var position: TimeInterval = 0
     /// Length of the open recording, zero until it is known.
     private(set) var duration: TimeInterval = 0
@@ -45,9 +45,6 @@ final class Player {
     private var observer: Any?
     private var preparation: Task<Void, Never>?
     @ObservationIgnored private var durationLoad: Task<Void, Never>?
-    /// Where the recording being prepared opens. A later click while it is
-    /// prepared moves it rather than starting the preparation over.
-    @ObservationIgnored private var preparedStart: TimeInterval = 0
     /// Whether a recording still being prepared opens paused, as after sleep
     /// or headphones going away; a new click wants it playing again.
     @ObservationIgnored private var opensPaused = false
@@ -112,9 +109,10 @@ final class Player {
         failure = nil
         opensPaused = false
         if recording == self.recording {
-            // A copy being decoded would be decoded again from the start.
+            // A copy being decoded would be decoded again from the start, so
+            // the click moves where it opens.
             if isPreparing {
-                preparedStart = time
+                ask(for: time)
                 return
             }
             // A failed item stays failed, so it is opened again instead.
@@ -126,7 +124,7 @@ final class Player {
         stop()
         self.recording = recording
         isPreparing = true
-        preparedStart = time
+        ask(for: time)
         preparation = Task {
             do {
                 let file = try await copyCache.playable(recording)
@@ -134,11 +132,12 @@ final class Player {
                 guard !Task.isCancelled else { return }
                 let asset = try Self.asset(for: file, preciseTiming: true)
                 isPreparing = false
-                open(asset, at: preparedStart)
+                open(asset, at: position)
             } catch {
                 guard !Task.isCancelled else { return }
-                isPreparing = false
-                self.recording = nil
+                // Nothing opened: the player lets go of the recording and of
+                // the point asked for.
+                stop()
                 guard !(error is CancellationError) else { return }
                 Log.playback.error("could not open a recording: \(error, privacy: .private)")
                 failure = error.localizedDescription
@@ -166,7 +165,8 @@ final class Player {
         publishNowPlaying()
     }
 
-    /// Records a position at once; `apply` takes the audio there.
+    /// Records a position at once; `apply` takes the audio there, or opening
+    /// the recording being prepared does.
     private func ask(for time: TimeInterval) {
         // Until the length is known, the longest recording the app accepts
         // bounds the position.
