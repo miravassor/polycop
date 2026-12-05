@@ -37,7 +37,7 @@ struct TextCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .textEditing) {
-            ForWindowInFront {
+            ForWindowWithoutSheet {
                 Menu("Find") {
                     Button("Find…") { text?.showFind(replacing: false) }
                         .keyboardShortcut("f")
@@ -48,7 +48,7 @@ struct TextCommands: Commands {
             }
         }
         CommandGroup(after: .sidebar) {
-            ForWindowInFront {
+            ForWindowWithoutSheet {
                 Divider()
                 Button("Larger Text") { reading.changeTextSize(by: 1) }
                     .keyboardShortcut("+")

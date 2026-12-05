@@ -14,7 +14,7 @@ struct CompareCommand: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            ForWindowInFront {
+            ForWindowWithoutSheet {
                 Toggle("Compare with Original", isOn: comparesOriginal ?? .constant(false))
                     .disabled(comparesOriginal == nil)
             }

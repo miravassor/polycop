@@ -85,7 +85,7 @@ struct ContentView: View {
                 Color.clear
             }
         }
-        .modifier(PublishesWindowInFront(layout: layout))
+        .modifier(PublishesWindowWithoutSheet(layout: layout))
         .onChange(of: selection) { _, chosen in
             // Several rows are a selection to act on, not a page to show, so
             // the window only follows a single one.

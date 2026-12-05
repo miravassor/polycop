@@ -93,7 +93,7 @@ struct PlaybackCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Playback") {
-            ForWindowInFront {
+            ForWindowWithoutSheet {
                 // Only the paragraph being edited knows where its words are.
                 Button("Play From Cursor") {
                     let action = #selector(WordTextView.playFromCursor(_:))

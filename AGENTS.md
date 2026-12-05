@@ -286,8 +286,9 @@ Every page speaks the same visual language. The shared pieces live in
   (see Editing and playback in `ARCHITECTURE.md`).
 * A focused scene value outlives a sheet, which belongs to its scene, so a menu command
   reading one, or the model, would act on the page behind it. A command that acts on the
-  main window, its library, its page or the work it shows sits in `ForWindowInFront`,
-  which dims it unless that window is key.
+  main window, its library, its page or the work it shows waits for `windowWithoutSheet`,
+  nil while a sheet, an alert or a confirmation dialog covers that window: it sits in
+  `ForWindowWithoutSheet`, or reads the value as the sidebar toggles do.
 * Space plays and pauses through a key monitor (`SpaceToPlay`) unless text being
   edited or a control reached with the keyboard has it. A new view that needs Space
   must be one of those, or the player takes the key.

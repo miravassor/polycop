@@ -112,7 +112,7 @@ struct PolycopApp: App {
             // inspector, with Control-Command-I.
             SidebarToggleCommands()
             CommandGroup(after: .sidebar) {
-                ForWindowInFront {
+                ForWindowWithoutSheet {
                     LibraryFilterAndSortMenu(model: model)
                 }
             }
@@ -351,7 +351,7 @@ private struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            ForWindowInFront {
+            ForWindowWithoutSheet {
                 Button("New Transcription") { model.openNewTranscription() }
                     .keyboardShortcut("n")
                 Button("Add Recordings…") { model.chooseRecordings() }
