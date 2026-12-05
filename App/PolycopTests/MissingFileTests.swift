@@ -172,3 +172,21 @@ func repairingWithoutTheRecordingLeavesTheTranscriptAlone() async throws {
     #expect(
         AudioError.missing(gone).errorDescription?.contains("no longer where it was") == true)
 }
+
+/// A recording reached through a symbolic link decodes as the file it points
+/// to, and a link left pointing at nothing reads as a recording that moved.
+@Test func aSymbolicLinkCountsAsTheRecordingItPointsTo() async throws {
+    let folder = URL.temporaryDirectory.appending(path: "links-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let link = folder.appending(path: "cours.wav")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: clip)
+    let dangling = folder.appending(path: "parti.wav")
+    try FileManager.default.createSymbolicLink(
+        at: dangling, withDestinationURL: folder.appending(path: "gone.wav"))
+
+    #expect(try await AudioDecoder.samples(of: link) == AudioDecoder.samples(of: clip))
+    await #expect(throws: AudioError.missing(dangling)) {
+        _ = try await AudioDecoder.samples(of: dangling)
+    }
+}
