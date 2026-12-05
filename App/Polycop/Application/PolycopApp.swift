@@ -112,7 +112,9 @@ struct PolycopApp: App {
             // inspector, with Control-Command-I.
             SidebarToggleCommands()
             CommandGroup(after: .sidebar) {
-                LibraryFilterAndSortMenu(model: model)
+                ForWindowWithoutSheet {
+                    LibraryFilterAndSortMenu(model: model)
+                }
             }
             CompareCommand()
             TextCommands(reading: model.reading)
@@ -349,41 +351,43 @@ private struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Transcription") { model.openNewTranscription() }
-                .keyboardShortcut("n")
-            Button("Add Recordings…") { model.chooseRecordings() }
-                .keyboardShortcut("o")
-            Button("Import Transcript and Recording…") { model.chooseTranscriptImport() }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                .disabled(model.isBusy)
-            Button("Start Transcription") {
-                if case .entry(let id) = model.pane, model.isScheduled(id) {
-                    model.continueQueue()
-                } else {
-                    model.start()
+            ForWindowWithoutSheet {
+                Button("New Transcription") { model.openNewTranscription() }
+                    .keyboardShortcut("n")
+                Button("Add Recordings…") { model.chooseRecordings() }
+                    .keyboardShortcut("o")
+                Button("Import Transcript and Recording…") { model.chooseTranscriptImport() }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                    .disabled(model.isBusy)
+                Button("Start Transcription") {
+                    if case .entry(let id) = model.pane, model.isScheduled(id) {
+                        model.continueQueue()
+                    } else {
+                        model.start()
+                    }
                 }
+                .keyboardShortcut("r")
+                .disabled(!model.canStart)
+                Button(model.stage.isPaused ? "Resume Transcription" : "Pause Transcription") {
+                    if model.stage.isPaused { model.resume() } else { model.pause() }
+                }
+                .disabled(!model.stage.isPaused && !model.stage.isTranscribing)
+                Button("Stop Transcription") { model.cancel() }
+                    .disabled(model.busyEntry == nil || model.stage == .stopping)
+                Divider()
+                Button("New Folder…") { model.addFolder() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(model.foldersAreDamaged)
+                Button("Manage Glossaries…") { model.manageGlossaries() }
+                    .keyboardShortcut("g", modifiers: [.command, .option])
+                Divider()
+                LibraryTranscriptCommands(model: model)
+                Divider()
+                // Typing not yet handed to the model is flushed first.
+                Button("Export…") { exportOpenTranscript() }
+                    .keyboardShortcut("s")
+                    .disabled(!canExportOpenTranscript)
             }
-            .keyboardShortcut("r")
-            .disabled(!model.canStart)
-            Button(model.stage.isPaused ? "Resume Transcription" : "Pause Transcription") {
-                if model.stage.isPaused { model.resume() } else { model.pause() }
-            }
-            .disabled(!model.stage.isPaused && !model.stage.isTranscribing)
-            Button("Stop Transcription") { model.cancel() }
-                .disabled(model.busyEntry == nil || model.stage == .stopping)
-            Divider()
-            Button("New Folder…") { model.addFolder() }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(model.foldersAreDamaged)
-            Button("Manage Glossaries…") { model.manageGlossaries() }
-                .keyboardShortcut("g", modifiers: [.command, .option])
-            Divider()
-            LibraryTranscriptCommands(model: model)
-            Divider()
-            // Typing not yet handed to the model is flushed first.
-            Button("Export…") { exportOpenTranscript() }
-                .keyboardShortcut("s")
-                .disabled(!canExportOpenTranscript)
         }
     }
 }

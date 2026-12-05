@@ -93,31 +93,33 @@ struct PlaybackCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Playback") {
-            // Only the paragraph being edited knows where its words are.
-            Button("Play From Cursor") {
-                let action = #selector(WordTextView.playFromCursor(_:))
-                if !NSApp.sendAction(action, to: nil, from: nil) { NSSound.beep() }
+            ForWindowWithoutSheet {
+                // Only the paragraph being edited knows where its words are.
+                Button("Play From Cursor") {
+                    let action = #selector(WordTextView.playFromCursor(_:))
+                    if !NSApp.sendAction(action, to: nil, from: nil) { NSSound.beep() }
+                }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+                Divider()
+                Button("Replay Passage") { steps?.replay() }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
+                    .disabled(steps?.canReplay != true)
+                Button("Previous Paragraph") { steps?.step(by: -1) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                    .disabled(steps?.canStep != true)
+                Button("Next Paragraph") { steps?.step(by: 1) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                    .disabled(steps?.canStep != true)
+                Divider()
+                FollowChoice(reading: reading, lacksTimedWords: steps?.lacksTimedWords == true)
+                    .disabled(steps?.facts.hasText != true)
+                Button("Return to Playback") { steps?.returnToPlayback() }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+                    .disabled(steps?.isFollowSuspended != true)
+                Divider()
+                Button("Stop") { steps?.stop() }
+                    .disabled(steps?.canStop != true)
             }
-            .keyboardShortcut("p", modifiers: [.command, .option])
-            Divider()
-            Button("Replay Passage") { steps?.replay() }
-                .keyboardShortcut("r", modifiers: [.command, .option])
-                .disabled(steps?.canReplay != true)
-            Button("Previous Paragraph") { steps?.step(by: -1) }
-                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
-                .disabled(steps?.canStep != true)
-            Button("Next Paragraph") { steps?.step(by: 1) }
-                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
-                .disabled(steps?.canStep != true)
-            Divider()
-            FollowChoice(reading: reading, lacksTimedWords: steps?.lacksTimedWords == true)
-                .disabled(steps?.facts.hasText != true)
-            Button("Return to Playback") { steps?.returnToPlayback() }
-                .keyboardShortcut("l", modifiers: [.command, .option])
-                .disabled(steps?.isFollowSuspended != true)
-            Divider()
-            Button("Stop") { steps?.stop() }
-                .disabled(steps?.canStop != true)
         }
     }
 }
