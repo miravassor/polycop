@@ -139,11 +139,15 @@ extension AppScene {
             },
             act: { _ in
                 // Find and Replace is a command of a toolbar menu, which no key
-                // reaches in a window with no menu bar: opened as it opens it.
-                let find = try #require(modelShown.flatMap(Redraws.find(of:)))
-                find.isShown = true
-                find.isReplacing = true
-                find.query = "memory"
+                // reaches in a window with no menu bar: opened as it opens it,
+                // through the page's Find, which only a Debug build exposes. The
+                // scenes run in Debug; the benches build this target in Release.
+                #if DEBUG
+                    let find = try #require(modelShown.flatMap(Redraws.find(of:)))
+                    find.isShown = true
+                    find.isReplacing = true
+                    find.query = "memory"
+                #endif
             }),
         AppScene(
             name: "library",
