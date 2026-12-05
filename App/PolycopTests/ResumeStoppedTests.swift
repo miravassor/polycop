@@ -134,6 +134,30 @@ private func until(_ condition: () -> Bool) async throws {
         await model.shutDown()
     }
 
+    /// Stopped again before a new segment, it resumes from the same point,
+    /// which the Resumed warning lists once.
+    @Test func resumingTwiceFromOnePointListsItOnce() async throws {
+        let engine = ScriptedEngine(holdsAt: 1)
+        let job = try Stopped(engine)
+        let (folder, id, model) = (job.folder, job.id, job.model)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        model.resumeStopped(id)
+        try await until { engine.isHolding }
+        model.cancel()
+        engine.release()
+        try await until { !model.stage.isBusy }
+        #expect(model.entry(id)?.decoded == [first])
+
+        model.resumeStopped(id)
+        try await until { !model.hasWork && !model.stage.isBusy }
+
+        #expect(model.entry(id)?.state == .finished)
+        #expect(engine.starts == [first.end, first.end])
+        #expect(model.entry(id)?.resumedAt == [first.end])
+        await model.shutDown()
+    }
+
     @Test func aRecordingGoneLeavesItStopped() async throws {
         let job = try Stopped()
         let (folder, id, model) = (job.folder, job.id, job.model)

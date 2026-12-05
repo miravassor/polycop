@@ -26,6 +26,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A transcription under way is saved every minute, so a crash or a dead battery no longer loses all of it: the transcript stops at what was saved.
 * A warning about a transcript's text can be dismissed, alone or with the others, and stays dismissed for that transcript until new text is written. The inspector lists every warning under Warnings and brings a dismissed one back.
 * A folder dropped on New Transcription, or chosen with Choose Recordings, adds the audio and video it holds, in the folders inside it too, in the order the Finder shows them.
+* Show Recording in Finder, in the transcript's Transcript Actions menu on the toolbar, selects the recording in a Finder window.
 
 ### Changed
 
@@ -38,9 +39,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The times a warning offers to listen from wrap rather than scroll sideways. Above the text, a long list stops at "and N more", which opens all of them.
 * A failed download, import or deletion of a model says which model or file it was about. It shows in the list of models while that is open, and goes when it closes.
 * The player floats at the foot of the text. Its timeline runs across it, a thin line with a narrow playhead, so a long lecture has room on it; under it are the time played, Return to Playback, previous and next paragraph, 5 seconds back and on, the speed and the time left. The paragraphs are faint marks on the timeline, which grow around the pointer, where a small bead glides; the paragraph under it is highlighted in the text, on top of the one playing if it is the same. Return to Playback is a button of the player, lit once you scroll away from what plays. The paragraph playing no longer has a mark of its own on the timeline, where the playhead is. Find opens at the top.
-* Previous Paragraph, in the player, the Playback menu and with Option-Command-Up Arrow, first goes back to the start of the paragraph playing, and to the one before in its first seconds, as the previous button of a music player does.
+* Previous Paragraph, in the player, the Playback menu and with Option-Command-Up Arrow, first goes back to the start of the paragraph playing, and to the one before in its first seconds, as the previous button of a music player does. Next Paragraph does nothing in the last paragraph, nor Previous Paragraph before the first, rather than going the other way.
+* Next and previous track, from the keyboard's fast forward and rewind keys or from headphones, play the next or previous paragraph of the transcript shown. Held, or with no paragraph to go to, they skip 5 seconds as before.
 * New Transcription has the recordings in the middle and their settings in the inspector, where a model not downloaded yet can be downloaded.
 * Models, Glossaries and Find Terms in Documents, formerly Terms from Documents, are laid out like the rest of the app. Find Terms starts as soon as documents are chosen.
+* Import Transcript and Recording matches the app's other sheets, with plain guidance under the rows, and greys out unsupported transcript files in the picker.
 * A transcript being transcribed shows its progress above its text, with Pause, Resume and Stop. A transcript with no text yet says why and offers the button that moves it on.
 * Recordings added while another is transcribed no longer wait for the whole queue: Add to Queue puts them behind the one running.
 * Follow, in the toolbar's Text menu and the Playback menu, offers Off, Page, or Page and Cursor, and Page is on from the start. With Page and Cursor, clicking or typing in the text no longer stops the page from following, and the paragraph the cursor moves into is outlined as the one you work in. It needs a transcript with word timings. Once you scroll away, Return to Playback (⌥⌘L), in the player and in the Playback menu, brings the paragraph playing to the top.
@@ -66,6 +69,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
+* Command-F and Command-Option-F open Find on a transcript, and Command-plus and Command-minus change the size of its text. They are now in the Edit menu, under Find, and in the View menu.
 * The play symbol over a video sits optically centred inside its circle.
 * Leaving a video's transcript while its picture is still loading no longer leaves that video in the player of the next transcript, where Space played it.
 * Selecting text in a paragraph no longer leaves the selection made in another one showing, and text dropped in a paragraph takes the cursor there.
@@ -85,6 +89,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
 * The Models sheet fits inside a half-screen window with margin above and below.
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
+* A transcript resumed twice from the same point, with no new text in between, lists that point once under "Resumed part way" rather than twice, as it now does a point an earlier version stored twice.
 
 ## 0.4.0 (2026-10-03)
 

@@ -316,7 +316,7 @@ extension AppModel {
 
                 let from = kept.last?.end ?? 0
                 if !kept.isEmpty {
-                    updateEntry(id) { $0.resumedAt = ($0.resumedAt ?? []) + [from] }
+                    updateEntry(id) { $0.recordResume(at: from) }
                 }
                 stage = .transcribing(total > 0 ? from / total : 0)
                 let saving = saveProgress(of: id, job: number) { kept + collected.withLock { $0 } }

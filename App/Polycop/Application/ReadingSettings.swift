@@ -15,6 +15,8 @@ nonisolated enum InspectorSection: String {
 @Observable
 final class ReadingSettings {
     static let defaultTextSize = 13.0
+    /// The sizes the transcript's text can take, in points.
+    static let textSizes = 10.0...28.0
     static let textSizeKey = "transcriptTextSize"
     static let isComparingKey = "comparesOriginal"
     static let showsUncertainWordsKey = "showsUncertainWords"
@@ -53,5 +55,17 @@ final class ReadingSettings {
 
     func toggleFold(of section: InspectorSection) {
         foldedSections.formSymmetricDifference([section])
+    }
+
+    /// Makes the text larger by `step` points, or smaller for a negative one,
+    /// staying within `textSizes`.
+    func changeTextSize(by step: Double) {
+        guard canChangeTextSize(by: step) else { return }
+        textSize = min(max(textSize + step, Self.textSizes.lowerBound), Self.textSizes.upperBound)
+    }
+
+    /// Whether `changeTextSize(by:)` would change the size.
+    func canChangeTextSize(by step: Double) -> Bool {
+        step > 0 ? textSize < Self.textSizes.upperBound : textSize > Self.textSizes.lowerBound
     }
 }

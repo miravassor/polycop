@@ -90,6 +90,10 @@ struct TextChecks {
             checks.append(repetition(warning))
         }
         if let times = facts.resumedAt, !times.isEmpty {
+            // A point is shown to the second, and its title is its row's
+            // identity: two in one second, or one an earlier version stored
+            // twice, are one place to listen.
+            let seconds = Set(times.map { Int($0) }).sorted()
             checks.append(
                 check(
                     .resumed, symbol: "arrow.clockwise",
@@ -97,12 +101,12 @@ struct TextChecks {
                         localized:
                             "Resumed part way. Words near these points can be missing or repeated:"
                     ),
-                    times: times.map { time in
+                    times: seconds.map { second in
                         TextCheck.Time(
-                            title: Transcript.clock(Int(time * 1000)),
+                            title: Transcript.clock(second * 1000),
                             help: "Listen from ten seconds before",
                             listen: { [model, id = facts.id] in
-                                model.replay(id, from: max(0, time - 10))
+                                model.replay(id, from: max(0, Double(second) - 10))
                             })
                     }))
         }
