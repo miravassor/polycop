@@ -3,7 +3,8 @@
 import AppKit
 import SwiftUI
 
-/// The More menu of a transcript's toolbar: corrections, export and removal.
+/// The More menu of a transcript's toolbar: corrections, export, the files in
+/// Finder and removal.
 /// Given what it shows rather than the transcript, as `EntryTools` says.
 struct EntryActionsMenu: View {
     let model: AppModel
@@ -27,6 +28,15 @@ struct EntryActionsMenu: View {
                     EntryExportSection.exportAs(entry, with: model)
                 }
                 .disabled(facts.isRunning)
+                Button("Transcribe Again with Current Settings…") {
+                    model.transcribeAgain(id)
+                }
+                .disabled(facts.isRunning || !facts.hasRecording)
+                Divider()
+            }
+            // Text or not: a transcript that failed before its first paragraph
+            // still has its recording.
+            if facts.hasExport || facts.hasRecording {
                 if facts.hasExport {
                     Button("Show Export in Finder") {
                         guard let entry = model.entry(id) else { return }
@@ -34,10 +44,12 @@ struct EntryActionsMenu: View {
                             model.existingExports(of: entry))
                     }
                 }
-                Button("Transcribe Again with Current Settings…") {
-                    model.transcribeAgain(id)
+                if facts.hasRecording {
+                    Button("Show Recording in Finder") {
+                        guard let entry = model.entry(id) else { return }
+                        NSWorkspace.shared.activateFileViewerSelecting([entry.location])
+                    }
                 }
-                .disabled(facts.isRunning || !facts.hasRecording)
                 Divider()
             }
             Button("Remove from Library…", role: .destructive) { confirmingRemoval = true }
