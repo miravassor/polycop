@@ -114,12 +114,11 @@ check_allowed_files() {
 
 import_kind='((typealias|struct|class|enum|protocol|let|var|func)[[:space:]]+)?'
 
-# TermFinder is the one view still sitting under Glossary/.
 check_allowed_files \
     "(^|[[:space:]])import[[:space:]]+${import_kind}(SwiftUI|SwiftUICore)([^A-Za-z0-9_]|$)" \
-    "App/Polycop/Glossary/TermFinder.swift" \
+    "" \
     "SwiftUI belongs in Views/ and Application/, not lower layers" \
-    "Listed as a SwiftUI exception in Tools/lint.sh but no longer imports SwiftUI; remove it from the list" \
+    "" \
     'App/Polycop/*.swift' ':!App/Polycop/Application/' ':!App/Polycop/Views/'
 
 # Existing lower-layer files that import AppKit; new ones belong in Views/ or Application/.
@@ -148,6 +147,7 @@ check_allowed_files \
 # matched here so that a new one gets a second reading and a sanitizer run.
 unsafe_allowed="$(printf '%s\n' \
     App/Polycop/Audio/AudioDecoder.swift \
+    App/Polycop/Audio/Player+Copies.swift \
     App/Polycop/Engine/AudioCppEngine+Moss.swift \
     App/Polycop/Engine/AudioCppEngine+Qwen.swift \
     App/Polycop/Engine/AudioCppEngine+Voxtral.swift \
