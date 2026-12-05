@@ -51,4 +51,13 @@ nonisolated extension Entry {
         }
         dismissedWarnings = names.isEmpty ? nil : names
     }
+
+    /// Notes a point where transcription resumed, for the `resumed` warning.
+    /// Stopped again before a new segment, a transcription resumes from the
+    /// same point, which the warning lists once.
+    mutating func recordResume(at time: TimeInterval) {
+        if resumedAt?.contains(time) != true {
+            resumedAt = (resumedAt ?? []) + [time]
+        }
+    }
 }

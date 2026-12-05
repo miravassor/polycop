@@ -84,6 +84,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
 * The Models sheet fits inside a half-screen window with margin above and below.
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
+* A transcript resumed twice from the same point, with no new text in between, lists that point once under "Resumed part way" rather than twice.
 
 ## 0.4.0 (2026-10-03)
 
