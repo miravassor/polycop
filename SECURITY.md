@@ -17,6 +17,59 @@ on cannot be changed. The app keeps macOS's hardened runtime; only
 library validation is lifted, because ad hoc signed code carries no team
 identifier.
 
+## Threat model
+
+### Assets
+
+* The user's transcripts, corrections and glossaries, in
+  `~/Library/Application Support/Polycop/`. Its folders are created readable by
+  the user alone (mode `0700`).
+* Recordings, which often hold someone else's words. They stay where the user
+  keeps them. One that AVFoundation cannot play is decoded to a copy in the
+  temporary folder, never in the library.
+* The rest of the user's files. Polycop is not sandboxed, so it can reach what
+  the user's account can.
+* The integrity of model weights and of published releases.
+
+### Trust boundaries and guards
+
+* **Network.** Only `ModelDownloader` and `UpdateCheck` open a `URLSession`, an
+  ephemeral one. A model comes from a commit pinned in `ModelCatalog`. Its
+  download stops once it passes the expected size, and it is installed only
+  if its SHA-256 matches. The update check asks GitHub by the repository's
+  number, and accepts only a release page on `https://github.com`. The bundled
+  `ffmpeg` is built without network support and allowed only local files and
+  pipes (`-protocol_whitelist file,pipe`).
+* **Native engines (`whisper.cpp`, `audio.cpp`).** Only catalog weights reach
+  them, checked by size and SHA-256 at import and again before each load. A
+  model file placed in the models folder by hand is listed as unverified and
+  never loaded. The silence detector's weights ship in the app, and
+  `ModelTests` checks their SHA-256. Recordings reach the engines only as
+  decoded samples, at most four hours long. `audio.cpp` and `ffmpeg` are built
+  from pinned sources: a Git commit for `audio.cpp`, with its model downloader
+  turned off, and a tarball checked by SHA-256 and by FFmpeg's signing key.
+  `whisper.cpp` is upstream's prebuilt framework, pinned by SHA-256 in
+  `Packages/WhisperFramework/Package.swift`.
+* **Recordings and documents.** The bundled `ffmpeg` decodes recordings in a
+  process of its own. It is not sandboxed, holds only the audio codecs needed,
+  and only the last 8 KB of its error output is kept in memory. AVFoundation
+  plays them. Imported
+  transcripts are read in Swift: at most 5 MB, 50,000 cues and four hours,
+  with times that only move forward. Glossary documents are read through
+  PDFKit and `NSAttributedString`, with the document type always given, so
+  HTML is never guessed. They stop at 50 MB, 2,000 PDF pages and 5 MB of text.
+* **Logging.** Diagnostics go only to the Mac's own unified log. No transcript
+  text is logged. File paths and error details are marked private, so macOS
+  hides them.
+
+### Out of scope
+
+* An attacker or malware already running as the same macOS user.
+* Encryption at rest of transcripts, glossaries or recordings. The user's
+  account and FileVault cover them.
+
+## Reporting
+
 Please report a vulnerability privately, through GitHub's
 [security advisories](https://github.com/miravassor/polycop/security/advisories/new)
 or by email to polycopproject@proton.me, rather than in a public issue.

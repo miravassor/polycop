@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import AppKit
 import Foundation
 import Testing
 
@@ -55,6 +56,21 @@ private func finished(_ recording: URL, in history: URL) throws -> Entry {
     #expect(model.player.failure != nil)
     #expect(!model.player.isPlaying)
     model.player.stop()
+}
+
+/// A disk mounted or unmounted, and the app made active again, are each a
+/// moment a file may have come back, when the page looks for it again.
+@MainActor
+@Test func disksAndTheAppMadeActiveCountAsFileChanges() async throws {
+    let (workspace, application) = (NotificationCenter(), NotificationCenter())
+    let changes = FileChanges(workspace: workspace, application: application)
+    workspace.post(name: NSWorkspace.didMountNotification, object: nil)
+    workspace.post(name: NSWorkspace.didUnmountNotification, object: nil)
+    application.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    for _ in 0..<100 where changes.count < 3 {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(changes.count == 3)
 }
 
 @MainActor
@@ -155,4 +171,22 @@ func repairingWithoutTheRecordingLeavesTheTranscriptAlone() async throws {
     await #expect(throws: AudioError.self) { _ = try await AudioDecoder.samples(of: remote) }
     #expect(
         AudioError.missing(gone).errorDescription?.contains("no longer where it was") == true)
+}
+
+/// A recording reached through a symbolic link decodes as the file it points
+/// to, and a link left pointing at nothing reads as a recording that moved.
+@Test func aSymbolicLinkCountsAsTheRecordingItPointsTo() async throws {
+    let folder = URL.temporaryDirectory.appending(path: "links-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let link = folder.appending(path: "cours.wav")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: clip)
+    let dangling = folder.appending(path: "parti.wav")
+    try FileManager.default.createSymbolicLink(
+        at: dangling, withDestinationURL: folder.appending(path: "gone.wav"))
+
+    #expect(try await AudioDecoder.samples(of: link) == AudioDecoder.samples(of: clip))
+    await #expect(throws: AudioError.missing(dangling)) {
+        _ = try await AudioDecoder.samples(of: dangling)
+    }
 }
