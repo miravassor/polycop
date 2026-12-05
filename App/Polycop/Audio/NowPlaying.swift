@@ -9,6 +9,9 @@ nonisolated enum RemoteAction: Equatable, Sendable {
     case pause
     case stop
     case skip(TimeInterval)
+    /// The paragraph `offset` places away, or a skip of as many steps with no
+    /// paragraph to play.
+    case step(Int)
     case seek(TimeInterval)
     case speed(Float)
     /// A held key being released: seeking happened when it went down.
@@ -22,10 +25,18 @@ nonisolated enum RemoteAction: Equatable, Sendable {
         case .pause: player.pause()
         case .stop: player.stop()
         case .skip(let offset): player.skip(by: offset)
+        case .step(let offset): Self.step(by: offset, on: player)
         case .seek(let time): player.seek(to: time)
         case .speed(let speed): player.speed = speed
         case .ignore: break
         }
+    }
+
+    /// With no paragraph to go to, as with no text, a step skips as many times.
+    @MainActor
+    private static func step(by offset: Int, on player: Player) {
+        let stepped = player.stepParagraph?(offset) ?? false
+        if !stepped { player.skip(by: TimeInterval(offset) * NowPlaying.skipInterval) }
     }
 }
 
@@ -49,9 +60,10 @@ final class NowPlaying {
             (center.skipForwardCommand, .skip(skipInterval)),
             (center.skipBackwardCommand, .skip(-skipInterval)),
             // The rewind and fast forward keys of a Mac keyboard send the track
-            // commands when pressed and the seek commands when held.
-            (center.nextTrackCommand, .skip(skipInterval)),
-            (center.previousTrackCommand, .skip(-skipInterval)),
+            // commands when pressed, which step by paragraph as the player's
+            // buttons do, and the seek commands when held, which skip.
+            (center.nextTrackCommand, .step(1)),
+            (center.previousTrackCommand, .step(-1)),
         ]
     }
 
