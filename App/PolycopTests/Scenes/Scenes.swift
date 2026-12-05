@@ -90,6 +90,14 @@ extension AppScene {
             }
             stage.model.pane = .entry(stage.first)
         },
+        // A transcript whose recording is no longer where it was, which offers to find it.
+        AppScene(name: "missing-recording") { stage in
+            stage.finish(stage.first)
+            if let recording = stage.model.entry(stage.first)?.location {
+                try? FileManager.default.removeItem(at: recording)
+            }
+            stage.model.pane = .entry(stage.first)
+        },
         AppScene(
             name: "selection",
             arrange: { stage in
