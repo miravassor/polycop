@@ -47,11 +47,11 @@ nonisolated enum TranscriptNavigation {
         return min(max(0, current + offset), count - 1)
     }
 
-    /// The paragraph a step of `offset` plays: counted from the one playing at
-    /// `position` while the recording is open, or from `active`, the one the
-    /// reader works in, when it is closed. A step back while one plays first
-    /// goes to its start. While it is open, a step never goes the other way:
-    /// none follows the last paragraph.
+    /// The paragraph a step of `offset` plays: counted from the one at
+    /// `position`, the playhead of a recording open or being prepared, or
+    /// without one from `active`, the one the reader works in. A step back
+    /// from inside a paragraph first goes to its start. From a position, a
+    /// step never goes the other way: none follows the last paragraph.
     static func paragraph(
         steppingBy offset: Int, at position: TimeInterval?, from active: Int?,
         starts: [TimeInterval]

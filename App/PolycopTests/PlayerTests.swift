@@ -28,7 +28,8 @@ private func open(_ player: Player) async throws {
 }
 
 /// A recording AVFoundation cannot play is decoded into a copy first. A click
-/// meanwhile moves where it opens, rather than starting the decoding over.
+/// meanwhile moves where it opens, rather than starting the decoding over, and
+/// the player shows that point at once, as it does for a recording open.
 @MainActor
 @Test func aSecondClickWhilePreparingMovesTheStart() async throws {
     let ogg = URL(filePath: #filePath)
@@ -41,10 +42,13 @@ private func open(_ player: Player) async throws {
         try? FileManager.default.removeItem(at: copies)
     }
 
-    player.play(ogg, from: 0)
+    #expect(player.playhead == nil)
+    player.play(ogg, from: 1)
     try #require(player.isPreparing)
+    #expect(player.playhead == 1)
     player.play(ogg, from: 2)
     #expect(player.isPreparing)
+    #expect(player.playhead == 2)
 
     for _ in 0..<100 where !(player.isOpen && player.duration > 0) {
         try await Task.sleep(for: .milliseconds(50))

@@ -37,22 +37,26 @@ struct TextCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .textEditing) {
-            Menu("Find") {
-                Button("Find…") { text?.showFind(replacing: false) }
-                    .keyboardShortcut("f")
-                Button("Find and Replace…") { text?.showFind(replacing: true) }
-                    .keyboardShortcut("f", modifiers: [.command, .option])
+            ForWindowWithoutSheet {
+                Menu("Find") {
+                    Button("Find…") { text?.showFind(replacing: false) }
+                        .keyboardShortcut("f")
+                    Button("Find and Replace…") { text?.showFind(replacing: true) }
+                        .keyboardShortcut("f", modifiers: [.command, .option])
+                }
+                .disabled(text == nil)
             }
-            .disabled(text == nil)
         }
         CommandGroup(after: .sidebar) {
-            Divider()
-            Button("Larger Text") { reading.changeTextSize(by: 1) }
-                .keyboardShortcut("+")
-                .disabled(text == nil || !reading.canChangeTextSize(by: 1))
-            Button("Smaller Text") { reading.changeTextSize(by: -1) }
-                .keyboardShortcut("-")
-                .disabled(text == nil || !reading.canChangeTextSize(by: -1))
+            ForWindowWithoutSheet {
+                Divider()
+                Button("Larger Text") { reading.changeTextSize(by: 1) }
+                    .keyboardShortcut("+")
+                    .disabled(text == nil || !reading.canChangeTextSize(by: 1))
+                Button("Smaller Text") { reading.changeTextSize(by: -1) }
+                    .keyboardShortcut("-")
+                    .disabled(text == nil || !reading.canChangeTextSize(by: -1))
+            }
         }
     }
 }

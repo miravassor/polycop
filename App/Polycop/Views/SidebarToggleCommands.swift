@@ -3,8 +3,6 @@
 import SwiftUI
 
 extension FocusedValues {
-    /// The window's sidebars, for the View menu.
-    @Entry var windowLayout: WindowLayout?
     /// Whether the page in front has an inspector.
     @Entry var hasInspector: Bool?
 }
@@ -14,7 +12,7 @@ extension FocusedValues {
 /// rather than `SidebarCommands` and `InspectorCommands`, for the reason the
 /// library's button gives: only the reader's own action changes their choice.
 struct SidebarToggleCommands: Commands {
-    @FocusedValue(\.windowLayout) private var layout
+    @FocusedValue(\.windowWithoutSheet) private var layout
     @FocusedValue(\.hasInspector) private var hasInspector
 
     var body: some Commands {
