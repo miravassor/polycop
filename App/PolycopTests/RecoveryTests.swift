@@ -359,7 +359,7 @@ private func finished(_ recording: URL, in history: URL, model: String, language
 
 // MARK: Two recordings under one name
 
-/// The same lecture added twice, or two files of the same name from different
+/// The same lecture added again, or two files of the same name from different
 /// folders, are two transcripts. They are told apart by name, so the list and
 /// the save panel do not offer the same thing twice, and correcting one leaves
 /// the other alone.
@@ -373,7 +373,8 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     try FileManager.default.copyItem(at: recording, to: sameName)
     let model = AppModel(history: folder.appending(path: "History"))
 
-    model.transcribe([recording, sameName, recording])
+    model.transcribe([recording, sameName])
+    model.transcribe([recording])
 
     #expect(model.entries.count == 3)
     #expect(Set(model.entries.map(\.name)).count == 3)
@@ -405,7 +406,8 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     let history = folder.appending(path: "History")
     let done = try finished(recording, in: history, model: ModelCatalog.recommended.id)
     let model = AppModel(history: history)
-    model.transcribe([recording, recording])
+    model.transcribe([recording])
+    model.transcribe([recording])
     #expect(model.waiting.count == 2)
 
     model.clearQueue()

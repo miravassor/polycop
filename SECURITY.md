@@ -52,7 +52,8 @@ identifier.
   `Packages/WhisperFramework/Package.swift`.
 * **Recordings and documents.** The bundled `ffmpeg` decodes recordings in a
   process of its own. It is not sandboxed, holds only the audio codecs needed,
-  and its error log stops at 4 MB. AVFoundation plays them. Imported
+  and only the last 8 KB of its error output is kept in memory. AVFoundation
+  plays them. Imported
   transcripts are read in Swift: at most 5 MB, 50,000 cues and four hours,
   with times that only move forward. Glossary documents are read through
   PDFKit and `NSAttributedString`, with the document type always given, so
