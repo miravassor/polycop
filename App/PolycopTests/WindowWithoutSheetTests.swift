@@ -47,7 +47,17 @@ import Testing
         try await Task.sleep(for: .milliseconds(50))
     }
     let during = try enabled()
-    #expect(during == [])
+    // Names the window the menu bar follows: the key one, which may be another test's.
+    let key = NSApp.keyWindow
+    let follows =
+        if key === sheet {
+            "the sheet"
+        } else if key === window {
+            "the window"
+        } else {
+            key.map { "\(type(of: $0)) \"\($0.title)\"" } ?? "no window"
+        }
+    #expect(during == [], "the menu bar follows \(follows), active: \(NSApp.isActive)")
 }
 
 /// The window learns of its sheets from AppKit: one attached before it looks,
