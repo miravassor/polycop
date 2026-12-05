@@ -115,7 +115,7 @@ private struct ReviewMenu: View {
 }
 
 /// Pressed while the find bar shows, so a second click closes it; Command-F,
-/// in the Text menu, only ever opens it.
+/// in the Edit menu, only ever opens it.
 private struct FindToggle: View {
     @Bindable var find: TranscriptFind
 
@@ -128,8 +128,8 @@ private struct FindToggle: View {
 }
 
 /// Finding, the text's size, following and the last correction. The
-/// shortcuts are the menu bar's (`TextCommands`): none set on an item here
-/// would be reached.
+/// shortcuts are the menu bar's (`TextCommands`): set on an item here, they
+/// did nothing.
 private struct TextMenu: View {
     let model: AppModel
     let id: Entry.ID

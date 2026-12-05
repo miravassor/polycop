@@ -8,7 +8,7 @@ struct PageText {
     let find: TranscriptFind
     let isSearchFocused: FocusState<Bool>.Binding
 
-    /// Shows the find bar, with its replace row when asked, and puts the
+    /// Shows the find bar, adding its replace row when asked, and puts the
     /// cursor in its field, even when the bar was already shown.
     func showFind(replacing: Bool) {
         find.isShown = true
@@ -22,11 +22,15 @@ extension FocusedValues {
     @Entry var pageText: PageText?
 }
 
-/// The shortcuts of the toolbar's Text menu, in the menu bar: a shortcut on an
-/// item of a menu in the toolbar is never reached. Find goes in the Edit menu,
-/// where the HIG's menu bar page places it, and the text size in the View menu,
-/// beside Compare with Original, since it changes how the transcript shows and
-/// not the text itself. Both act on the transcript shown, and wait for one.
+/// Find and the text size, with their shortcuts, in the menu bar. Set on the
+/// items of the toolbar's Text menu, these shortcuts did nothing on macOS 27,
+/// although `keyboardShortcut(_:modifiers:)` says a shortcut works while its
+/// control is in the frontmost window. Find goes in the Edit menu, where the
+/// HIG's menu bar page places it, and the text size in the View menu, beside
+/// Compare with Original, since it changes how the transcript shows and not
+/// the text itself. Both act on the transcript shown, and wait for one. Find
+/// Next and Find Previous keep their shortcuts on the find bar's buttons,
+/// which are in the window whenever a step applies.
 struct TextCommands: Commands {
     let reading: ReadingSettings
     @FocusedValue(\.pageText) private var text
