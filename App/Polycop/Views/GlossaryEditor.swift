@@ -39,7 +39,7 @@ struct GlossaryEditor: View {
                 .frame(maxWidth: .infinity)
             }
             HStack(alignment: .top, spacing: Spacing.block) {
-                courses
+                glossaryList
                 terms
             }
             if let problem {
@@ -95,7 +95,7 @@ struct GlossaryEditor: View {
         } message: {
             Text(selection ?? "")
         }
-        .alert("New course", isPresented: $naming) {
+        .alert("New Glossary", isPresented: $naming) {
             TextField("Name", text: $newName)
             Button("Create") {
                 attempt { try select(model.createGlossary(named: newName)) }
@@ -105,10 +105,10 @@ struct GlossaryEditor: View {
         }
     }
 
-    /// The courses, with the Mac's + and − at the foot of the list: + makes or imports
-    /// one, − moves the selected one to the Trash. Show in Finder is in each
-    /// course's menu.
-    private var courses: some View {
+    /// The glossaries, with the Mac's + and − at the foot of the list: + makes or
+    /// imports one, − moves the selected one to the Trash. Show in Finder is in each
+    /// glossary's menu.
+    private var glossaryList: some View {
         VStack(alignment: .leading, spacing: 0) {
             List(model.glossaries, selection: Binding(get: { selection }, set: { select($0) })) {
                 glossary in
@@ -126,17 +126,17 @@ struct GlossaryEditor: View {
             Divider()
             HStack(spacing: 0) {
                 Menu {
-                    Button("New Course…") { naming = true }
+                    Button("New Glossary…") { naming = true }
                     Button("Import…") { importing = true }
                 } label: {
-                    Label("Add Course", systemImage: "plus")
+                    Label("Add Glossary", systemImage: "plus")
                         .labelStyle(.iconOnly)
                         .frame(width: 24, height: 20)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Make a new course, or import a text file with one term per line")
+                .help("Make a new glossary, or import a text file with one term per line")
                 Divider().frame(height: 16)
                 Button {
                     confirmingDeletion = true
@@ -147,7 +147,7 @@ struct GlossaryEditor: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(selection == nil)
-                .help("Remove the selected course")
+                .help("Remove the selected glossary")
             }
             .padding(4)
         }
@@ -159,7 +159,7 @@ struct GlossaryEditor: View {
     @ViewBuilder
     private var terms: some View {
         if selection == nil {
-            Text("Add a course with +, or import a text file with one term per line.")
+            Text("Add a glossary with +, or import a text file with one term per line.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

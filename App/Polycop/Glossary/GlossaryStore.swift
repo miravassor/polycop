@@ -106,14 +106,14 @@ nonisolated enum GlossaryStore {
         return glossary
     }
 
-    /// A course name usable as a file name and free in the folder.
+    /// A glossary name usable as a file name and free in the folder.
     static func freeName(for wanted: String, in folder: URL = directory) -> String {
         let cleaned =
             wanted
             .replacingOccurrences(of: "/", with: " ")
             .replacingOccurrences(of: ":", with: " ")
             .trimmingCharacters(in: .whitespaces)
-        let stem = cleaned.isEmpty ? "Course" : cleaned
+        let stem = cleaned.isEmpty ? "Glossary" : cleaned
         var attempt = 1
         while true {
             let name = attempt == 1 ? stem : "\(stem) \(attempt)"

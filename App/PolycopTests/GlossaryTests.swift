@@ -159,12 +159,12 @@ private func temporaryFolder() -> URL {
     #expect(try GlossaryStore.importFile(source, in: folder).text == "Héloïse\nœuvre")
 }
 
-@Test func aCourseNameBecomesAFreeFileName() throws {
+@Test func aGlossaryNameBecomesAFreeFileName() throws {
     let folder = temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
 
     #expect(GlossaryStore.freeName(for: "L2/S3: Logique", in: folder) == "L2 S3  Logique")
-    #expect(GlossaryStore.freeName(for: "   ", in: folder) == "Course")
+    #expect(GlossaryStore.freeName(for: "   ", in: folder) == "Glossary")
     try GlossaryStore.save(Glossary(name: "Logique", text: ""), in: folder)
     #expect(GlossaryStore.freeName(for: "logique", in: folder) == "logique 2")
 }
