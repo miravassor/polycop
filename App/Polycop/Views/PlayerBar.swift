@@ -24,7 +24,8 @@ struct PlayerBar: View, @MainActor Equatable {
     let isFollowSuspended: Bool
     /// The length the transcription measured, used until a file is open.
     let length: TimeInterval
-    /// Where playback stood when the transcript was last left, until a file is open.
+    /// Where playback stood when the transcript was last left, shown while the
+    /// player holds no recording.
     let resume: TimeInterval
     /// Opens the recording at a point and plays from there.
     let play: (TimeInterval) -> Void
@@ -55,7 +56,7 @@ struct PlayerBar: View, @MainActor Equatable {
 
     private var duration: TimeInterval { player.duration > 0 ? player.duration : length }
     private var position: TimeInterval {
-        scrubbed ?? (player.isOpen ? player.position : resume)
+        scrubbed ?? player.playhead ?? resume
     }
 
     var body: some View {
@@ -178,7 +179,7 @@ struct PlayerBar: View, @MainActor Equatable {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .disabled(player.isPreparing || marks.isEmpty)
+        .disabled(marks.isEmpty)
         .help(
             offset < 0
                 ? "Previous paragraph (Option-Command-Up Arrow)"
@@ -197,13 +198,13 @@ struct PlayerBar: View, @MainActor Equatable {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .disabled(player.isPreparing || duration <= 0)
+        .disabled(duration <= 0)
         .help(seconds < 0 ? "Back five seconds" : "Forward five seconds")
         .accessibilityLabel(seconds < 0 ? "Back five seconds" : "Forward five seconds")
     }
 
-    /// In the place of Return to Playback, beside the transport it holds
-    /// back: a recording being decoded before it can play.
+    /// In the place of Return to Playback, beside the transport: a recording
+    /// being decoded before it can play, which Play waits for.
     private var preparing: some View {
         ProgressView()
             .controlSize(.small)
