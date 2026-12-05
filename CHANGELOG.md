@@ -31,6 +31,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Writing Tools are off in a transcript's paragraphs for now.
 * New Transcription no longer shows a Language row for MOSS and Voxtral, which detect the language themselves, and a recording waiting its turn no longer names a language its model ignores.
 * Warnings and failures are centred, closer to their icon, and take less room. On a transcript each sits in a capsule above the text, and several warnings gather into one capsule that opens their list, so the text stays in place.
+* Locate Recording… now opens attached to the transcript's window, like the rest of the app's file choosers, and reports any error on that transcript.
 * A failure has the same red symbol wherever it shows, in the library too.
 * A paragraph's flag lines up under its time, with the mark of a resumed transcription beside it.
 * The times a warning offers to listen from wrap rather than scroll sideways. Above the text, a long list stops at "and N more", which opens all of them.
@@ -72,6 +73,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Hiding the library no longer puts the cursor in the text, where the next Space typed instead of playing.
 * A transcript's text no longer opens or shifts a little too high, with the first time out of view, when the window or the scroll bar changes its width, unless the cursor is in a paragraph that has to stay in view.
 * Pasting too much text into Find Terms no longer freezes the window: the text is refused as it arrives, and Find Terms says why.
+* Find Terms now fits inside a half-screen window without running past its bottom edge.
 * Pasting a long text into a short paragraph no longer stalls the transcript.
 * Find Terms leaves out common English words and slide headings such as "The", "This", "However", "Lecture" and "Slide", as it already did in French.
 * Deleting a course keeps it, and says why, when its remembered corrections cannot go to the Trash, rather than leaving them to the next course given its name.
@@ -80,6 +82,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A failed import shows why in the import window only, no longer on the New Transcription page behind it as well.
 * A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
+* The Models sheet fits inside a half-screen window with margin above and below.
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 
 ## 0.4.0 (2026-10-03)
