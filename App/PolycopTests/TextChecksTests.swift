@@ -59,6 +59,15 @@ private struct Page {
         #expect(checks[1].times.map(\.title) == ["00:10:12", "00:30:40"])
     }
 
+    /// A point is shown to the second, and names its row: two in one second, or
+    /// one an earlier version stored twice, are one place to listen.
+    @Test func aResumedPointIsListedOncePerSecond() throws {
+        let page = try Page()
+        defer { page.clear() }
+        let checks = page.checks { $0.resumedAt = [612, 612.7, 612, 1840] }.all
+        #expect(checks.first?.times.map(\.title) == ["00:10:12", "00:30:40"])
+    }
+
     /// The list identifies them by their text, so none may be lost to another.
     @Test func noTwoShareAnIdentity() throws {
         let page = try Page()
