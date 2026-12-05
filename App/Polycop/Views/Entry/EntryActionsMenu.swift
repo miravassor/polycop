@@ -28,6 +28,15 @@ struct EntryActionsMenu: View {
                     EntryExportSection.exportAs(entry, with: model)
                 }
                 .disabled(facts.isRunning)
+                Button("Transcribe Again with Current Settings…") {
+                    model.transcribeAgain(id)
+                }
+                .disabled(facts.isRunning || !facts.hasRecording)
+                Divider()
+            }
+            // Text or not: a transcript that failed before its first paragraph
+            // still has its recording.
+            if facts.hasExport || facts.hasRecording {
                 if facts.hasExport {
                     Button("Show Export in Finder") {
                         guard let entry = model.entry(id) else { return }
@@ -41,10 +50,6 @@ struct EntryActionsMenu: View {
                         NSWorkspace.shared.activateFileViewerSelecting([entry.location])
                     }
                 }
-                Button("Transcribe Again with Current Settings…") {
-                    model.transcribeAgain(id)
-                }
-                .disabled(facts.isRunning || !facts.hasRecording)
                 Divider()
             }
             Button("Remove from Library…", role: .destructive) { confirmingRemoval = true }
