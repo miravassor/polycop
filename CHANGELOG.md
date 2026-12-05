@@ -81,6 +81,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A failed import shows why in the import window only, no longer on the New Transcription page behind it as well.
 * A Finder alias or a link to a recording now adds the recording, which then transcribes. A file that cannot be read, chosen with recordings, is no longer left out without a word: New Transcription names each one and says why.
 * A transcript dragged from the library and dropped on the text, or into another app, no longer types its identifier there.
+* The Models sheet fits inside a half-screen window with margin above and below.
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 
 ## 0.4.0 (2026-10-03)
