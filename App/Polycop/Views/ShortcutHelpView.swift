@@ -22,8 +22,8 @@ struct ShortcutHelpView: View {
                 shortcut("Play from the text cursor", "⌥⌘P")
                 shortcut("Return to playback", "⌥⌘L")
                 shortcut("Undo typing in the active paragraph", "⌘Z")
-                shortcut("Smaller text", "⌘−")
                 shortcut("Larger text", "⌘+")
+                shortcut("Smaller text", "⌘−")
                 Text(
                     "Replay starts two seconds before the active paragraph. Playing from a word or the cursor needs a transcript timed word by word. While you edit, Space types a space and the other shortcuts keep working; Esc leaves the text."
                 )

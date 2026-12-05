@@ -16,8 +16,7 @@ struct EntryTools: View {
     let id: Entry.ID
     let facts: Facts
     let page: PageNavigation
-    let find: TranscriptFind
-    var isSearchFocused: FocusState<Bool>.Binding
+    let text: PageText
     @Binding var confirmingRevert: Bool
     @Binding var confirmingRemoval: Bool
 
@@ -46,9 +45,8 @@ struct EntryTools: View {
         if facts.hasText {
             CompareToggle(reading: model.reading)
             ReviewMenu(facts: facts, page: page)
-            FindToggle(find: find)
-            TextMenu(
-                model: model, id: id, facts: facts, find: find, isSearchFocused: isSearchFocused)
+            FindToggle(find: text.find)
+            TextMenu(model: model, id: id, facts: facts, text: text)
         }
         EntryActionsMenu(
             model: model, id: id, facts: facts,
@@ -117,7 +115,7 @@ private struct ReviewMenu: View {
 }
 
 /// Pressed while the find bar shows, so a second click closes it; Command-F,
-/// in the Text menu, only ever opens it.
+/// in the Edit menu, only ever opens it.
 private struct FindToggle: View {
     @Bindable var find: TranscriptFind
 
@@ -129,38 +127,28 @@ private struct FindToggle: View {
     }
 }
 
-/// Finding, the text's size, following and the last correction.
+/// Finding, the text's size, following and the last correction. The
+/// shortcuts are the menu bar's (`TextCommands`): set on an item here, they
+/// did nothing.
 private struct TextMenu: View {
     let model: AppModel
     let id: Entry.ID
     let facts: EntryTools.Facts
-    let find: TranscriptFind
-    var isSearchFocused: FocusState<Bool>.Binding
+    let text: PageText
 
     var body: some View {
         @Bindable var reading = model.reading
         Menu {
             Button("Undo Last Correction") { model.undo(id) }
                 .disabled(facts.isRunning || !facts.canUndo)
-            Button("Find") {
-                find.isShown = true
-                isSearchFocused.wrappedValue = true
-            }
-            .keyboardShortcut("f")
-            Button("Find and Replace") {
-                find.isShown = true
-                find.isReplacing = true
-                isSearchFocused.wrappedValue = true
-            }
-            .keyboardShortcut("f", modifiers: [.command, .option])
+            Button("Find…") { text.showFind(replacing: false) }
+            Button("Find and Replace…") { text.showFind(replacing: true) }
             Toggle("Underline Uncertain Words", isOn: $reading.showsUncertainWords)
             Divider()
-            Button("Smaller Text") { reading.textSize = max(10, reading.textSize - 1) }
-                .keyboardShortcut("-")
-                .disabled(reading.textSize <= 10)
-            Button("Larger Text") { reading.textSize = min(28, reading.textSize + 1) }
-                .keyboardShortcut("+")
-                .disabled(reading.textSize >= 28)
+            Button("Larger Text") { reading.changeTextSize(by: 1) }
+                .disabled(!reading.canChangeTextSize(by: 1))
+            Button("Smaller Text") { reading.changeTextSize(by: -1) }
+                .disabled(!reading.canChangeTextSize(by: -1))
             Divider()
             FollowChoice(reading: reading, lacksTimedWords: !facts.hasTimedWords)
         } label: {
