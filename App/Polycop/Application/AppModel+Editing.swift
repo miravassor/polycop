@@ -5,6 +5,18 @@ import Foundation
 // MARK: Editing and undo
 
 extension AppModel {
+    /// Connects the system's media commands that act on the open transcript.
+    func wirePlayerCommands() {
+        // Only the transcript shown plays, and a key may arrive once the player stopped.
+        player.stepParagraph = { [weak self] offset in
+            guard let self, player.isOpen, case .entry(let id) = pane else { return false }
+            return stepParagraph(of: id, by: offset, from: nil) != nil
+        }
+        player.stopPlayback = { [weak self] in
+            self?.stopPlayback()
+        }
+    }
+
     /// Plays the paragraph `offset` places from the playhead, or, with no
     /// recording open or prepared, from `active`, the one the reader works in,
     /// and returns it; nil when there is none to play that way. The player bar,

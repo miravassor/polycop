@@ -457,6 +457,36 @@ private func withPreparedTranscript(
     }
 }
 
+/// The system's stop command keeps the playhead where it was pressed, as Stop
+/// in the Playback menu does, ignores a late stop once closed, and leaving for
+/// another transcript never writes the first one's playhead into the second.
+@MainActor
+@Test func remoteStopKeepsThePlayheadWhereItWasPressed() async throws {
+    try await withPreparedTranscript(configure: { $0.playbackPosition = 0.3 }) { model, entry in
+        var other = Entry(
+            recording: entry.recording, modelFile: ModelCatalog.recommended.id, glossary: nil,
+            skipsSilence: false, subtitles: false)
+        other.publish([Segment(start: 0, end: 3, text: "Autre.")], partial: false)
+        other.state = .finished
+        other.playbackPosition = 0.5
+        model.entries.append(other)
+
+        model.replay(entry.id, from: 1.2, leadIn: 0)
+        RemoteAction.stop.apply(to: model.player)
+        #expect(model.player.playhead == nil)
+        #expect(model.entry(entry.id)?.playbackPosition == 1.2)
+
+        model.readingParagraph = 0
+        RemoteAction.stop.apply(to: model.player)
+        #expect(model.entry(entry.id)?.readingParagraph == nil)
+
+        model.replay(entry.id, from: 1.8, leadIn: 0)
+        model.pane = .entry(other.id)
+        #expect(model.entry(entry.id)?.playbackPosition == 1.8)
+        #expect(model.entry(other.id)?.playbackPosition == 0.5)
+    }
+}
+
 /// The app the tests run in opens a library of its own: opening the user's
 /// would mark what their own copy is transcribing as stopped.
 @MainActor
