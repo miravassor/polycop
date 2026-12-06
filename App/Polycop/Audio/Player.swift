@@ -285,7 +285,8 @@ final class Player {
         nowPlaying.publish(for: self)
     }
 
-    /// Releases playback, deletes the temporary copy and clears recording-specific errors.
+    /// Releases playback and clears recording-specific errors. The decoded copy
+    /// stays cached until `discardCopy()`.
     func stop() {
         failure = nil
         preparation?.cancel()
