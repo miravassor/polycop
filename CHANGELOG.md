@@ -18,7 +18,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Sort By in the sidebar's toolbar menu, shortcut menu and the View menu orders transcripts across Pinned, every folder and Unfiled by date added, newest or oldest first, or by name. The sort order stays as you left it.
 * An inspector beside the transcript holds the video, the export settings and the transcription details. Each section folds by its title, and stays as you left it. Control-Command-I shows and hides it, and Control-Command-S the library.
 * A transcript that cannot be opened, because it needs a newer Polycop or its file is damaged, stays in the library with a warning beside its name, and nothing can change it. Its page says what to do. So opening your library with an earlier version no longer risks what a later one stored, from this version on.
-* Pause Transcription and Stop Transcription in the File menu, and Replay Passage and Stop in the Playback menu. Replay Passage replays the paragraph being heard, or once paused the one you work in.
+* Pause Transcription and Stop Transcription in the File menu, and Replay Passage and Stop in the Playback menu. Replay Passage replays the paragraph being heard, or once paused the one you work in; Stop keeps the playhead where it was, and Play starts there again.
 * More languages to transcribe: Arabic, Chinese, Dutch, German, Hindi, Italian, Japanese, Korean, Portuguese, Russian and Spanish. Remove filler words stays with French and English, since "um" is a word in German and Portuguese.
 * Before a new version first opens your library, Polycop keeps a copy of your transcripts and glossaries, for the last two versions, so a version that damages them can be undone. A transcript you delete for good, or a glossary, leaves these copies too. The README says how to restore one.
 * A transcript stopped part way, even by quitting or a crash, can continue from where it stopped with Resume Transcription, rather than starting over with Retry.
@@ -51,7 +51,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
 * Section headers in the Keyboard Shortcuts window and the Glossaries sheet are in title case, as macOS 26 writes them.
 * Playback steps back 1 second when it resumes after a pause, rather than 1.5, enough to hear the last words again. A step back chosen in Settings stays as it was.
-* Stop, in the Playback menu, leaves the playhead where it was pressed, as leaving the transcript does, and Play starts there again.
 * The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches. Narrowing a window into split screen folds the inspector first and then the library to keep the page readable, and brings them back when the window widens.
 * The library and the inspector each keep the width you drag them to. They start at the same width, the library wider than before, so the text sits centred between them.
 * At half a laptop screen the library can still be opened, narrower, beside the text. The inspector stays folded there.
