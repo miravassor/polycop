@@ -24,8 +24,8 @@ struct PlayerBar: View, @MainActor Equatable {
     let isFollowSuspended: Bool
     /// The length the transcription measured, used until a file is open.
     let length: TimeInterval
-    /// Where playback stood when the transcript was last left, shown while the
-    /// player holds no recording.
+    /// Where playback resumes while the player holds no recording, kept on stop
+    /// or when leaving the transcript.
     let resume: TimeInterval
     /// Opens the recording at a point and plays from there.
     let play: (TimeInterval) -> Void
