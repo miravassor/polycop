@@ -66,28 +66,3 @@ struct EntryRow: View {
         return parts.joined(separator: " · ")
     }
 }
-
-/// The words for the work under way, the same in the library and on the
-/// transcript's page, so a state never has two names.
-extension AppModel.Stage {
-    var title: String {
-        switch self {
-        case .downloading: String(localized: "Downloading the model")
-        case .transcribing: String(localized: "Transcribing")
-        case .repairing: String(localized: "Transcribing the repeats")
-        case .paused: String(localized: "Paused")
-        case .stopping: String(localized: "Stopping")
-        case .waiting, .loading, .decoding: String(localized: "Preparing")
-        }
-    }
-
-    /// The title with how far it is, for a line of its own.
-    var line: String {
-        guard let fraction else { return title }
-        return "\(title) · \(percent(fraction))"
-    }
-}
-
-func percent(_ fraction: Double) -> String {
-    fraction.formatted(.percent.precision(.fractionLength(0)))
-}
