@@ -37,6 +37,16 @@ extension AppModel {
         player.prepare(recording, at: time)
     }
 
+    /// Stops the recording of the transcript shown and keeps where it stood as
+    /// the place the transcript resumes from, as leaving it does: the playhead
+    /// stays there, and Play starts there again.
+    func stopPlayback() {
+        if case .entry(let id) = pane, let position = player.playhead {
+            updateEntry(id) { $0.playbackPosition = position }
+        }
+        player.stop()
+    }
+
     /// Keeps where the reader was in the transcript of `pane`, read and heard,
     /// with the next save.
     func rememberPlace(in pane: Pane) {

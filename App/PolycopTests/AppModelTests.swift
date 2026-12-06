@@ -406,6 +406,44 @@ extension LoadingAModel {
     #expect(kept == 1.5)
 }
 
+/// Stop keeps the playhead where it was pressed, rather than sending it back
+/// to where the transcript was last left, and leaving keeps that place.
+@MainActor
+@Test func stopKeepsThePlayheadWhereItWasPressed() async throws {
+    // Prepared first, so the playhead holds the point asked, whatever the audio does.
+    let ogg = URL(filePath: #filePath)
+        .deletingLastPathComponent()
+        .appending(path: "Fixtures/formats/clip.ogg")
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    var entry = Entry(
+        recording: ogg, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    entry.publish([Segment(start: 0, end: 3, text: "Un. Deux. Trois.")], partial: false)
+    entry.state = .finished
+    entry.playbackPosition = 0.3
+    let history = folder.appending(path: "History")
+    try HistoryStore.write(entry, in: history)
+    let model = AppModel(
+        history: history, glossaries: folder.appending(path: "Glossaries"),
+        playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
+
+    model.pane = .entry(entry.id)
+    model.replay(entry.id, from: 1.2, leadIn: 0)
+    let asked = model.player.playhead
+    model.stopPlayback()
+    let stopped = model.entry(entry.id)?.playbackPosition
+    let closed = model.player.playhead == nil
+    model.pane = .new
+    let kept = model.entry(entry.id)?.playbackPosition
+    // Writes asked meanwhile end first, or one would make the folder again.
+    await model.shutDown()
+    try? FileManager.default.removeItem(at: folder)
+    #expect(asked == 1.2)
+    #expect(closed)
+    #expect(stopped == 1.2)
+    #expect(kept == 1.2)
+}
+
 /// The app the tests run in opens a library of its own: opening the user's
 /// would mark what their own copy is transcribing as stopped.
 @MainActor

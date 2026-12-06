@@ -26,8 +26,8 @@ struct ParagraphSteps {
     var canReplay: Bool { facts.hasRecording && (cursor.hasParagraph || model.player.isPlaying) }
     var canStop: Bool { model.player.playhead != nil }
 
-    /// Stops and closes the recording.
-    func stop() { model.player.stop() }
+    /// Stops and closes the recording, the playhead staying where it was.
+    func stop() { model.stopPlayback() }
     var canStep: Bool { facts.hasRecording && facts.hasText }
 
     /// Whether the text is there but no word has a time, which Follow's choice says.

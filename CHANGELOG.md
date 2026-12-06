@@ -51,6 +51,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
 * Section headers in the Keyboard Shortcuts window and the Glossaries sheet are in title case, as macOS 26 writes them.
 * Playback steps back 1 second when it resumes after a pause, rather than 1.5, enough to hear the last words again. A step back chosen in Settings stays as it was.
+* Stop, in the Playback menu, leaves the playhead where it was pressed, as leaving the transcript does, and Play starts there again.
 * The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches. Narrowing a window into split screen folds the inspector first and then the library to keep the page readable, and brings them back when the window widens.
 * The library and the inspector each keep the width you drag them to. They start at the same width, the library wider than before, so the text sits centred between them.
 * At half a laptop screen the library can still be opened, narrower, beside the text. The inspector stays folded there.
