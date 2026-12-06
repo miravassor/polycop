@@ -24,7 +24,7 @@ struct ParagraphSteps {
 
     var isFollowSuspended: Bool { state.isFollowSuspended }
     var canReplay: Bool { facts.hasRecording && (cursor.hasParagraph || model.player.isPlaying) }
-    var canStop: Bool { model.player.isOpen || model.player.isPreparing }
+    var canStop: Bool { model.player.playhead != nil }
 
     /// Stops and closes the recording.
     func stop() { model.player.stop() }
