@@ -25,7 +25,33 @@ extension AppModel {
     /// Writes the transcript where the user chose. The save panel is what
     /// asks before replacing a file, so what it returns is written as it is.
     func export(_ id: Entry.ID, to destination: URL) {
-        write(id) { try Transcript.write($0, as: destination) }
+        guard !isShuttingDown, let entry = entry(id), !entry.paragraphs.isEmpty else { return }
+        failure = nil
+        if entryFailure?.id == id { entryFailure = nil }
+        let output: (suffix: String, contents: Data)
+        do {
+            output = try exportContent(of: entry)
+        } catch {
+            Log.persistence.error("an export could not be built: \(error, privacy: .private)")
+            entryFailure = EntryFailure(id: id, message: error.localizedDescription)
+            return
+        }
+        // Earlier versions update an export they find unchanged, by digest.
+        let digest = Transcript.digest(output.contents)
+        do {
+            let file = try Transcript.write(output.contents, suffix: output.suffix, as: destination)
+            updateEntry(id) {
+                $0.saved = [file]
+                $0.savedDigests = [digest]
+                $0.isSaved = true
+            }
+            // Written again where an earlier one was, it leaves the record's
+            // exports as they were: the page looks for them again.
+            fileChanges.note()
+        } catch {
+            Log.persistence.error("an export could not be written: \(error, privacy: .private)")
+            entryFailure = EntryFailure(id: id, message: error.localizedDescription)
+        }
     }
 
     /// Makes this format the transcript's export, then writes it.
@@ -38,71 +64,43 @@ extension AppModel {
         export(id, to: destination)
     }
 
-    private func formats(of entry: Entry) throws -> [(suffix: String, contents: Data)] {
-        // The model's own words and timings, which corrections do not change.
-        if entry.exportFormat == .subtitles {
-            return [(suffix: "srt", contents: Data(Transcript.subRip(entry.shown).utf8))]
-        }
-        let layout = entry.exportLayout
-        let times = entry.exportsTimes
-        var paragraphs = entry.paragraphs
-        if entry.removesHesitations == true, Hesitations.cover(entry) {
-            for index in paragraphs.indices {
-                paragraphs[index].text = Hesitations.removed(from: paragraphs[index].text)
-            }
-            // A paragraph that was only "Euh." would export as a bare time.
-            paragraphs.removeAll { $0.text.isEmpty }
-        }
-        let title = Transcript.suggestedName(
-            for: entry.name, of: entry.recording, partial: entry.isPartial)
-        let text =
-            layout == .word
-            ? try WordDocument.data(
-                paragraphs, title: title, times: times,
+    private func exportContent(of entry: Entry) throws -> (suffix: String, contents: Data) {
+        let format = entry.exportFormat
+        let contents: Data
+        switch format {
+        case .subtitles:
+            // The model's own words and timings, which corrections do not change.
+            contents = Data(Transcript.subRip(entry.shown).utf8)
+        case .plainText:
+            contents = Data(
+                Transcript.plainText(exportParagraphs(of: entry), times: entry.exportsTimes).utf8)
+        case .markdown:
+            let title = Transcript.suggestedName(
+                for: entry.name, of: entry.recording, partial: entry.isPartial)
+            contents = Data(
+                Transcript.markdown(
+                    exportParagraphs(of: entry), title: title, times: entry.exportsTimes
+                ).utf8)
+        case .word:
+            let title = Transcript.suggestedName(
+                for: entry.name, of: entry.recording, partial: entry.isPartial)
+            contents = try WordDocument.data(
+                exportParagraphs(of: entry), title: title, times: entry.exportsTimes,
                 font: defaults.string(forKey: WordDocument.fontKey) ?? WordDocument.defaultFont,
                 size: defaults.object(forKey: WordDocument.sizeKey) as? Double
                     ?? WordDocument.defaultSize)
-            : Data(Transcript.text(paragraphs, layout: layout, title: title, times: times).utf8)
-        return [(suffix: layout.suffix, contents: text)]
+        }
+        return (suffix: format.suffix, contents: contents)
     }
 
-    private func write(
-        _ id: Entry.ID, _ writing: ([(suffix: String, contents: Data)]) throws -> [URL]
-    ) {
-        guard !isShuttingDown, let entry = entry(id), !entry.paragraphs.isEmpty else { return }
-        failure = nil
-        if entryFailure?.id == id { entryFailure = nil }
-        let formats: [(suffix: String, contents: Data)]
-        do {
-            formats = try self.formats(of: entry)
-        } catch {
-            Log.persistence.error("an export could not be built: \(error, privacy: .private)")
-            entryFailure = EntryFailure(id: id, message: error.localizedDescription)
-            return
+    private func exportParagraphs(of entry: Entry) -> [Transcript.Paragraph] {
+        var paragraphs = entry.paragraphs
+        guard entry.removesHesitations == true, Hesitations.cover(entry) else { return paragraphs }
+        for index in paragraphs.indices {
+            paragraphs[index].text = Hesitations.removed(from: paragraphs[index].text)
         }
-        // Earlier versions update an export they find unchanged, by digest.
-        let digests = formats.map { Transcript.digest($0.contents) }
-        do {
-            let files = try writing(formats)
-            updateEntry(id) {
-                $0.saved = files
-                $0.savedDigests = digests
-                $0.isSaved = true
-            }
-            // Written again where an earlier one was, it leaves the record's
-            // exports as they were: the page looks for them again.
-            fileChanges.note()
-        } catch let partial as Transcript.PartialSave {
-            updateEntry(id) {
-                $0.saved = partial.written
-                $0.savedDigests = Array(digests.prefix(partial.written.count))
-                $0.isSaved = false
-            }
-            fileChanges.note()
-            entryFailure = EntryFailure(id: id, message: partial.localizedDescription)
-        } catch {
-            Log.persistence.error("an export could not be written: \(error, privacy: .private)")
-            entryFailure = EntryFailure(id: id, message: error.localizedDescription)
-        }
+        // A paragraph that was only "Euh." would export as a bare time.
+        paragraphs.removeAll { $0.text.isEmpty }
+        return paragraphs
     }
 }
