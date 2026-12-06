@@ -41,9 +41,8 @@ extension AppModel {
     /// the place the transcript resumes from, as leaving it does: the playhead
     /// stays there, and Play starts there again.
     func stopPlayback() {
-        if case .entry(let id) = pane, let position = player.playhead {
-            updateEntry(id) { $0.playbackPosition = position }
-        }
+        guard player.isOpen || player.isPreparing else { return }
+        rememberPlace(in: pane)
         player.stop()
     }
 
