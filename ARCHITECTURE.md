@@ -200,7 +200,8 @@ one decision it makes for a recording.
 * `NowPlaying` connects the player to the media keys and Control Center. Their
   previous and next track step by paragraph through the model's
   `stepParagraph`, the step the player's buttons take, and skip 5 seconds when
-  held or with no paragraph to go to.
+  held or with no paragraph to go to. Their stop goes through the model's
+  `stopPlayback`, as the Playback menu's Stop does, so the playhead stays where it was.
   `PlaybackInterruptions` pauses it when the Mac sleeps or the output it plays
   through goes away.
 * For a video AVFoundation plays, `VideoView` draws the picture of the same
