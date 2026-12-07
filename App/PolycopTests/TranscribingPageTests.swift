@@ -81,7 +81,10 @@ private func step(_ model: AppModel, _ id: Entry.ID) throws -> WaitingStep? {
     typealias Stage = AppModel.Stage
     #expect(Stage.decoding.title == Stage.loading.title)
     #expect(Stage.loading.line == Stage.loading.title)
-    #expect(Stage.transcribing(0.42).line == "\(Stage.transcribing(0.42).title) · \(percent(0.42))")
+    #expect(
+        Stage.transcribing(0.42).line
+            == "\(Stage.transcribing(0.42).title) · \(0.42.formatted(.percent.precision(.fractionLength(0))))"
+    )
     #expect(Stage.downloading(0.3).fraction == 0.3)
     #expect(Stage.paused(0.5).fraction == 0.5)
     #expect(Stage.stopping.fraction == nil)

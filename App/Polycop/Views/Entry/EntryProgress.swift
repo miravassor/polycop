@@ -64,7 +64,9 @@ struct TranscriptionStatus: View {
                     : "The text can be edited once it stops")
             if let fraction = model.stage.fraction {
                 ProgressView(value: fraction).frame(width: 180)
-                Text(percent(fraction)).monospacedDigit().foregroundStyle(.secondary)
+                Text(fraction.formatted(.percent.precision(.fractionLength(0))))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             } else {
                 ProgressView().progressViewStyle(.linear).frame(width: 180)
             }
