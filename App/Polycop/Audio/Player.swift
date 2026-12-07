@@ -286,7 +286,7 @@ final class Player {
     }
 
     /// Releases playback and clears recording-specific errors. The decoded copy
-    /// stays cached until `discardCopy()`.
+    /// stays cached until `discardCopy()`, or until another recording is decoded.
     func stop() {
         failure = nil
         preparation?.cancel()
