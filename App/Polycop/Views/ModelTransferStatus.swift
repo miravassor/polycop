@@ -47,3 +47,26 @@ struct ModelTransferStatus: View {
         }
     }
 }
+
+#Preview {
+    // Empty folders and settings of their own, never the user's.
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let model = { (stage: AppModel.Stage) -> AppModel in
+        let model = AppModel(
+            history: folder.appending(path: "History"),
+            glossaries: folder.appending(path: "Glossaries"),
+            models: folder.appending(path: "Models"),
+            playbackCopies: folder.appending(path: "Replay"),
+            defaults: MemoryDefaults())
+        model.keepAwake = false
+        model.stage = stage
+        return model
+    }
+    VStack(alignment: .leading, spacing: Spacing.block) {
+        ModelTransferStatus(model: model(.downloading(0.65)))
+        ModelTransferStatus(model: model(.loading))
+        ModelTransferStatus(model: model(.stopping))
+    }
+    .frame(width: 320)
+    .padding(Spacing.sheet)
+}
