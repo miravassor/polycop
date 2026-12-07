@@ -76,13 +76,12 @@ nonisolated enum Transcript {
         return String(localized: "Speaker \(number):")
     }
 
-    /// The text file, with every paragraph opening on its timestamp.
-    static func text(_ segments: [Segment]) -> String {
-        text(paragraphs(segments))
-    }
-
-    static func text(_ paragraphs: [Paragraph]) -> String {
-        paragraphs.map { "[\($0.time)] \($0.text)" + paragraphEnd }.joined()
+    /// Plain text, with or without each paragraph's timestamp.
+    static func plainText(_ paragraphs: [Paragraph], times: Bool = true) -> String {
+        paragraphs.map {
+            (times ? "[\($0.time)] \($0.text)" : $0.text) + paragraphEnd
+        }
+        .joined()
     }
 
     /// What closes a paragraph in plain text, so that a blank line sets
@@ -97,14 +96,6 @@ nonisolated enum Transcript {
         case plain
         case markdown
         case word
-
-        var suffix: String {
-            switch self {
-            case .timestamped, .plain: "txt"
-            case .markdown: "md"
-            case .word: "docx"
-            }
-        }
     }
 
     /// What an export is written as. Whether it times its paragraphs is a
@@ -115,24 +106,28 @@ nonisolated enum Transcript {
         case word
         /// The model's sentences and timings, for a model that times them.
         case subtitles
+
+        var suffix: String {
+            switch self {
+            case .plainText: "txt"
+            case .markdown: "md"
+            case .word: "docx"
+            case .subtitles: "srt"
+            }
+        }
     }
 
-    /// Plain text times its paragraphs by its layout; Markdown by `times`.
-    static func text(
-        _ paragraphs: [Paragraph], layout: TextLayout, title: String, times: Bool = true
+    /// Markdown headed with `title`, with or without paragraph timestamps.
+    static func markdown(
+        _ paragraphs: [Paragraph], title: String, times: Bool = true
     ) -> String {
-        switch layout {
-        case .timestamped, .word: text(paragraphs)
-        case .plain: paragraphs.map { $0.text + paragraphEnd }.joined()
-        case .markdown:
-            "# \(markdownEscaped(title))\n\n"
-                + paragraphs.map {
-                    times
-                        ? "**\($0.time)** \(markdownEscaped($0.text))\n\n"
-                        : "\(markdownEscaped($0.text))\n\n"
-                }
-                .joined()
-        }
+        "# \(markdownEscaped(title))\n\n"
+            + paragraphs.map {
+                times
+                    ? "**\($0.time)** \(markdownEscaped($0.text))\n\n"
+                    : "\(markdownEscaped($0.text))\n\n"
+            }
+            .joined()
     }
 
     /// Markdown reads some of a lecture's characters as formatting: "2*3*4"
@@ -170,41 +165,32 @@ nonisolated enum Transcript {
         return lines.joined(separator: "\n")
     }
 
-    /// Writes the transcript where the user chose to put it. Every format
-    /// shares the name the user typed, so a player pairs the subtitle with
-    /// the right recording. The save panel asks before replacing the file it
-    /// shows, and only that one: any other file of the export, the subtitle,
-    /// or the text under its own suffix when the name typed had another,
+    /// Writes the transcript where the user chose to put it. The save panel
+    /// asks before replacing the file it shows, and only that one: if the
+    /// name typed had another suffix, the file under the export's own suffix
     /// never replaces one already there.
     @discardableResult
-    static func write(
-        _ formats: [(suffix: String, contents: Data)], as destination: URL
-    ) throws -> [URL] {
+    static func write(_ contents: Data, suffix: String, as destination: URL) throws -> URL {
         let folder = destination.deletingLastPathComponent()
         let stem = destination.deletingPathExtension().lastPathComponent
-        let files = formats.map { folder.appending(path: "\(stem).\($0.suffix)") }
-        if let existing = files.first(where: {
-            $0.lastPathComponent != destination.lastPathComponent
-                && FileManager.default.fileExists(atPath: $0.path)
-        }) {
-            throw ExistingFile(file: existing)
+        let file = folder.appending(path: "\(stem).\(suffix)")
+        if file.lastPathComponent != destination.lastPathComponent,
+            FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+        {
+            throw ExistingFile(file: file)
         }
-        return try write(formats, to: files)
+        try contents.write(to: file, options: .atomic)
+        return file
     }
 
     /// A file of the export that the save panel did not ask about.
     struct ExistingFile: LocalizedError {
         let file: URL
         var errorDescription: String? {
-            file.pathExtension == "srt"
-                ? String(
-                    localized:
-                        "\(file.lastPathComponent) already exists. Choose another export name or turn off subtitles. No files were changed."
-                )
-                : String(
-                    localized:
-                        "\(file.lastPathComponent) already exists. Choose another export name. No files were changed."
-                )
+            String(
+                localized:
+                    "\(file.lastPathComponent) already exists. Choose another export name. No files were changed."
+            )
         }
     }
 
@@ -218,44 +204,9 @@ nonisolated enum Transcript {
         return partial ? String(localized: "\(name) (partial)") : name
     }
 
-    static func write(
-        _ formats: [(suffix: String, contents: Data)], to files: [URL]
-    ) throws -> [URL] {
-        var written: [URL] = []
-        for (file, format) in zip(files, formats) {
-            do {
-                try format.contents.write(to: file, options: .atomic)
-                written.append(file)
-            } catch {
-                if written.isEmpty { throw error }
-                throw PartialSave(written: written, failure: error)
-            }
-        }
-        return written
-    }
-
     /// A SHA-256 in hexadecimal, kept instead of the text a file held.
     static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func digest(_ text: String) -> String {
-        digest(Data(text.utf8))
-    }
-
-    /// A later format failed after earlier ones were written. What was written
-    /// stays on disk, and the message names it.
-    struct PartialSave: LocalizedError {
-        let written: [URL]
-        let failure: any Error
-
-        var errorDescription: String? {
-            let names = written.map(\.lastPathComponent).formatted(.list(type: .and))
-            return String(
-                localized:
-                    "Saved \(names), but the next file could not be written: \(failure.localizedDescription)"
-            )
-        }
     }
 
     /// Rounds rather than truncates. The engine reports hundredths of a

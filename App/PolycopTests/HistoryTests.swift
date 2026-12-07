@@ -492,7 +492,8 @@ private func entry(_ name: String, in folder: URL, added: Date = .now) -> Entry 
     try HistoryStore.write(entry, in: history)
     let model = AppModel(history: history)
 
-    model.export(entry.id, as: .plainText, times: false, to: folder.appending(path: "V.txt"))
+    model.setExport(.plainText, times: false, for: entry.id)
+    model.export(entry.id, to: folder.appending(path: "V.txt"))
 
     let written = try String(contentsOf: folder.appending(path: "V.txt"), encoding: .utf8)
     #expect(written.contains("Wir beginnen um neun."))

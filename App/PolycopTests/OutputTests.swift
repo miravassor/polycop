@@ -7,43 +7,6 @@ import Testing
 
 @testable import Polycop
 
-/// Text exports as the tests write them; the app hands the writer bytes, since
-/// a Word document is no text.
-extension Transcript {
-    @discardableResult
-    fileprivate static func write(
-        _ formats: [(suffix: String, contents: String)], as destination: URL
-    ) throws -> [URL] {
-        try write(formats.map { ($0.suffix, Data($0.contents.utf8)) }, as: destination)
-    }
-}
-
-@Test func writingSeveralExportsReportsTheSuccessfulPrefixOnFailure() throws {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    let locked = folder.appending(path: "Locked")
-    defer {
-        try? FileManager.default.setAttributes(
-            [.posixPermissions: 0o700], ofItemAtPath: locked.path)
-        try? FileManager.default.removeItem(at: folder)
-    }
-    try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
-    let text = folder.appending(path: "lecture.txt")
-    let captions = locked.appending(path: "lecture.srt")
-    try "old text".write(to: text, atomically: true, encoding: .utf8)
-    try "old captions".write(to: captions, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
-    do {
-        _ = try Transcript.write(
-            [("txt", Data("new text".utf8)), ("srt", Data("new captions".utf8))],
-            to: [text, captions])
-        Issue.record("The unwritable second export should fail")
-    } catch let partial as Transcript.PartialSave {
-        #expect(partial.written == [text])
-        #expect(try String(contentsOf: text, encoding: .utf8) == "new text")
-        #expect(try String(contentsOf: captions, encoding: .utf8) == "old captions")
-    }
-}
-
 private func segment(_ start: TimeInterval, _ end: TimeInterval, _ text: String) -> Segment {
     Segment(start: start, end: end, text: text)
 }
@@ -81,17 +44,18 @@ private func segments(fromSubRip text: String) throws -> [Segment] {
 
     #expect(lecture.count == 30)
     #expect(Transcript.subRip(lecture) == captions)
-    #expect(Transcript.text(lecture) == expected)
+    #expect(Transcript.plainText(Transcript.paragraphs(lecture)) == expected)
 }
 
 /// Times are compared in whole milliseconds, so an exact silence of 1.5 s
 /// always closes the paragraph.
 @Test func aSilenceOfOneAndAHalfSecondsClosesAParagraph() {
-    let text = Transcript.text([
-        segment(10.34, 11.84, "Premier."),
-        segment(13.34, 14, "Second."),
-        segment(15.49, 16, "Troisième."),
-    ])
+    let text = Transcript.plainText(
+        Transcript.paragraphs([
+            segment(10.34, 11.84, "Premier."),
+            segment(13.34, 14, "Second."),
+            segment(15.49, 16, "Troisième."),
+        ]))
 
     #expect(text == "[00:00:10] Premier.\n\n[00:00:13] Second. Troisième.\n\n")
 }
@@ -110,9 +74,10 @@ private func segments(fromSubRip text: String) throws -> [Segment] {
 /// A segment with no words is not treated as speech, so it does not prevent
 /// the surrounding silence from closing the paragraph.
 @Test func aSegmentWithoutWordsDoesNotHideASilence() {
-    let text = Transcript.text([
-        segment(0, 1, "Bonjour."), segment(1, 5, "  "), segment(5.2, 6, "Oui."),
-    ])
+    let text = Transcript.plainText(
+        Transcript.paragraphs([
+            segment(0, 1, "Bonjour."), segment(1, 5, "  "), segment(5.2, 6, "Oui."),
+        ]))
 
     #expect(text == "[00:00:00] Bonjour.\n\n[00:00:05] Oui.\n\n")
 }
@@ -159,23 +124,6 @@ private func segments(fromSubRip text: String) throws -> [Segment] {
     #expect(subtitles.components(separatedBy: " --> ").count - 1 == 2)
 }
 
-/// Both formats must share one free name; naming them separately could write
-/// "cours 2.txt" beside "cours.srt" when only one existed, and a player would
-/// pair the wrong subtitle.
-@Test func bothFormatsShareOneFreeName() throws {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let recording = folder.appending(path: "cours.m4a")
-
-    let written = try Transcript.write(
-        [("txt", "texte"), ("srt", "sous-titres")], as: folder.appending(path: "cours.txt"))
-
-    // The subtitle takes the name chosen for the text, so a player pairs them.
-    #expect(written.map(\.lastPathComponent) == ["cours.txt", "cours.srt"])
-    _ = recording
-}
-
 /// A transcript stopped before the end must not pass for a whole lecture.
 @Test func aPartialTranscriptSaysSoInItsName() throws {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -213,11 +161,11 @@ private func segments(fromSubRip text: String) throws -> [Segment] {
     defer { try? FileManager.default.removeItem(at: folder) }
     let chosen = folder.appending(path: "Cours de psychologie.txt")
 
-    let first = try Transcript.write([("txt", "un")], as: chosen)
-    let second = try Transcript.write([("txt", "deux")], as: chosen)
+    let first = try Transcript.write(Data("un".utf8), suffix: "txt", as: chosen)
+    let second = try Transcript.write(Data("deux".utf8), suffix: "txt", as: chosen)
 
     #expect(first == second)
-    #expect(first.map(\.lastPathComponent) == ["Cours de psychologie.txt"])
+    #expect(first.lastPathComponent == "Cours de psychologie.txt")
     #expect(try String(contentsOf: chosen, encoding: .utf8) == "deux")
 }
 
@@ -436,26 +384,6 @@ func aShortCorrectResultIsNotReported(_ count: Int) {
     #expect(finding?.share == 12.0 / 52.0)
 }
 
-/// When a later file cannot be written, the earlier one stays and is named.
-@Test func aPartialSaveNamesWhatWasWritten() throws {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let recording = folder.appending(path: "cours.m4a")
-
-    // The second name points into a folder that does not exist.
-    do {
-        _ = try Transcript.write(
-            [("txt", "texte"), ("srt/missing", "x")],
-            as: recording.deletingPathExtension()
-                .appendingPathExtension("txt"))
-        Issue.record("the save should have failed")
-    } catch let partial as Transcript.PartialSave {
-        #expect(partial.written.map(\.lastPathComponent) == ["cours.txt"])
-        #expect(partial.localizedDescription.contains("cours.txt"))
-    }
-}
-
 @Test func marksTheWordsThatWereNotWrittenByTheEngine() {
     let original = "Le principe de plaisir selon Freud."
     let corrected = "Le principe de réalité selon Freud."
@@ -598,20 +526,6 @@ func aSkewedPasteKeepsDiffWorkBounded() {
     }
 }
 
-@Test func aTextExportDoesNotOverwriteAnUnconfirmedSubtitle() throws {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let subtitle = folder.appending(path: "lecture.srt")
-    let text = folder.appending(path: "lecture.txt")
-    try "Existing subtitles".write(to: subtitle, atomically: true, encoding: .utf8)
-    #expect(throws: Transcript.ExistingFile.self) {
-        try Transcript.write([("txt", "New text"), ("srt", "New subtitles")], as: text)
-    }
-    #expect(try String(contentsOf: subtitle, encoding: .utf8) == "Existing subtitles")
-    #expect(!FileManager.default.fileExists(atPath: text.path))
-}
-
 /// The panel confirmed "lecture.text", so the text written as "lecture.txt"
 /// must not replace the file of that name already there.
 @Test func aTextExportDoesNotOverwriteAFileThePanelDidNotNameEither() throws {
@@ -621,11 +535,12 @@ func aSkewedPasteKeepsDiffWorkBounded() {
     let text = folder.appending(path: "lecture.txt")
     try "Existing text".write(to: text, atomically: true, encoding: .utf8)
     #expect(throws: Transcript.ExistingFile.self) {
-        try Transcript.write([("txt", "New text")], as: folder.appending(path: "lecture.text"))
+        try Transcript.write(
+            Data("New text".utf8), suffix: "txt", as: folder.appending(path: "lecture.text"))
     }
     #expect(try String(contentsOf: text, encoding: .utf8) == "Existing text")
     // The name the panel confirmed is replaced, as it asked.
-    try Transcript.write([("txt", "New text")], as: text)
+    try Transcript.write(Data("New text".utf8), suffix: "txt", as: text)
     #expect(try String(contentsOf: text, encoding: .utf8) == "New text")
 }
 
@@ -662,23 +577,28 @@ func hesitationsLeaveTheTextAndItsMeaning(text: String, expected: String) {
         Transcript.Paragraph(start: 65_000, text: "On commence."),
     ]
     #expect(
-        Transcript.text(paragraphs, layout: .timestamped, title: "Cours")
+        Transcript.plainText(paragraphs, times: true)
             == "[00:00:00] Bonjour à tous.\n\n[00:01:05] On commence.\n\n")
     #expect(
-        Transcript.text(paragraphs, layout: .plain, title: "Cours")
+        Transcript.plainText(paragraphs, times: false)
             == "Bonjour à tous.\n\nOn commence.\n\n")
     #expect(
-        Transcript.text(paragraphs, layout: .markdown, title: "Cours")
+        Transcript.markdown(paragraphs, title: "Cours", times: true)
             == "# Cours\n\n**00:00:00** Bonjour à tous.\n\n**00:01:05** On commence.\n\n")
     #expect(
-        Transcript.text(
+        Transcript.markdown(paragraphs, title: "Cours", times: false)
+            == "# Cours\n\nBonjour à tous.\n\nOn commence.\n\n")
+    #expect(
+        Transcript.markdown(
             [
                 Transcript.Paragraph(
                     start: 0, text: "2*3*4 et [note] de C_1\n# Freud\n1. Le moi\n- le ça")
             ],
-            layout: .markdown, title: "Cours_1")
+            title: "Cours_1")
             == "# Cours\\_1\n\n**00:00:00** 2\\*3\\*4 et \\[note\\] de C\\_1\n\\# Freud\n1\\. Le moi\n\\- le ça\n\n"
     )
-    #expect(Transcript.TextLayout.markdown.suffix == "md")
-    #expect(Transcript.TextLayout.plain.suffix == "txt")
+    #expect(Transcript.Format.plainText.suffix == "txt")
+    #expect(Transcript.Format.markdown.suffix == "md")
+    #expect(Transcript.Format.word.suffix == "docx")
+    #expect(Transcript.Format.subtitles.suffix == "srt")
 }

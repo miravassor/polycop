@@ -295,7 +295,8 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     let entry = try finished(recording, in: history, model: ModelCatalog.turbo.id)
     let model = AppModel(history: history)
 
-    model.export(entry.id, as: .subtitles, times: true, to: folder.appending(path: "cours.srt"))
+    model.setExport(.subtitles, times: true, for: entry.id)
+    model.export(entry.id, to: folder.appending(path: "cours.srt"))
     let exported = try #require(model.entry(entry.id))
     #expect(exported.saved.map(\.lastPathComponent) == ["cours.srt"])
     #expect(
@@ -304,7 +305,8 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     // Earlier versions read this flag as subtitles beside the text.
     #expect(exported.subtitles)
 
-    model.export(entry.id, as: .plainText, times: true, to: folder.appending(path: "cours.txt"))
+    model.setExport(.plainText, times: true, for: entry.id)
+    model.export(entry.id, to: folder.appending(path: "cours.txt"))
     #expect(model.entry(entry.id)?.saved.map(\.lastPathComponent) == ["cours.txt"])
     #expect(model.entry(entry.id)?.subtitles == false)
 }
