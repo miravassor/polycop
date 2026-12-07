@@ -287,11 +287,7 @@ final class AppModel {
         }
         readLibrary()
         reopenTranscript()
-        // Only the transcript shown plays, and a key may arrive once the player stopped.
-        player.stepParagraph = { [weak self] offset in
-            guard let self, player.isOpen, case .entry(let id) = pane else { return false }
-            return stepParagraph(of: id, by: offset, from: nil) != nil
-        }
+        wirePlayerCommands()
     }
 
     /// What is on disk, at launch.

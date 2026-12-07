@@ -364,12 +364,14 @@ extension LoadingAModel {
     #expect(model.entry(entry.id)?.paragraphs.first?.text == "Corrigé.")
 }
 
-/// While a recording is prepared, the point asked for, which the playhead
-/// shows, is where a step to the next paragraph counts from, and on leaving
-/// where the reader left off.
+/// Opens an isolated model on a transcript whose recording AVFoundation cannot
+/// play directly, so playback prepares a decoded copy first and holds the asked
+/// playhead deterministically.
 @MainActor
-@Test func thePointAskedWhilePreparingIsWhereStepsCountAndTheReaderLeft() async throws {
-    // A recording AVFoundation cannot play, which is decoded into a copy first.
+private func withPreparedTranscript(
+    configure: (inout Entry) -> Void,
+    _ body: (AppModel, Entry) async throws -> Void
+) async throws {
     let ogg = URL(filePath: #filePath)
         .deletingLastPathComponent()
         .appending(path: "Fixtures/formats/clip.ogg")
@@ -378,32 +380,111 @@ extension LoadingAModel {
         recording: ogg, modelFile: ModelCatalog.recommended.id, glossary: nil,
         skipsSilence: false, subtitles: false)
     entry.publish([Segment(start: 0, end: 3, text: "Un. Deux. Trois.")], partial: false)
-    entry.paragraphs = [
-        Transcript.Paragraph(start: 0, text: "Un."),
-        Transcript.Paragraph(start: 1_000, text: "Deux."),
-        Transcript.Paragraph(start: 2_000, text: "Trois."),
-    ]
     entry.state = .finished
+    configure(&entry)
     let history = folder.appending(path: "History")
     try HistoryStore.write(entry, in: history)
     let model = AppModel(
         history: history, glossaries: folder.appending(path: "Glossaries"),
         playbackCopies: folder.appending(path: "Copies"), defaults: MemoryDefaults())
-
     model.pane = .entry(entry.id)
-    // The point chosen is in the second paragraph, the cursor in the first.
-    model.replay(entry.id, from: 1.2, leadIn: 0)
-    let wasPreparing = model.player.isPreparing
-    let stepped = model.stepParagraph(of: entry.id, by: 1, from: 0)
-    model.pane = .new
-    let kept = model.entry(entry.id)?.playbackPosition
+    do {
+        try await body(model, entry)
+    } catch {
+        await model.shutDown()
+        try? FileManager.default.removeItem(at: folder)
+        throw error
+    }
     // Writes asked meanwhile end first, or one would make the folder again.
     await model.shutDown()
     try? FileManager.default.removeItem(at: folder)
-    #expect(wasPreparing)
-    #expect(stepped == 2)
-    // The third paragraph, with the lead-in a step gives.
-    #expect(kept == 1.5)
+}
+
+/// While a recording is prepared, the point asked for, which the playhead
+/// shows, is where a step to the next paragraph counts from, and on leaving
+/// where the reader left off.
+@MainActor
+@Test func thePointAskedWhilePreparingIsWhereStepsCountAndTheReaderLeft() async throws {
+    try await withPreparedTranscript(configure: { entry in
+        entry.paragraphs = [
+            Transcript.Paragraph(start: 0, text: "Un."),
+            Transcript.Paragraph(start: 1_000, text: "Deux."),
+            Transcript.Paragraph(start: 2_000, text: "Trois."),
+        ]
+    }) { model, entry in
+        // The point chosen is in the second paragraph, the cursor in the first.
+        model.replay(entry.id, from: 1.2, leadIn: 0)
+        let wasPreparing = model.player.isPreparing
+        let stepped = model.stepParagraph(of: entry.id, by: 1, from: 0)
+        model.pane = .new
+        let kept = model.entry(entry.id)?.playbackPosition
+        #expect(wasPreparing)
+        #expect(stepped == 2)
+        // The third paragraph, with the lead-in a step gives.
+        #expect(kept == 1.5)
+    }
+}
+
+/// Stop in the Playback menu keeps the playhead where it was pressed, rather
+/// than sending it back to where the transcript was last left, and leaving
+/// keeps that place.
+@MainActor
+@Test func stopKeepsThePlayheadWhereItWasPressed() async throws {
+    try await withPreparedTranscript(configure: { $0.playbackPosition = 0.3 }) { model, entry in
+        let steps = ParagraphSteps(
+            model: model,
+            facts: ParagraphSteps.Facts(entry: entry, hasRecording: true, hasTimedWords: false),
+            state: PageNavigationState(), cursor: ParagraphCursor())
+
+        model.readingParagraph = 0
+        model.replay(entry.id, from: 1.2, leadIn: 0)
+        let asked = model.player.playhead
+        #expect(steps.canStop)
+        steps.stop()
+        let stopped = model.entry(entry.id)?.playbackPosition
+        let stoppedParagraph = model.entry(entry.id)?.readingParagraph
+        let closed = model.player.playhead == nil
+        #expect(!steps.canStop)
+        model.pane = .new
+        let kept = model.entry(entry.id)?.playbackPosition
+        let keptParagraph = model.entry(entry.id)?.readingParagraph
+        #expect(asked == 1.2)
+        #expect(closed)
+        #expect(stopped == 1.2)
+        #expect(stoppedParagraph == 0)
+        #expect(kept == 1.2)
+        #expect(keptParagraph == 0)
+    }
+}
+
+/// The system's stop command keeps the playhead where it was pressed, as Stop
+/// in the Playback menu does, ignores a late stop once closed, and leaving for
+/// another transcript never writes the first one's playhead into the second.
+@MainActor
+@Test func remoteStopKeepsThePlayheadWhereItWasPressed() async throws {
+    try await withPreparedTranscript(configure: { $0.playbackPosition = 0.3 }) { model, entry in
+        var other = Entry(
+            recording: entry.recording, modelFile: ModelCatalog.recommended.id, glossary: nil,
+            skipsSilence: false, subtitles: false)
+        other.publish([Segment(start: 0, end: 3, text: "Autre.")], partial: false)
+        other.state = .finished
+        other.playbackPosition = 0.5
+        model.entries.append(other)
+
+        model.replay(entry.id, from: 1.2, leadIn: 0)
+        RemoteAction.stop.apply(to: model.player)
+        #expect(model.player.playhead == nil)
+        #expect(model.entry(entry.id)?.playbackPosition == 1.2)
+
+        model.readingParagraph = 0
+        RemoteAction.stop.apply(to: model.player)
+        #expect(model.entry(entry.id)?.readingParagraph == nil)
+
+        model.replay(entry.id, from: 1.8, leadIn: 0)
+        model.pane = .entry(other.id)
+        #expect(model.entry(entry.id)?.playbackPosition == 1.8)
+        #expect(model.entry(other.id)?.playbackPosition == 0.5)
+    }
 }
 
 /// The app the tests run in opens a library of its own: opening the user's
