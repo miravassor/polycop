@@ -54,16 +54,6 @@ extension AppModel {
         }
     }
 
-    /// Makes this format the transcript's export, then writes it.
-    func export(
-        _ id: Entry.ID, as format: Transcript.Format, times: Bool, to destination: URL
-    ) {
-        if let entry = entry(id), entry.exportFormat != format || entry.exportsTimes != times {
-            setExport(format, times: times, for: id)
-        }
-        export(id, to: destination)
-    }
-
     private func exportContent(of entry: Entry) throws -> (suffix: String, contents: Data) {
         let format = entry.exportFormat
         let contents: Data
