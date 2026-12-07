@@ -369,7 +369,7 @@ extension LoadingAModel {
 /// playhead deterministically.
 @MainActor
 private func withPreparedTranscript(
-    configure: (inout Entry) -> Void = { _ in },
+    configure: (inout Entry) -> Void,
     _ body: (AppModel, Entry) async throws -> Void
 ) async throws {
     let ogg = URL(filePath: #filePath)
