@@ -60,7 +60,7 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 
 /// A window that reads as the key one, the only one where AppKit shows a
 /// text's cursor: the window of a test never is.
-private final class KeyWindow: NSWindow {
+private final class KeyWindow: TrackingWindow {
     override var isKeyWindow: Bool { true }
 }
 

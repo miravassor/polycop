@@ -15,7 +15,7 @@ import Testing
 final class HostedPage {
     let model: AppModel
     let id: Entry.ID
-    let window: NSWindow
+    let window: TrackingWindow
     private let folder: URL
 
     init(_ entry: Entry, engines: Engines? = nil, width: CGFloat = 1300) throws {
@@ -26,7 +26,7 @@ final class HostedPage {
             history: history, glossaries: folder.appending(path: "Glossaries"),
             playbackCopies: folder.appending(path: "Copies"), engines: engines)
         id = entry.id
-        window = NSWindow(
+        window = TrackingWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: 900),
             styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

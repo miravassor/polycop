@@ -13,15 +13,16 @@ private final class FlippedView: NSView {
 /// content inset of its scroll view, goes on scrolling the page once the lazy
 /// list takes the row the drag began in out of the window, as it does far out
 /// of sight. The press goes through AppKit's own tracking, which scrolls at
-/// its periodic events; the release comes once the page has gone on past where
-/// it was as the row left, or after thirty seconds: other tests and the thread
-/// sanitizer space those events out, so a distance in a fixed time would test
-/// the load.
+/// its periodic events; the window supplies the move and release directly and
+/// asks `NSApp` only for those periodic ticks, so no mouse event on the shared
+/// queue can end the drag early. The row leaves once scrolling has begun, and
+/// the release comes once the page has gone on past where it was as the row
+/// left, or after thirty seconds under heavy load.
 @MainActor
 @Test func aDragGoesOnScrollingOnceItsRowLeavesTheWindow() throws {
     // Away from the screen's edges: AppKit's autoscroll reads the screen's
     // frame (-[NSView _autoscrollAmountForWindowPoint:], read on macOS 26).
-    let window = NSWindow(
+    let window = TrackingWindow(
         contentRect: NSRect(x: 200, y: 300, width: 400, height: 300), styleMask: [.titled],
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -46,23 +47,32 @@ private final class FlippedView: NSView {
     }
     // Over the player, inside the window.
     let overPlayer = NSPoint(x: press.x, y: 10)
-    if let move = event(.leftMouseDragged, at: overPlayer) { NSApp.postEvent(move, atStart: false) }
+    let down = try #require(event(.leftMouseDown, at: press))
+    let move = try #require(event(.leftMouseDragged, at: overPlayer))
+    let up = try #require(event(.leftMouseUp, at: overPlayer))
+    var sentMove = false
     var asTheRowLeft: CGFloat = 0
-    TrackingTimer.run(after: 0.2) {
-        asTheRowLeft = scroll.contentView.bounds.minY
-        paragraph.removeFromSuperview()
-    }
     let deadline = Date.now.addingTimeInterval(30)
-    func releaseOnceScrolled() {
-        guard scroll.contentView.bounds.minY > asTheRowLeft + 100 || Date.now > deadline else {
-            return TrackingTimer.run(after: 0.05, releaseOnceScrolled)
+    window.track(supplying: { _, _, mode, dequeue in
+        if !sentMove {
+            sentMove = true
+            return move
         }
-        if let up = event(.leftMouseUp, at: overPlayer) { NSApp.postEvent(up, atStart: false) }
+        if paragraph.window != nil, scroll.contentView.bounds.minY > 0 {
+            asTheRowLeft = scroll.contentView.bounds.minY
+            paragraph.removeFromSuperview()
+        }
+        if paragraph.window == nil, scroll.contentView.bounds.minY > asTheRowLeft + 100 {
+            return up
+        }
+        return window.nextSystemEvent(
+            matching: .periodic, until: deadline, inMode: mode, dequeue: dequeue) ?? up
+    }) {
+        paragraph.mouseDown(with: down)
     }
-    TrackingTimer.run(after: 0.3, releaseOnceScrolled)
-    paragraph.mouseDown(with: try #require(event(.leftMouseDown, at: press)))
 
     #expect(paragraph.window == nil)
+    #expect(asTheRowLeft > 0)
     // On past where it stopped as the row left.
     #expect(scroll.contentView.bounds.minY > asTheRowLeft + 100)
 }
