@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Every test of one subject, kept together.
+// swiftlint:disable file_length
 
 import AVFoundation
 import Foundation
@@ -311,6 +313,57 @@ func decodesEveryFormat(_ name: String) async throws {
         (try? FileManager.default.attributesOfItem(atPath: copyPath)[.size] as? Int) ?? 0
     let fullSize = 3 * 3600 * AudioDecoder.sampleRate * MemoryLayout<Int16>.size
     #expect(written < fullSize)
+}
+
+/// One recording's decoding never waits for another's to end: a recording
+/// opened while another is being decoded starts at once.
+@Test func aDecodeDoesNotWaitForAnotherToEnd() async throws {
+    let recording = URL.temporaryDirectory.appending(path: "sparse-\(UUID().uuidString).wav")
+    let pipe = URL.temporaryDirectory.appending(path: "held-\(UUID().uuidString).wav")
+    let pipePath = pipe.path(percentEncoded: false)
+    defer {
+        try? FileManager.default.removeItem(at: recording)
+        try? FileManager.default.removeItem(at: pipe)
+    }
+    try writeSparseLongWave(to: recording)
+    // A copy written into a pipe nobody reads keeps its ffmpeg running, blocked
+    // on the full pipe, until it is stopped. The reader is opened first, so
+    // that ffmpeg's open of the pipe does not wait for one.
+    try #require(mkfifo(pipePath, 0o600) == 0)
+    let reader = open(pipePath, O_RDONLY | O_NONBLOCK)
+    try #require(reader >= 0)
+    defer { close(reader) }
+    let held = Task { try await AudioDecoder.writePlayableCopy(of: recording, to: pipe) }
+    // Stopped before the pipe closes, so that the copy ends as stopped rather
+    // than failed.
+    defer { held.cancel() }
+
+    var byte: UInt8 = 0
+    let deadline = ContinuousClock.now + .seconds(30)
+    var isWriting = false
+    while ContinuousClock.now < deadline {
+        if read(reader, &byte, 1) == 1 {
+            isWriting = true
+            break
+        }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    try #require(isWriting)
+
+    let finished = OSAllocatedUnfairLock(initialState: false)
+    let other = Task {
+        defer { finished.withLock { $0 = true } }
+        return try await decodeSamples(of: fixture("clip.wav"))
+    }
+    defer { other.cancel() }
+    let bound = ContinuousClock.now + .seconds(30)
+    while ContinuousClock.now < bound, !finished.withLock({ $0 }) {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    // Awaited only once it has ended: one left waiting for the held copy would
+    // wait for ever.
+    try #require(finished.withLock { $0 })
+    #expect(try await !other.value.isEmpty)
 }
 
 // MARK: Replay
