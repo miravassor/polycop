@@ -118,7 +118,9 @@ struct ModelManagerView: View {
         } label: {
             Text(item.name)
             Text(LocalizedStringKey(item.detail))
-            Text("\(formattedFileSize(item.bytes)) · \(item.license) license")
+            Text(
+                "\(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file)) · \(item.license) license"
+            )
         }
         if model.downloadingModel?.id == item.id { ModelTransferStatus(model: model) }
     }
@@ -133,7 +135,9 @@ struct ModelManagerView: View {
                             .disabled(model.stage.isBusy)
                     } label: {
                         Text(item.name)
-                        Text("Unverified · \(formattedFileSize(item.bytes))")
+                        Text(
+                            "Unverified · \(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))"
+                        )
                     }
                 }
             }
@@ -155,7 +159,9 @@ struct ModelManagerView: View {
         } label: {
             Text(item.name)
             Text("Optional. \(item.detail).")
-            Text("\(formattedFileSize(item.bytes)) · \(item.license) license")
+            Text(
+                "\(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file)) · \(item.license) license"
+            )
         }
         if model.downloadingModel?.id == item.id { ModelTransferStatus(model: model) }
     }

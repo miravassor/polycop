@@ -180,12 +180,7 @@ struct GlossaryEditor: View {
                         findingTerms = true
                     }
                     .buttonBorderShape(.capsule)
-                    Text("BETA")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.quaternary, in: Capsule())
+                    BetaBadge()
                 }
                 if !corrections.isEmpty { correctionList }
             }

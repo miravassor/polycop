@@ -37,7 +37,8 @@ struct EntryDetails: View {
             LabeledContent("Model", value: facts.modelName)
         }
         if let elapsed = facts.transcribedIn {
-            LabeledContent("Transcribed in", value: formattedDuration(elapsed))
+            LabeledContent(
+                "Transcribed in", value: Duration.seconds(elapsed).formatted(.shortDuration))
         }
         if facts.isLanguageDetected {
             LabeledContent("Language", value: "Detected automatically")

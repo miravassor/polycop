@@ -114,9 +114,10 @@ struct PlayerTimeline: View {
     /// The time played and the length, as VoiceOver says them in place of
     /// the two numbers under the timeline.
     private var spoken: String {
-        duration > 0
-            ? "\(formattedDuration(position)) of \(formattedDuration(duration))"
-            : formattedDuration(position)
+        let played = Duration.seconds(position).formatted(.shortDuration)
+        return duration > 0
+            ? "\(played) of \(Duration.seconds(duration).formatted(.shortDuration))"
+            : played
     }
 
     /// The paragraph marks, behind the line and its played part, the stretch

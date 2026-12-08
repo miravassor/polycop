@@ -23,7 +23,7 @@ nonisolated enum RemoteAction: Equatable, Sendable {
         case .togglePlayPause: player.toggle()
         case .play: if !player.isPlaying { player.toggle() }
         case .pause: player.pause()
-        case .stop: player.stop()
+        case .stop: Self.stop(player)
         case .skip(let offset): player.skip(by: offset)
         case .step(let offset): Self.step(by: offset, on: player)
         case .seek(let time): player.seek(to: time)
@@ -37,6 +37,16 @@ nonisolated enum RemoteAction: Equatable, Sendable {
     private static func step(by offset: Int, on player: Player) {
         let stepped = player.stepParagraph?(offset) ?? false
         if !stepped { player.skip(by: TimeInterval(offset) * NowPlaying.skipInterval) }
+    }
+
+    /// Routes through the model when one owns the player, so the playhead stays where it was.
+    @MainActor
+    private static func stop(_ player: Player) {
+        if let stopPlayback = player.stopPlayback {
+            stopPlayback()
+        } else {
+            player.stop()
+        }
     }
 }
 
@@ -126,6 +136,15 @@ final class NowPlaying {
             return .success
         }
         targets.append((command, target))
+    }
+
+    /// What Control Center shows for the open recording.
+    func publish(for player: Player) {
+        guard player.isOpen, let recording = player.recording else { return }
+        publish(
+            title: recording.deletingPathExtension().lastPathComponent,
+            duration: player.duration, position: player.position,
+            speed: player.speed, isPlaying: player.isPlaying)
     }
 
     /// What Control Center shows. The system extrapolates the position from the

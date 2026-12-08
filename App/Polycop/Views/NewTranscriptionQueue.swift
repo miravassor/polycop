@@ -114,7 +114,8 @@ struct StartBar: View {
             parts.append(String(localized: "Glossary \(glossary)"))
         }
         if !model.isInstalled(chosen.id) {
-            parts.append(String(localized: "Downloads \(formattedFileSize(chosen.bytes)) first"))
+            let size = ByteCountFormatter.string(fromByteCount: chosen.bytes, countStyle: .file)
+            parts.append(String(localized: "Downloads \(size) first"))
         }
         return parts.joined(separator: " · ")
     }

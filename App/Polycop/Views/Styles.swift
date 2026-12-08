@@ -324,6 +324,23 @@ struct ActionButton: View {
     }
 }
 
+/// Marks a feature still in beta beside its title or button.
+struct BetaBadge: View {
+    var body: some View {
+        Text("BETA")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.quaternary, in: Capsule())
+    }
+}
+
+#Preview("Beta badge") {
+    BetaBadge()
+        .padding(Spacing.sheet)
+}
+
 #Preview("Notices") {
     VStack(alignment: .leading, spacing: Spacing.block) {
         Notice("The glossary is longer than Whisper reads.", .warning)

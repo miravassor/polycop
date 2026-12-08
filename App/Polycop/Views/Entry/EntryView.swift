@@ -194,9 +194,3 @@ final class PageSegments {
         }
     }
 }
-
-/// Formats a duration for display, such as recording length or time spent transcribing.
-func formattedDuration(_ seconds: TimeInterval) -> String {
-    Duration.seconds(seconds).formatted(
-        .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
-}

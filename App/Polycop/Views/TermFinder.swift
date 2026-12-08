@@ -27,12 +27,7 @@ struct TermFinder: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Find Terms in Documents").font(.sheetTitle)
-                Text("BETA")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
+                BetaBadge()
             }
             .padding([.horizontal, .top], Spacing.sheet)
             Form {

@@ -23,7 +23,7 @@ final class Player {
             player?.defaultRate = speed
             guard isPlaying else { return }
             player?.rate = speed
-            publishNowPlaying()
+            nowPlaying.publish(for: self)
         }
     }
     private(set) var failure: String?
@@ -51,6 +51,8 @@ final class Player {
     @ObservationIgnored private let nowPlaying = NowPlaying()
     /// The model's step to the paragraph `offset` away, for the track commands; false with none.
     @ObservationIgnored var stepParagraph: ((Int) -> Bool)?
+    /// The model's stop, for the system stop command, so it keeps the playhead where it was.
+    @ObservationIgnored var stopPlayback: (() -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     /// Whether playback was paused while playing, as opposed to moved while
     /// paused: only the first resumes a little earlier.
@@ -163,7 +165,7 @@ final class Player {
             isPlaying = true
             apply(player, fadeOut: Self.cut)
         }
-        publishNowPlaying()
+        nowPlaying.publish(for: self)
     }
 
     /// Records a position at once; `apply`, or opening the recording, takes the audio there.
@@ -280,10 +282,11 @@ final class Player {
         cancelResumeAfterTyping()
         ask(for: time)
         apply(player, fadeOut: Self.cut)
-        publishNowPlaying()
+        nowPlaying.publish(for: self)
     }
 
-    /// Releases playback, deletes the temporary copy and clears recording-specific errors.
+    /// Releases playback and clears recording-specific errors. The decoded copy
+    /// stays cached until `discardCopy()`, or until another recording is decoded.
     func stop() {
         failure = nil
         preparation?.cancel()
@@ -336,7 +339,7 @@ final class Player {
                     length.seconds.isFinite
                 else { return }
                 self.duration = max(0, length.seconds)
-                self.publishNowPlaying()
+                self.nowPlaying.publish(for: self)
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled, let self, self.player === player else { return }
@@ -377,7 +380,7 @@ final class Player {
         {
             speed = player.defaultRate
         }
-        if isPlaying != wasPlaying { publishNowPlaying() }
+        if isPlaying != wasPlaying { nowPlaying.publish(for: self) }
         if player.currentItem?.status == .failed, let recording {
             failure = PlaybackError.unplayable(recording).localizedDescription
         }
@@ -388,13 +391,6 @@ final class Player {
         ask(for: time)
         isPlaying = playing
         apply(player, fadeOut: Self.cut)
-        publishNowPlaying()
-    }
-
-    private func publishNowPlaying() {
-        guard player != nil, let recording else { return }
-        nowPlaying.publish(
-            title: recording.deletingPathExtension().lastPathComponent, duration: duration,
-            position: position, speed: speed, isPlaying: isPlaying)
+        nowPlaying.publish(for: self)
     }
 }

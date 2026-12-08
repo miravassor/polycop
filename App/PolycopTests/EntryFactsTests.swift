@@ -410,6 +410,49 @@ private func with<T>(_ value: T, _ edit: (inout T) -> Void) -> T {
 }
 
 extension EntryFactsTests {
+    /// `canStop` notifies the Playback menu only when a recording opens, starts
+    /// preparing or closes, not when the playhead moves.
+    @Test func paragraphStepsCanStopIgnoresPlayheadChanges() async throws {
+        try await withModel { model, _ in
+            let fixtures = URL(filePath: #filePath)
+                .deletingLastPathComponent()
+                .appending(path: "Fixtures")
+            let ogg = fixtures.appending(path: "formats/clip.ogg")
+            let clip = fixtures.appending(path: "clip-fr.wav")
+            let steps = ParagraphSteps(
+                model: model,
+                facts: ParagraphSteps.Facts(
+                    entry: sampleEntry(), hasRecording: true, hasTimedWords: false),
+                state: PageNavigationState(), cursor: ParagraphCursor())
+            defer { model.player.stop() }
+
+            @MainActor func tells(_ read: () -> Void, when change: () -> Void) -> Bool {
+                let told = OSAllocatedUnfairLock(initialState: false)
+                withObservationTracking(read) { told.withLock { $0 = true } }
+                change()
+                return told.withLock { $0 }
+            }
+
+            #expect(!steps.canStop)
+            #expect(tells({ _ = steps.canStop }, when: { model.player.play(ogg, from: 1) }))
+            try #require(model.player.isPreparing)
+            #expect(steps.canStop)
+            #expect(!tells({ _ = steps.canStop }, when: { model.player.play(ogg, from: 2) }))
+            #expect(tells({ _ = steps.canStop }, when: { model.player.stop() }))
+            #expect(!steps.canStop)
+
+            model.player.play(clip, from: 0)
+            for _ in 0..<100 where !(model.player.isOpen && model.player.duration > 0) {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try #require(model.player.isOpen)
+            #expect(steps.canStop)
+            #expect(!tells({ _ = steps.canStop }, when: { model.player.seek(to: 2) }))
+            #expect(tells({ _ = steps.canStop }, when: { model.player.stop() }))
+            #expect(!steps.canStop)
+        }
+    }
+
     /// `PageSegments` computes derived segment data on first update, updates
     /// in place when credits are put back, and leaves them alone on text edits.
     @Test func pageSegmentsUpdateSynchronouslyAndSkipPlainEdits() async throws {

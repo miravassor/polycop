@@ -129,7 +129,8 @@ struct TextChecks {
                     }))
         }
         if let leftOut = facts.leftOut, let duration = facts.duration {
-            let (left, whole) = (formattedDuration(leftOut), formattedDuration(duration))
+            let left = Duration.seconds(leftOut).formatted(.shortDuration)
+            let whole = Duration.seconds(duration).formatted(.shortDuration)
             checks.append(
                 check(
                     .leftOut, symbol: "waveform",

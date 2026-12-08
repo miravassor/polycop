@@ -48,6 +48,25 @@ extension AppModel.Stage {
     var isTranscribing: Bool { if case .transcribing = self { true } else { false } }
     var isPaused: Bool { if case .paused = self { true } else { false } }
     var isDownloading: Bool { if case .downloading = self { true } else { false } }
+
+    /// The words for the work under way, the same in the library and on the
+    /// transcript's page, so a state never has two names.
+    var title: String {
+        switch self {
+        case .downloading: String(localized: "Downloading the model")
+        case .transcribing: String(localized: "Transcribing")
+        case .repairing: String(localized: "Transcribing the repeats")
+        case .paused: String(localized: "Paused")
+        case .stopping: String(localized: "Stopping")
+        case .waiting, .loading, .decoding: String(localized: "Preparing")
+        }
+    }
+
+    /// The title with how far it is, for a line of its own.
+    var line: String {
+        guard let fraction else { return title }
+        return "\(title) · \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+    }
 }
 
 extension AppModel {

@@ -112,7 +112,7 @@ struct NewTranscriptionSettings: View {
             Label {
                 Text("Not on this Mac")
                 Text(
-                    "\(formattedFileSize(chosen.bytes)) once, then offline. \(chosen.license) license."
+                    "\(ByteCountFormatter.string(fromByteCount: chosen.bytes, countStyle: .file)) once, then offline. \(chosen.license) license."
                 )
             } icon: {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)

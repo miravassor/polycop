@@ -24,10 +24,12 @@ struct ParagraphSteps {
 
     var isFollowSuspended: Bool { state.isFollowSuspended }
     var canReplay: Bool { facts.hasRecording && (cursor.hasParagraph || model.player.isPlaying) }
+    /// Reads open and preparing state rather than `playhead`, so position ticks
+    /// do not re-run the Playback menu.
     var canStop: Bool { model.player.isOpen || model.player.isPreparing }
 
-    /// Stops and closes the recording.
-    func stop() { model.player.stop() }
+    /// Stops and closes the recording, the playhead staying where it was.
+    func stop() { model.stopPlayback() }
     var canStep: Bool { facts.hasRecording && facts.hasText }
 
     /// Whether the text is there but no word has a time, which Follow's choice says.
