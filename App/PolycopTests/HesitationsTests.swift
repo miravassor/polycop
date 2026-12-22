@@ -87,10 +87,11 @@ private func paragraphs(_ texts: [String]) -> [Transcript.Paragraph] {
     let mostlyFillers = "Um, uh, um, so, um, uh, um, uh, um, hm."
     let inconclusive = [figures, names, terms, mostlyFillers]
 
-    let french = [
-        "Euh, bonjour à tous, aujourd'hui nous reprenons le cours de philosophie moderne.",
-        "Heu, bah, um, donc le plan du cours est au tableau.",
-    ] + inconclusive
+    let french =
+        [
+            "Euh, bonjour à tous, aujourd'hui nous reprenons le cours de philosophie moderne.",
+            "Heu, bah, um, donc le plan du cours est au tableau.",
+        ] + inconclusive
     #expect(
         Hesitations.removed(from: paragraphs(french), language: nil).map(\.text) == [
             "Bonjour à tous, aujourd'hui nous reprenons le cours de philosophie moderne.",
@@ -101,10 +102,11 @@ private func paragraphs(_ texts: [String]) -> [Transcript.Paragraph] {
             "So.",
         ])
 
-    let english = [
-        "Um, today we examine how, um, working memory interacts with, um, storage.",
-        "Um, so the outline of the lecture is on the board.",
-    ] + inconclusive
+    let english =
+        [
+            "Um, today we examine how, um, working memory interacts with, um, storage.",
+            "Um, so the outline of the lecture is on the board.",
+        ] + inconclusive
     #expect(
         Hesitations.removed(from: paragraphs(english), language: nil).map(\.text) == [
             "Today we examine how, working memory interacts with, storage.",
