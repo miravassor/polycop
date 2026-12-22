@@ -241,10 +241,10 @@ nonisolated enum AudioDecoder {
     /// Runs blocking ffmpeg work on a queue of its own and forwards task
     /// cancellation to the active process under `Run`'s lock.
     ///
-    /// A queue per call, so that a decode, and its stop, do not wait for
-    /// another recording's decode to end. A serial queue made without a target
-    /// runs on Dispatch's overcommitting pool, which starts a thread for it
-    /// however busy the Mac is.
+    /// A queue per call lets a playback copy open alongside a transcription
+    /// or import decode, and lets a new copy start while a cancelled one
+    /// exits. `AppModel` serializes full-recording `samples` jobs itself, so
+    /// at most one in-memory sample buffer is decoded at a time.
     private static func runCancellable<Result: Sendable>(
         _ work: @escaping @Sendable (OSAllocatedUnfairLock<Run>) throws -> Result
     ) async throws -> Result {
