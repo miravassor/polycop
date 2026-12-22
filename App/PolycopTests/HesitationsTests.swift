@@ -27,6 +27,12 @@ private func paragraphs(_ texts: [String]) -> [Transcript.Paragraph] {
     #expect(Hesitations.removed(from: paragraphs(input), language: nil).map(\.text) == expected)
 }
 
+@Test func unknownLanguageDutchAloneKeepsHumAndRemovesUnambiguousFillers() {
+    let input = ["Euh, hij was die ochtend echt in zijn hum, zei ze."]
+    let expected = ["Hij was die ochtend echt in zijn hum, zei ze."]
+    #expect(Hesitations.removed(from: paragraphs(input), language: nil).map(\.text) == expected)
+}
+
 @Test func frenchIntroductionBeforeGermanKeepsUm() {
     let intro =
         "Euh, bonjour à tous, aujourd'hui nous accueillons notre invité pour un séminaire."

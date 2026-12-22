@@ -9,9 +9,9 @@ import RegexBuilder
 /// Only sounds without meaning are listed. Words such as "ben", "du coup" or
 /// "voilà" can carry sense, so they stay and the text keeps its meaning.
 nonisolated enum Hesitations {
-    /// The sounds listed are French and English ones. "um", "Heu" and "bah" are
-    /// words in other offered languages, so a transcript without a told
-    /// language keeps the option and checks its text when exporting.
+    /// The sounds listed are French and English ones. "um", "Heu", "hum" and
+    /// "bah" are words in other offered languages, so a transcript without a
+    /// told language keeps the option and checks its text when exporting.
     static func cover(_ language: String?) -> Bool {
         language == nil || language == "fr" || language == "en"
     }
@@ -23,8 +23,8 @@ nonisolated enum Hesitations {
 
     /// Built where it is used, since a Regex is not Sendable.
     private static func sound(includingWords: Bool) -> Regex<Substring> {
-        let always = /e+u+h+|h+u+m+|h+m+|m+h+|u+h+|e+r+m+/
-        let words = /h+e+u+|bah|u+m+/
+        let always = /e+u+h+|h+m+|m+h+|u+h+|e+r+m+/
+        let words = /h+e+u+|h+u+m+|bah|u+m+/
         let core =
             includingWords
             ? ChoiceOf {
@@ -46,8 +46,8 @@ nonisolated enum Hesitations {
     }
 
     /// Removes hesitation sounds from `paragraphs` for export, dropping any
-    /// paragraph left empty. When `language` is nil, "um", "Heu" and "bah" go
-    /// only when the text reads as French or English.
+    /// paragraph left empty. When `language` is nil, "um", "Heu", "hum" and
+    /// "bah" go only when the text reads as French or English.
     static func removed(
         from paragraphs: [Transcript.Paragraph], language: String?
     ) -> [Transcript.Paragraph] {
