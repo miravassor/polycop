@@ -38,7 +38,7 @@ func theWindowsCommandsWaitForAWindowWithoutSheet() throws {
 
 /// The window learns of its sheets from AppKit: one attached before it looks,
 /// one beginning and ending, and one opened over a sheet, which leaves the
-/// window's own attached.
+/// window's own attached. Its layout learns which window it is, for Export.
 @MainActor
 @Test func theWindowLearnsWhenASheetBeginsAndEnds() async throws {
     let window = NSWindow(
@@ -55,6 +55,7 @@ func theWindowsCommandsWaitForAWindowWithoutSheet() throws {
         return sheet
     }
     let reports = SheetReports()
+    let layout = WindowLayout(defaults: MemoryDefaults())
     func wait(for count: Int) async throws {
         for _ in 0..<40 where reports.seen.count < count {
             try await Task.sleep(for: .milliseconds(50))
@@ -63,9 +64,11 @@ func theWindowsCommandsWaitForAWindowWithoutSheet() throws {
 
     let first = sheet()
     window.beginSheet(first, completionHandler: nil)
-    window.contentView = NSHostingView(rootView: SheetReporter(reports: reports))
+    window.contentView = NSHostingView(
+        rootView: SheetReporter(layout: layout, reports: reports))
     try await wait(for: 1)
     #expect(reports.seen == [true])
+    #expect(layout.window === window)
     window.endSheet(first)
     try await wait(for: 2)
     #expect(reports.seen == [true, false])
@@ -92,9 +95,10 @@ func theWindowsCommandsWaitForAWindowWithoutSheet() throws {
 }
 
 private struct SheetReporter: View {
+    let layout: WindowLayout
     @Bindable var reports: SheetReports
 
     var body: some View {
-        Color.clear.background(SheetWatcher(hasSheet: $reports.hasSheet))
+        Color.clear.background(SheetWatcher(layout: layout, hasSheet: $reports.hasSheet))
     }
 }

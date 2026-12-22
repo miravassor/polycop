@@ -24,10 +24,11 @@ import Testing
         playbackCopies: folder.appending(path: "Copies"))
     let window = unseenWindow()
     defer { window.close() }
+    model.layout.window = window
     let text = folder.appending(path: "cours.txt")
 
     @MainActor func ask() throws -> NSSavePanel {
-        EntryExportSection.exportAs(entry, with: model, on: window)
+        EntryExportSection.exportAs(entry, with: model)
         let panel = try #require(window.attachedSheet as? NSSavePanel)
         panel.alphaValue = 0
         return panel
@@ -44,7 +45,7 @@ import Testing
     }
 
     let first = try ask()
-    EntryExportSection.exportAs(entry, with: model, on: window)
+    EntryExportSection.exportAs(entry, with: model)
     #expect(window.attachedSheet === first)
     try await answer(first, .cancel)
     #expect(!FileManager.default.fileExists(atPath: text.path(percentEncoded: false)))

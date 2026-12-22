@@ -116,14 +116,13 @@ struct EntryExportSection: View {
     /// and the place, and macOS is what asks before replacing a file. The
     /// format and its choices are set before, in the inspector; the name shows
     /// the extension they give. It is a sheet on the transcript's window, so
-    /// the rest of the app goes on meanwhile. Tests give `window`: their app
-    /// is not active, so it has no main window.
-    static func exportAs(
-        _ entry: Entry, with model: AppModel, on window: NSWindow? = NSApp.mainWindow
-    ) {
+    /// the rest of the app goes on meanwhile.
+    static func exportAs(_ entry: Entry, with model: AppModel) {
+        // Not `NSApp.mainWindow`, which can be Settings or the video's window,
+        // or none while the app is not active.
         // AppKit documents that a sheet asked for over another waits its turn: a
         // second export would open after the first.
-        guard let window, window.attachedSheet == nil else { return }
+        guard let window = model.layout.window, window.attachedSheet == nil else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = Transcript.suggestedName(
             for: entry.name, of: entry.recording, partial: entry.isPartial)
