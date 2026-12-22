@@ -87,8 +87,9 @@ Each update is its own pull request.
    key the record does not pin), downloads the draft's disk image, and checks
    its size, its SHA-256 and GitHub's build provenance attestation against the
    tag's commit. It then prints the commits and the sensitive files (`.github`,
-   `Tools`, `Packages`, the Xcode project and the updater's files) changed since
-   the record's release, without a pager and with control characters stripped.
+   `Tools`, `Packages`, the Xcode project, the entitlements and the updater's
+   files) changed since the record's release, without a pager and with control
+   characters stripped.
 
    Before approving Touch ID (or entering the backup key's passphrase), match
    each commit against your own list of what you merged, not GitHub alone, which
