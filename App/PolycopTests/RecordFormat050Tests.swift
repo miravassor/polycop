@@ -6,7 +6,8 @@ import Testing
 @testable import Polycop
 
 // Every value of what 0.5.0 writes, so that a property renamed, made required or
-// read differently shows. The record holds each optional property at once.
+// read differently shows. The record gathers what several runs write, so that it
+// holds at once every optional property 0.5.0 sets.
 
 private func record() throws -> Entry {
     try JSONDecoder().decode(
@@ -18,7 +19,7 @@ private func record() throws -> Entry {
     let entry = try record()
 
     #expect(entry.id == UUID(uuidString: "5E6F7A8B-9C0D-4E5F-8A1B-2C3D4E5F6A7B"))
-    #expect(entry.requires == 1)
+    #expect(entry.requires == nil)
     #expect(entry.recording == URL(string: "file:///Users/student/Cours/Cours%2012.m4a"))
     #expect(entry.title == "Cours 12 (2).m4a")
     #expect(entry.bookmark == Data("synthetic bookmark, never resolved".utf8))
@@ -130,6 +131,19 @@ private func record() throws -> Entry {
         FolderColor.allCases.map(\.rawValue) == [
             "red", "orange", "yellow", "green", "blue", "purple", "gray",
         ])
+}
+
+/// Records hold these names too, and one this version does not know refuses the
+/// whole record.
+@Test func theStoredNamesOfTextLayoutsAndStatesStayTheSame() throws {
+    #expect(
+        Transcript.TextLayout.allCases.map(\.rawValue) == [
+            "timestamped", "plain", "markdown", "word",
+        ])
+    for (name, state) in [("waiting", Entry.State.waiting), ("running", .running)] {
+        let stored = Data(#"{"\#(name)": {}}"#.utf8)
+        #expect(try JSONDecoder().decode(Entry.State.self, from: stored) == state)
+    }
 }
 
 /// The copy of the library 0.5.0 takes, laid out by hand: a later version knows

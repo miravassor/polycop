@@ -214,8 +214,7 @@ func rewritingARecordLosesNoKey(release: String) throws {
     #expect(Set(stored.keys).subtracting(rewritten.keys).isEmpty)
     #expect(rewritten["writtenBy"] as? String == Bundle.main.shortVersion)
     #expect(Bundle.main.shortVersion != nil)
-    // No format of its own is added to a record that had none.
-    #expect(rewritten["requires"] as? Int == stored["requires"] as? Int)
+    #expect(rewritten["requires"] == nil)
 }
 
 /// A damaged record keeps what still reads of it, so that it is listed under its
