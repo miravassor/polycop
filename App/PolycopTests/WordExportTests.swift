@@ -135,11 +135,13 @@ private func readBack(_ data: Data) throws -> NSAttributedString {
     try HistoryStore.write(entry, in: history)
     let model = AppModel(history: history)
     let text = folder.appending(path: "cours.txt")
-    model.export(entry.id, as: .plainText, times: true, to: text)
+    model.setExport(.plainText, times: true, for: entry.id)
+    model.export(entry.id, to: text)
     #expect(model.lastExport(of: try #require(model.entry(entry.id))) == text)
 
     let document = folder.appending(path: "cours.docx")
-    model.export(entry.id, as: .word, times: true, to: document)
+    model.setExport(.word, times: true, for: entry.id)
+    model.export(entry.id, to: document)
 
     let exported = try #require(model.entry(entry.id))
     #expect(exported.saved == [document])
@@ -166,12 +168,14 @@ private func readBack(_ data: Data) throws -> NSAttributedString {
     let model = AppModel(history: history)
     #expect(try #require(model.entry(entry.id)).exportsTimes)
 
-    model.export(entry.id, as: .markdown, times: false, to: folder.appending(path: "cours.md"))
+    model.setExport(.markdown, times: false, for: entry.id)
+    model.export(entry.id, to: folder.appending(path: "cours.md"))
     let markdown = try String(contentsOf: folder.appending(path: "cours.md"), encoding: .utf8)
     #expect(markdown.contains("Bonjour."))
     #expect(!markdown.contains("00:00"))
 
-    model.export(entry.id, as: .word, times: false, to: folder.appending(path: "cours.docx"))
+    model.setExport(.word, times: false, for: entry.id)
+    model.export(entry.id, to: folder.appending(path: "cours.docx"))
     let document = try readBack(try Data(contentsOf: folder.appending(path: "cours.docx")))
     #expect(document.string.contains("Bonjour."))
     #expect(!document.string.contains("00:00"))
