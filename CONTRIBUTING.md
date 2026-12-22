@@ -105,7 +105,9 @@ Each update is its own pull request.
    could still publish that build, so sign only a build you would publish. The
    record's last release is never signed again. If a signed draft is discarded,
    or drafted again, replace `~/.config/polycop/release-record.json` with the
-   JSON kept in your notes for the release signed before it.
+   JSON kept in your notes for the release signed before it. For the first
+   signed release, remove the record, delete the discarded tag if the number
+   changes, and run the first-release command again.
 8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
    Check for Updates finds a release only once it is published.
 
