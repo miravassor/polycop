@@ -126,15 +126,15 @@ Mac:
   offline P-256 backup key (PBKDF2-HMAC-SHA256 and AES-256-GCM). Both refuse
   paths inside the repository, write mode `0600` without overwriting an existing
   file or writing through a link, and print only the SHA-256 fingerprint and
-  Base64 public key to pin in `UpdateSignature.pinnedPublicKeys`. Keep the
-  primary key file on the signing Mac, and store the backup key file, its
-  passphrase, both key fingerprints and each release's `Signing record` JSON
-  apart offline (for example in a password manager).
+  Base64 public key to pin in `UpdateSignature.pinnedPublicKeys`. Keep a note
+  of both key fingerprints and of each release's `Signing record` JSON: they are
+  needed if the signing Mac is lost. Where the keys are kept is not written in
+  this repository.
 * **Losing the primary key (or moving to a new Mac).**
   1. On the new Mac, create a new primary key with
      `Tools/make-release-key.sh --primary <path>`.
   2. Restore `~/.config/polycop/release-record.json` by pasting the last
-     `Signing record` JSON from your offline notes, never from the release page.
+     `Signing record` JSON from your own notes, never from the release page.
 
   3. Replace the old primary public key in `UpdateSignature.pinnedPublicKeys`
      while keeping the backup public key pinned, draft the rotation release
