@@ -65,6 +65,7 @@ private final class FlippedView: NSView {
         if paragraph.window == nil, scroll.contentView.bounds.minY > asTheRowLeft + 100 {
             return up
         }
+        if Date.now >= deadline { return up }
         return window.nextSystemEvent(
             matching: .periodic, until: deadline, inMode: mode, dequeue: dequeue) ?? up
     }) {
