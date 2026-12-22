@@ -77,6 +77,10 @@ final class WindowLayout {
     var filter: LibraryFilter = .all
     var searchQuery = ""
 
+    /// The main window, as `SheetWatcher` finds it from inside it: where a
+    /// sheet about its transcript opens.
+    @ObservationIgnored weak var window: NSWindow?
+
     /// The window's content width: each sidebar folds when the window has no
     /// room for it beside the page at its own width, the inspector first, and
     /// comes back when it has. The fold is decided here rather than left to the
