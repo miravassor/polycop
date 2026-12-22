@@ -97,15 +97,15 @@ Each update is its own pull request.
    sensitive list in full: code there could verify against another list. The
    script then signs the canonical release statement, uploads
    `Polycop-X.Y.Z.dmg.sig` to the draft in place of any file of that name,
-   updates the record and prints it as `Signing record: vX.Y.Z at <commit>.`
-   Add that line to the backup key's notes: it rebuilds the record if this Mac
-   is lost.
+   updates the record and prints its JSON after `Signing record:`. Keep each
+   release's JSON in the backup key's notes: it rebuilds the record if this
+   Mac is lost.
 
    Discarding a draft does not withdraw its signature: whoever holds the account
    could still publish that build, so sign only a build you would publish. The
    record's last release is never signed again. If a signed draft is discarded,
-   or drafted again, set the record back to the release signed before it, from
-   its line in your notes, as step 2 of "Losing the primary key" writes it.
+   or drafted again, replace `~/.config/polycop/release-record.json` with the
+   JSON kept in your notes for the release signed before it.
 8. Read the draft, confirm `Polycop-X.Y.Z.dmg.sig` is attached, and publish it.
    Check for Updates finds a release only once it is published.
 
@@ -125,24 +125,13 @@ Mac:
   file or writing through a link, and print only the SHA-256 fingerprint and
   Base64 public key to pin in `UpdateSignature.pinnedPublicKeys`. Keep the
   primary key file on the signing Mac, and store the backup key file, its
-  passphrase, both key fingerprints and each `Signing record` line apart
-  offline (for example in a password manager).
+  passphrase, both key fingerprints and each release's `Signing record` JSON
+  apart offline (for example in a password manager).
 * **Losing the primary key (or moving to a new Mac).**
   1. On the new Mac, create a new primary key with
      `Tools/make-release-key.sh --primary <path>`.
-  2. Rebuild `~/.config/polycop/release-record.json` by hand from your offline
-     notes, never from the release page: the tag and commit of the last
-     `Signing record` line in them, and the two fingerprints that release pins:
-
-         {
-           "format": "polycop-release-record-v1",
-           "lastSignedTag": "vX.Y.Z",
-           "lastSignedCommit": "<commit>",
-           "pinnedKeyFingerprints": [
-             "<old-primary-sha256-fingerprint>",
-             "<backup-sha256-fingerprint>"
-           ]
-         }
+  2. Restore `~/.config/polycop/release-record.json` by pasting the last
+     `Signing record` JSON from your offline notes, never from the release page.
 
   3. Replace the old primary public key in `UpdateSignature.pinnedPublicKeys`
      while keeping the backup public key pinned, draft the rotation release

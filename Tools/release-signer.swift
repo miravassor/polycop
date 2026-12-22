@@ -38,8 +38,8 @@ enum ReleaseSignerCLI {
     }
 
     /// The owner's own account of the last release they signed: the base of
-    /// the next review and the keys it is compared with. Its tag and commit
-    /// are kept with the backup key's notes, never taken from GitHub.
+    /// the next review and the keys it is compared with. It is kept with the
+    /// backup key's notes, never taken from GitHub.
     struct ReleaseRecord: Codable {
         let format, lastSignedTag, lastSignedCommit: String
         let pinnedKeyFingerprints: [String]
@@ -287,20 +287,22 @@ enum ReleaseSignerCLI {
         let updatedRecord = ReleaseRecord(
             format: recordFormat, lastSignedTag: tag, lastSignedCommit: localCommit,
             pinnedKeyFingerprints: tagKeys.map(UpdateSignature.fingerprint(of:)))
+        let recordData = try encodeJSON(updatedRecord)
         // The script's umask (077) makes a new record 0600, and one written
         // by hand keeps its mode; an atomic write replaces a link at the path
         // rather than writing through it.
         try FileManager.default.createDirectory(
             at: recordURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encodeJSON(updatedRecord).write(to: recordURL, options: .atomic)
+        try recordData.write(to: recordURL, options: .atomic)
 
         print("Signed \(dmgName) with key \(UpdateSignature.fingerprint(of: loadedKey.publicKey))")
         print(
             "Uploaded \(sigName) to draft \(tag) and updated signing record. Review the draft on GitHub before publishing."
         )
-        print("Signing record: \(tag) at \(localCommit).")
+        print("Signing record:")
+        print(String(decoding: recordData, as: UTF8.self), terminator: "")
         print(
-            "Keep that line with your backup key's notes: it rebuilds the record if this Mac is lost."
+            "Keep that JSON with your backup key's notes: it rebuilds the record if this Mac is lost."
         )
     }
 

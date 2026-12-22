@@ -486,7 +486,8 @@ expect_fail "expected 00000000" run_sign "$PASS" v0.5.5 --key "$KEY_A" --record 
 printf 'polycop-sig-v1 p256 not-base64\n' > "$ASSETS_DIR/Polycop-0.5.5.dmg.sig"
 setup_mock_draft v0.5.5 "$COMMIT_055" true github-hosted
 run_sign "$PASS" v0.5.5 --key "$KEY_A" --record "$RECORD" > "$WORK/sign-055.out"
-grep -q "^Signing record: v0.5.5 at $COMMIT_055.$" "$WORK/sign-055.out" || fail "missing the record line to keep"
+awk '/^Signing record:$/{f=1; next} /^Keep that JSON/{f=0} f' "$WORK/sign-055.out" > "$WORK/printed-record-055.json"
+cmp -s "$RECORD" "$WORK/printed-record-055.json" || fail "printed signing record does not match $RECORD"
 for path in Packages/WhisperFramework/Package.swift App/Polycop.xcodeproj/project.pbxproj App/Polycop.entitlements; do
     grep -q "^ $path " "$WORK/sign-055.out" || fail "the review does not list $path"
 done
@@ -531,23 +532,14 @@ git -C "$REPO_DIR" checkout -q v0.6.1
 setup_mock_draft v0.6.1 "$COMMIT_061" true github-hosted
 expect_fail "not pinned in the signing record" run_sign "$PASS" v0.6.1 --key "$KEY_A" --record "$RECORD"
 
-run_sign "$PASS" v0.6.1 --key "$KEY_B" --record "$RECORD" >/dev/null
+run_sign "$PASS" v0.6.1 --key "$KEY_B" --record "$RECORD" > "$WORK/sign-061.out"
 [ "$(wc -l < "$ASSETS_DIR/Polycop-0.6.1.dmg.sig" | tr -d ' ')" = "1" ] || fail "expected 1 sig line on v0.6.1"
 
-# 14. Disaster recovery (record rebuilt by hand from the owner's notes) and the default record path.
+# 14. Disaster recovery (record rebuilt by pasting the printed JSON) and the default record path.
 RECOVERY_RECORD="$WORK/recovery/release-record.json"
 mkdir -p "$WORK/recovery"
-cat > "$RECOVERY_RECORD" <<JSON
-{
-  "format": "polycop-release-record-v1",
-  "lastSignedTag": "v0.6.1",
-  "lastSignedCommit": "$COMMIT_061",
-  "pinnedKeyFingerprints": [
-    "$FP_C",
-    "$FP_B"
-  ]
-}
-JSON
+awk '/^Signing record:$/{f=1; next} /^Keep that JSON/{f=0} f' "$WORK/sign-061.out" > "$RECOVERY_RECORD"
+cmp -s "$RECORD" "$RECOVERY_RECORD" || fail "printed signing record for v0.6.1 does not match $RECORD"
 
 git -C "$REPO_DIR" checkout -q v0.6.2
 setup_mock_draft v0.6.2 "$COMMIT_062" true github-hosted
