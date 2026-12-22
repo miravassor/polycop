@@ -570,8 +570,8 @@ func aSkewedPasteKeepsDiffWorkBounded() {
     ("une bobine de 5 mH", "une bobine de 5 mH"),
     ("Hmm, oui.", "Oui."),
     ("Euh, oui.", "Oui."),
-    ("Donc, Euh, oui.", "Donc, Euh, oui."),
-    ("Euh, Hum, oui.", "Hum, oui."),
+    ("Speaker 1: Euh, bonjour.", "Speaker 1: bonjour."),
+    ("« Euh, non »", "« non »"),
     ("Euh. Hum, oui.", "Oui."),
     ("HMM, oui.", "HMM, oui."),
 ])
