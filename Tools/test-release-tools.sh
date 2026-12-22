@@ -447,7 +447,8 @@ MOCK_ATTEST_FAIL="1" expect_fail "attestation verification failed" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_A,$FP_B"
 
 # 9. --dry-run verifies everything without prompting, signing, uploading, or writing record,
-#    and strips raw ESC control bytes from commit log output.
+#    strips raw ESC control bytes from commit log output, and ignores non-release tags.
+git -C "$REPO_DIR" tag nightly "$COMMIT_050"
 setup_mock_draft v0.5.0 "$COMMIT_050" true github-hosted
 PATH="$MOCK_BIN:$PATH" "$REPO_DIR/Tools/sign-release.sh" v0.5.0 \
     --key "$KEY_A" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_A,$FP_B" --dry-run \
@@ -515,6 +516,10 @@ expect_fail "for the first signed release only" \
 # The ninth review's probe P1: a base from before the updater, at a later release.
 expect_fail "v0.5.0 already ships the updater" \
     run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$ELSEWHERE" --init-since v0.4.0 --allow-keys "$FP_C,$FP_B"
+git -C "$REPO_DIR" config column.ui always
+expect_fail "v0.5.0 already ships the updater" \
+    run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$ELSEWHERE" --init-since v0.4.0 --allow-keys "$FP_C,$FP_B"
+git -C "$REPO_DIR" config --unset column.ui
 [ ! -e "$ELSEWHERE" ] || fail "a second signing record was written"
 
 run_sign "$PASS" v0.6.0 --key "$KEY_B" --record "$RECORD" --allow-keys "$FP_C,$FP_B" >/dev/null

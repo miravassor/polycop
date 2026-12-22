@@ -687,19 +687,26 @@ enum ReleaseSignerCLI {
         return value.isEmpty ? nil : value
     }
 
-    /// A tag merged into `tag`, other than `tag`, that holds the updater's
-    /// signature file, if any.
+    /// A release tag merged into `tag`, other than `tag`, that holds the
+    /// updater's signature file, if any.
     private static func earlierReleaseShippingUpdater(than tag: String, repoRoot: String) throws
         -> String?
     {
-        let merged = try runGit(["tag", "--merged", "refs/tags/\(tag)"], repoRoot: repoRoot)
-        return merged.split(separator: "\n").map(String.init).first { other in
-            let file = "refs/tags/\(other):\(updaterSignaturePath)"
-            return other != tag
-                && (try? runTool(
-                    "/usr/bin/git", arguments: ["-C", repoRoot, "cat-file", "-e", file],
-                    silenceStderr: true)) != nil
+        let merged = try runGit(
+            ["for-each-ref", "--merged", "refs/tags/\(tag)", "--format=%(refname)", "refs/tags"],
+            repoRoot: repoRoot)
+        for line in merged.split(separator: "\n") {
+            let ref = String(line)
+            guard ref.hasPrefix("refs/tags/") else { continue }
+            let other = String(ref.dropFirst("refs/tags/".count))
+            guard other != tag, isPlainReleaseTag(other) else { continue }
+            let listed = try runGit(
+                ["ls-tree", "--name-only", "refs/tags/\(other)", "--", updaterSignaturePath],
+                repoRoot: repoRoot
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+            if listed == updaterSignaturePath { return other }
         }
+        return nil
     }
 
     /// One place for the record whichever key signs, so that a key kept in
