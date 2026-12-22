@@ -28,24 +28,39 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
             windowNumber: page.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1)
     }
-    if let move = event(.leftMouseDragged) { NSApp.postEvent(move, atStart: false) }
+    let press = try #require(event(.leftMouseDown))
+    let firstMove = try #require(event(.leftMouseDragged))
+    let secondMove = try #require(event(.leftMouseDragged))
+    let release = try #require(event(.leftMouseUp))
+    var step = 0
+    var selectedBeforeLeaving: TranscriptSelection?
     // Once the first move is tracked: the row leaves the window, the pointer
     // goes up into the second paragraph, then the button is released.
-    TrackingTimer.run(after: 0.1) {
-        first.removeFromSuperview()
-        pointer = page.point(in: 1, x: 30)
-        if let move = event(.leftMouseDragged) { NSApp.postEvent(move, atStart: false) }
-        if let release = event(.leftMouseUp) { NSApp.postEvent(release, atStart: false) }
+    page.window.track(supplying: { _, _, _, _ in
+        step += 1
+        switch step {
+        case 1:
+            return firstMove
+        case 2:
+            selectedBeforeLeaving = page.selection.range
+            first.removeFromSuperview()
+            pointer = page.point(in: 1, x: 30)
+            return secondMove
+        default:
+            return release
+        }
+    }) {
+        first.mouseDown(with: press)
     }
-    let press = try #require(event(.leftMouseDown))
-    first.mouseDown(with: press)
 
+    let anchor = place(0, page.offset(in: 0, x: 70))
+    #expect(
+        selectedBeforeLeaving
+            == TranscriptSelection(anchor: anchor, head: place(2, page.offset(in: 2, x: 60))))
     #expect(first.window == nil)
     #expect(
         page.selection.range
-            == TranscriptSelection(
-                anchor: place(0, page.offset(in: 0, x: 70)),
-                head: place(1, page.offset(in: 1, x: 30))))
+            == TranscriptSelection(anchor: anchor, head: place(1, page.offset(in: 1, x: 30))))
     #expect(page.window.firstResponder === page.responder)
     #expect(first.selectedRange().length == 0)
 }
