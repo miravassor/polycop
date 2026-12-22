@@ -333,7 +333,16 @@ func decodesEveryFormat(_ name: String) async throws {
     let reader = open(pipePath, O_RDONLY | O_NONBLOCK)
     try #require(reader >= 0)
     defer { close(reader) }
-    let held = Task { try await AudioDecoder.writePlayableCopy(of: recording, to: pipe) }
+    let heldFinished = OSAllocatedUnfairLock(initialState: false)
+    let held = Task {
+        defer { heldFinished.withLock { $0 = true } }
+        do {
+            try await AudioDecoder.writePlayableCopy(of: recording, to: pipe)
+        } catch {
+            reportSpawnFaultIfNeeded(error, recording: recording)
+            throw error
+        }
+    }
     // Stopped before the pipe closes, so that the copy ends as stopped rather
     // than failed.
     defer { held.cancel() }
@@ -341,12 +350,15 @@ func decodesEveryFormat(_ name: String) async throws {
     var byte: UInt8 = 0
     let deadline = ContinuousClock.now + .seconds(30)
     var isWriting = false
-    while ContinuousClock.now < deadline {
+    while ContinuousClock.now < deadline, !heldFinished.withLock({ $0 }) {
         if read(reader, &byte, 1) == 1 {
             isWriting = true
             break
         }
         try await Task.sleep(for: .milliseconds(5))
+    }
+    if !isWriting, heldFinished.withLock({ $0 }) {
+        try await held.value
     }
     try #require(isWriting)
 
