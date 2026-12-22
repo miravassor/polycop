@@ -72,14 +72,17 @@ nonisolated enum Hesitations {
         for step in 0..<count {
             let index = count == 1 ? 0 : step * (eligible.count - 1) / (count - 1)
             let text = removed(from: eligible[index].text, matching: sounds)
-            guard text.count >= 30 else { continue }
+            // The sounds taken out can leave a foreign sample under 30
+            // characters. Such a one never agrees, and refuses only when
+            // another language is near certain.
+            let isShort = text.count < 30
             recognizer.reset()
             recognizer.processString(text)
             let hypotheses = recognizer.languageHypotheses(withMaximum: 4)
-            if (hypotheses[.french] ?? 0) + (hypotheses[.english] ?? 0) >= 0.7 {
+            if !isShort, (hypotheses[.french] ?? 0) + (hypotheses[.english] ?? 0) >= 0.7 {
                 agreed = true
             } else if hypotheses.contains(where: {
-                $0.key != .french && $0.key != .english && $0.value >= 0.5
+                $0.key != .french && $0.key != .english && $0.value >= (isShort ? 0.9 : 0.5)
             }) {
                 return false
             }

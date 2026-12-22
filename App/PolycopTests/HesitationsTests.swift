@@ -127,6 +127,18 @@ private func paragraphs(_ texts: [String]) -> [Transcript.Paragraph] {
     #expect(Hesitations.removed(from: paragraphs(input), language: nil).map(\.text) == input)
 }
 
+/// Each caption is long enough to be sampled, and under 30 characters once its
+/// "um" is out.
+@Test func shortPortugueseBesideAnEnglishLineKeepsUm() {
+    let input = [
+        "Temos aqui um exemplo de um caso.",
+        "É um modelo de um tipo de memória.",
+        "Vamos ver um outro caso um dia.",
+        "Subtitles by the Amara.org community",
+    ]
+    #expect(Hesitations.removed(from: paragraphs(input), language: nil).map(\.text) == input)
+}
+
 @Test func toldLanguageKeepsExistingBehavior() {
     #expect(Hesitations.removed(from: paragraphs(["Um."]), language: "en").isEmpty)
     let german = ["Euh, wir beginnen um neun Uhr."]
