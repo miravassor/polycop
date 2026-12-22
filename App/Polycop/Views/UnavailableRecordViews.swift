@@ -81,6 +81,7 @@ struct UnavailableRecordPage: View {
     let description: LocalizedStringKey
     let needsNewerVersion: Bool
     let files: [URL]
+    @Environment(Updater.self) private var updater: Updater?
 
     /// The page for what the window shows, if it is one of these.
     init?(model: AppModel) {
@@ -126,7 +127,7 @@ struct UnavailableRecordPage: View {
         } actions: {
             if needsNewerVersion {
                 ActionButton(title: "Check for Updates…", systemImage: "arrow.down.circle") {
-                    UpdatePrompt.checkForUpdates()
+                    updater?.checkForUpdates()
                 }
             } else {
                 ActionButton(title: "Show in Finder", systemImage: "folder") {

@@ -146,6 +146,7 @@ check_allowed_files \
 # Implicit & C pointer bridging is not caught by text search; list every file
 # matched here so that a new one gets a second reading and a sanitizer run.
 unsafe_allowed="$(printf '%s\n' \
+    App/Polycop/Application/UpdateInstaller+Staging.swift \
     App/Polycop/Audio/AudioDecoder.swift \
     App/Polycop/Audio/Player+Copies.swift \
     App/Polycop/Engine/AudioCppEngine+Moss.swift \

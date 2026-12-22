@@ -30,9 +30,10 @@ call an engine or the decoder; stores and engines never know about views or
 `AppModel`. `Output/` and `Glossary/Terms` are pure and hold no state, which is
 why most tests live there.
 
-Two parts sit beside `AppModel` rather than under it. The update check
-(`UpdatePrompt`, `UpdateCheck`) is started from the app's menu and settings, and
-Find Terms (`TermFinder`) reads the chosen documents itself, through `Documents`.
+Two parts sit beside `AppModel` rather than under it. The updater (`Updater`,
+`UpdateCheck`, `UpdateInstaller`) runs from the main window's launch task, the
+app menu, Settings and activation, and Find Terms (`TermFinder`) reads the
+chosen documents itself, through `Documents`.
 
 ## State
 
@@ -251,7 +252,45 @@ change (see `AGENTS.md`).
   downloaded at pinned versions with checked digests.
 * ffmpeg, an LGPL helper inside the app bundle, built by
   `Tools/build-ffmpeg.sh`.
-* The network, only for model downloads and the update check.
+* The network, only for model downloads, release checks and user-requested updates.
+
+## Updates
+
+1. `Updater` asks `UpdateSchedule` at launch (from the main window `.task`) and
+   when the app becomes active whether an automatic check is due or needs the
+   second-launch opt-in. A quiet notice shows in the window (`UpdateNoticeBanner`
+   on non-transcript pages, `UpdateNoticeCapsule` above a transcript);
+   Check for Updates opens `UpdateSheet`.
+2. Before downloading `Polycop-<version>.dmg`, `Updater` resolves its expected
+   SHA-256, builds one `UpdateSignature.Statement`, checks
+   `UpdateSignature.verifyRelease` against the pinned P-256 public keys
+   (failing closed if no key is pinned), and checks
+   `UpdateCheck.checkAttestation` against GitHub's artifact attestations API for
+   `.github/workflows/release.yml` on repository `1374799774` using that same
+   statement (see `SECURITY.md`).
+3. `UpdateInstaller` streams the `.dmg` through an ephemeral delegate session
+   preserving fixed headers on GitHub redirects, verifies exact size and
+   SHA-256, mounts it read-only, copies `Polycop.app` into a staging directory
+   via `ditto`, strips `com.apple.quarantine`, and verifies its deep strict code
+   signature (`SecStaticCodeCheckValidityWithErrors`), bundle identifier and
+   newer version.
+4. When the app location can be replaced, `Restart to Update` re-verifies the
+   staged copy, dismisses the update sheet first so its modal window does not
+   block termination, and requests termination on the main run loop outside
+   `DispatchQueue.main`. At the commit point of
+   `AppDelegate.applicationShouldTerminate(_:)`, after quit alerts and
+   `AppModel.shutDown()` finish, `Updater.commitPendingInstallForTermination()`
+   re-verifies the staged copy and starts one shell helper (relaunching only on
+   an explicit restart, and keeping Polycop open with the error if an explicit
+   restart cannot start it). The helper ignores TERM and HUP, waits for the
+   process to exit, moves the staged copy to a hidden sibling beside the
+   target, renames the old bundle to a visible versioned sibling in the same
+   folder, renames the new copy into place, moves the old sibling to the Trash
+   and opens the new copy when restarting. Each failing step is logged through
+   `/usr/bin/logger` with only the step name and exit status (no paths or
+   command output), readable with
+   `log show --predicate 'process == "logger" AND eventMessage BEGINSWITH "polycop-update-helper:"'`.
+   Otherwise the sheet offers Show in Finder.
 
 ## Tests
 
