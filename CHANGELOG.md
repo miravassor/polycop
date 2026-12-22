@@ -69,6 +69,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
+* Exporting an imported or automatically detected transcript with Remove filler words on keeps words such as "um" and "hum" when the transcript does not read as French or English.
+* Remove filler words keeps a sound with a capital after its first letter, such as "HMM" or the unit "mH".
 * Command-F and Command-Option-F open Find on a transcript, and Command-plus and Command-minus change the size of its text. They are now in the Edit menu, under Find, and in the View menu.
 * While a sheet or an alert is open, the menu commands of the window behind wait for it to close: Command-F, Command-N or Command-S no longer act on the page under it.
 * The play symbol over a video sits optically centred inside its circle.
