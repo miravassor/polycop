@@ -74,20 +74,23 @@ nonisolated enum Hesitations {
         let count = min(eligible.count, 20)
         guard count > 0 else { return false }
         let recognizer = NLLanguageRecognizer()
-        var checked = 0
+        var agreed = false
         for step in 0..<count {
             let index = count == 1 ? 0 : step * (eligible.count - 1) / (count - 1)
             let text = removed(from: eligible[index].text, matching: sounds)
-            guard !text.isEmpty else { continue }
+            guard text.count >= 30 else { continue }
             recognizer.reset()
             recognizer.processString(text)
             let hypotheses = recognizer.languageHypotheses(withMaximum: 4)
-            guard (hypotheses[.french] ?? 0) + (hypotheses[.english] ?? 0) >= 0.7 else {
+            if (hypotheses[.french] ?? 0) + (hypotheses[.english] ?? 0) >= 0.7 {
+                agreed = true
+            } else if hypotheses.contains(where: {
+                $0.key != .french && $0.key != .english && $0.value >= 0.5
+            }) {
                 return false
             }
-            checked += 1
         }
-        return checked > 0
+        return agreed
     }
 
     private static func removed(from text: String, matching sound: Regex<Substring>) -> String {

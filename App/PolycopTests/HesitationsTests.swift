@@ -74,6 +74,46 @@ private func paragraphs(_ texts: [String]) -> [Transcript.Paragraph] {
         ])
 }
 
+@Test func frenchAndEnglishLecturesWithInconclusiveParagraphsRemoveUm() {
+    let figures = "1914, 1918, 1939, 1945, 1958, 1968."
+    let names = "Freud, Lacan, Winnicott, Melanie Klein."
+    let terms = "Kant, Hegel, Marx, Nietzsche, Husserl, Heidegger, Sartre."
+    let mostlyFillers = "Um, uh, um, so, um, uh, um, uh, um, hm."
+    let inconclusive = [figures, names, terms, mostlyFillers]
+
+    let french = [
+        "Euh, bonjour à tous, aujourd'hui nous reprenons le cours de philosophie moderne.",
+        "Heu, bah, um, donc le plan du cours est au tableau.",
+    ] + inconclusive
+    #expect(
+        Hesitations.removed(from: paragraphs(french), language: nil).map(\.text) == [
+            "Bonjour à tous, aujourd'hui nous reprenons le cours de philosophie moderne.",
+            "Donc le plan du cours est au tableau.",
+            figures,
+            names,
+            terms,
+            "So.",
+        ])
+
+    let english = [
+        "Um, today we examine how, um, working memory interacts with, um, storage.",
+        "Um, so the outline of the lecture is on the board.",
+    ] + inconclusive
+    #expect(
+        Hesitations.removed(from: paragraphs(english), language: nil).map(\.text) == [
+            "Today we examine how, working memory interacts with, storage.",
+            "So the outline of the lecture is on the board.",
+            figures,
+            names,
+            terms,
+            "So.",
+        ])
+
+    #expect(
+        Hesitations.removed(from: paragraphs([names, mostlyFillers]), language: nil).map(\.text)
+            == [names, "Um, um, so, um, um, um."])
+}
+
 @Test func veryShortGermanParagraphKeepsUm() {
     let input = ["Um neun Uhr."]
     #expect(Hesitations.removed(from: paragraphs(input), language: nil).map(\.text) == input)
