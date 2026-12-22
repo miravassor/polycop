@@ -62,39 +62,43 @@ func onlyAReleasePageOnGitHubIsAccepted(page: String) {
 
 @Test func theAutomaticCheckIsOfferedFromTheSecondLaunch() {
     let now = Date.now
-    #expect(UpdateSchedule.decision(allowed: nil, launches: 1, lastCheck: nil, now: now) == .wait)
-    #expect(UpdateSchedule.decision(allowed: nil, launches: 2, lastCheck: nil, now: now) == .ask)
+    #expect(UpdateSchedule.decision(allowed: nil, launches: 1, nextCheck: nil, now: now) == .wait)
+    #expect(UpdateSchedule.decision(allowed: nil, launches: 2, nextCheck: nil, now: now) == .ask)
 }
 
 @Test func anAllowedCheckRunsAtMostOnceADay() {
     let now = Date.now
-    let hourAgo = now.addingTimeInterval(-3600)
-    let dayAgo = now.addingTimeInterval(-UpdateSchedule.interval)
-    #expect(UpdateSchedule.decision(allowed: true, launches: 5, lastCheck: nil, now: now) == .check)
+    let scheduled = UpdateSchedule.nextCheck(after: now)
+    #expect(UpdateSchedule.decision(allowed: true, launches: 5, nextCheck: nil, now: now) == .check)
     #expect(
-        UpdateSchedule.decision(allowed: true, launches: 5, lastCheck: hourAgo, now: now) == .wait)
+        UpdateSchedule.decision(
+            allowed: true, launches: 5, nextCheck: scheduled, now: scheduled.addingTimeInterval(-60)
+        )
+            == .wait)
     #expect(
-        UpdateSchedule.decision(allowed: true, launches: 5, lastCheck: dayAgo, now: now) == .check)
+        UpdateSchedule.decision(allowed: true, launches: 5, nextCheck: scheduled, now: scheduled)
+            == .check)
 }
 
 /// GitHub limits unauthenticated requests per address, which a campus
 /// network can use up.
 @Test func aCheckGitHubRefusedRunsAgainAnHourLater() {
     let refused = Date.now
-    let last = UpdateSchedule.lastCheck(afterRefusalAt: refused)
+    let next = UpdateSchedule.nextCheck(afterRefusalAt: refused)
+    #expect(next == refused.addingTimeInterval(UpdateSchedule.refusalRetryDelay))
     #expect(
         UpdateSchedule.decision(
-            allowed: true, launches: 5, lastCheck: last, now: refused.addingTimeInterval(3500))
+            allowed: true, launches: 5, nextCheck: next, now: refused.addingTimeInterval(3500))
             == .wait)
     #expect(
         UpdateSchedule.decision(
-            allowed: true, launches: 5, lastCheck: last, now: refused.addingTimeInterval(3700))
+            allowed: true, launches: 5, nextCheck: next, now: refused.addingTimeInterval(3700))
             == .check)
 }
 
 @Test func aRefusedCheckNeverRuns() {
     #expect(
-        UpdateSchedule.decision(allowed: false, launches: 9, lastCheck: nil, now: .now) == .wait)
+        UpdateSchedule.decision(allowed: false, launches: 9, nextCheck: nil, now: .now) == .wait)
 }
 
 /// The test run hosts the app, whose launch must not ask anything.
@@ -110,16 +114,54 @@ func onlyAReleasePageOnGitHubIsAccepted(page: String) {
 @Test func theAutomaticCheckCountsWhenItStartsAndRunsWhenTheAppComesForward() {
     let now = Date.now
     let allowed = MemoryDefaults()
-    allowed.set(true, forKey: UpdatePrompt.automaticKey)
+    allowed.set(true, forKey: UpdateSchedule.automaticKey)
 
-    #expect(UpdatePrompt.step(atLaunch: true, defaults: allowed, now: now) == .check)
-    #expect(UpdatePrompt.step(atLaunch: true, defaults: allowed, now: now + 60) == .wait)
     #expect(
-        UpdatePrompt.step(
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: allowed, now: now) == .check)
+    #expect(
+        allowed.object(forKey: UpdateSchedule.nextCheckKey) as? Date
+            == UpdateSchedule.nextCheck(after: now))
+    #expect(
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: allowed, now: now + 60)
+            == .wait)
+    #expect(
+        UpdateSchedule.takeScheduledCheck(
             atLaunch: false, defaults: allowed, now: now + UpdateSchedule.interval) == .check)
 
     let undecided = MemoryDefaults()
-    #expect(UpdatePrompt.step(atLaunch: true, defaults: undecided, now: now) == .wait)
-    #expect(UpdatePrompt.step(atLaunch: false, defaults: undecided, now: now) == .wait)
-    #expect(UpdatePrompt.step(atLaunch: true, defaults: undecided, now: now) == .ask)
+    #expect(
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: undecided, now: now) == .wait)
+    #expect(
+        UpdateSchedule.takeScheduledCheck(atLaunch: false, defaults: undecided, now: now) == .wait)
+    #expect(
+        UpdateSchedule.takeScheduledCheck(atLaunch: true, defaults: undecided, now: now) == .ask)
+}
+
+@Test func nonHTTPResponseIsRejectedByUpdateCheck() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [NonHTTPURLProtocol.self]
+
+    await #expect(throws: UpdateCheck.Failure.invalidResponse) {
+        try await UpdateCheck.latest(
+            from: try #require(URL(string: "https://example.invalid/latest")),
+            configuration: configuration
+        )
+    }
+}
+
+private final class NonHTTPURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let response = URLResponse(
+            url: url, mimeType: "application/json", expectedContentLength: 2,
+            textEncodingName: "utf-8")
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("{}".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

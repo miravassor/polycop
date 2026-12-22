@@ -296,9 +296,10 @@ Every page speaks the same visual language. The shared pieces live in
   context stays on that instance's queue. Loading a model and Whisper's silence
   detector run on queues of their own on purpose. Respect the object lifetimes
   documented next to them.
-* The app must work offline. The only network uses are downloading catalog models and
-  the update check, run when the user asks or daily once they allow it. A failed
-  automatic check is only logged.
+* The app must work offline. The only network uses are downloading catalog models,
+  reading the latest release (when the user asks or daily once they allow it),
+  and fetching an attested update disk image when the user asks to install it. A
+  failed automatic check is only logged.
 * `THIRD_PARTY_NOTICES.md` and `App/Polycop/Resources/Licenses/ThirdPartyNotices.txt`
   must stay identical (CI checks). A new bundled component needs its licence text there.
 

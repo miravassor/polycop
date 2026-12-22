@@ -158,10 +158,11 @@ two versions. A transcript you delete for good, or a glossary, leaves these
 copies too. If a version damages your library, quit Polycop and replace the
 folders `History` and `Glossaries` with those of the copy made before it.
 
-Polycop does not update itself. On its second launch it asks whether to check for
-a new version once a day; you can change that in Settings, or choose **Check for
-Updates…** in the Polycop menu at any time. When a newer version is out, it offers to
-open its release page.
+On its second launch, Polycop asks with a quiet notice whether to check for a new
+version once a day; you can change that in Settings, or choose **Check for
+Updates…** in the Polycop menu at any time. When a newer version is out, you can
+review the list of changes and update inside the app; it verifies the download
+and moves the previous copy to the Trash when it installs on quit.
 
 ### If macOS refuses to open it
 

@@ -59,7 +59,9 @@ Each update is its own pull request.
    attests the disk image and the zips, then drafts a GitHub release with them,
    the debugging symbols, their SHA-256 files and the changelog section as
    notes. Releases are immutable once published.
-7. Read the draft and publish it. Check for Updates finds a release only once it
+7. Read the draft. The maintainer signs its disk image and publishes it: the app
+   installs only an update signed with a key it knows, as
+   [SECURITY.md](SECURITY.md) says. Check for Updates finds a release only once it
    is published.
 
 ## Compatibility
