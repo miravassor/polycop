@@ -1,0 +1,15 @@
+[
+  {
+    "color": "green",
+    "id": "1A2B3C4D-5E6F-4A1B-8C2D-3E4F5A6B7C8D"
+  },
+  {
+    "color": "blue",
+    "id": "2B3C4D5E-6F7A-4B2C-9D3E-4F5A6B7C8D9E",
+    "parentID": "1A2B3C4D-5E6F-4A1B-8C2D-3E4F5A6B7C8D"
+  },
+  {
+    "id": "3C4D5E6F-7A8B-4C3D-AE4F-5A6B7C8D9E0F",
+    "parentID": "1A2B3C4D-5E6F-4A1B-8C2D-3E4F5A6B7C8D"
+  }
+]
