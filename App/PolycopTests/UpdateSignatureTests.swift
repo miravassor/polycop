@@ -100,8 +100,8 @@ import os
     }
 }
 
-/// Fails on purpose until the maintainer's primary and backup P-256 public keys
-/// are pinned in `UpdateSignature.pinnedPublicKeys`, so no release ships empty.
+/// Guards that a release always pins two valid, distinct P-256 public keys in
+/// `UpdateSignature.pinnedPublicKeys`.
 @Test func twoValidDistinctReleaseKeysArePinned() throws {
     #expect(UpdateSignature.pinnedPublicKeys.count == 2)
     let parsed = try UpdateSignature.parsePublicKeys(UpdateSignature.pinnedPublicKeys)
