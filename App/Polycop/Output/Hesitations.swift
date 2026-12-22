@@ -98,11 +98,15 @@ nonisolated enum Hesitations {
         var capitalizesNext = false
         var rest = text[...]
         for match in text.matches(of: sound) {
+            let word = match.0.prefix(while: \.isLetter)
+            guard
+                isHesitationCasing(
+                    word, startsSentence: endsSentence(text[..<match.range.lowerBound]))
+            else { continue }
             append(
                 text[rest.startIndex..<match.range.lowerBound], to: &result,
                 capitalizing: capitalizesNext)
-            let before = result.trimmingCharacters(in: .whitespaces)
-            capitalizesNext = before.isEmpty || before.last.map { ".!?…".contains($0) } == true
+            capitalizesNext = endsSentence(result)
             rest = text[match.range.upperBound...]
             // A hesitation said as a sentence of its own takes its full stop
             // or question mark with it.
@@ -122,6 +126,18 @@ nonisolated enum Hesitations {
             .replacingOccurrences(of: "  ", with: " ")
             .trimmingCharacters(in: .whitespaces)
         return cleaned.contains { $0.isLetter || $0.isNumber } ? cleaned : ""
+    }
+
+    // Abbreviations and units such as "HMM" and "5 mH" are not hesitations.
+    private static func isHesitationCasing(_ word: Substring, startsSentence: Bool) -> Bool {
+        if word.allSatisfy(\.isLowercase) { return true }
+        guard startsSentence, let first = word.first else { return false }
+        return first.isUppercase && word.dropFirst().allSatisfy(\.isLowercase)
+    }
+
+    private static func endsSentence(_ text: some StringProtocol) -> Bool {
+        guard let last = text.last(where: { !$0.isWhitespace }) else { return true }
+        return ".!?…".contains(last)
     }
 
     private static func append(_ piece: Substring, to result: inout String, capitalizing: Bool) {

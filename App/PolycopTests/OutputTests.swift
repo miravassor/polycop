@@ -566,6 +566,14 @@ func aSkewedPasteKeepsDiffWorkBounded() {
     ("Euh ? Oui.", "Oui."),
     ("Euh.", ""),
     ("Euh...", ""),
+    ("les HMM", "les HMM"),
+    ("une bobine de 5 mH", "une bobine de 5 mH"),
+    ("Hmm, oui.", "Oui."),
+    ("Euh, oui.", "Oui."),
+    ("Donc, Euh, oui.", "Donc, Euh, oui."),
+    ("Euh, Hum, oui.", "Hum, oui."),
+    ("Euh. Hum, oui.", "Oui."),
+    ("HMM, oui.", "HMM, oui."),
 ])
 func hesitationsLeaveTheTextAndItsMeaning(text: String, expected: String) {
     #expect(Hesitations.removed(from: text) == expected)
