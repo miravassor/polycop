@@ -39,12 +39,6 @@ nonisolated enum Hesitations {
         .ignoresCase()
     }
 
-    /// The text without its hesitations. A sentence that opened on one opens
-    /// on the next word, capitalized. A text that was nothing else is empty.
-    static func removed(from text: String) -> String {
-        removed(from: text, matching: sound(includingWords: true))
-    }
-
     /// Removes hesitation sounds from `paragraphs` for export, dropping any
     /// paragraph left empty. When `language` is nil, "um", "Heu", "hum" and
     /// "bah" go only when the text reads as French or English.

@@ -576,7 +576,10 @@ func aSkewedPasteKeepsDiffWorkBounded() {
     ("HMM, oui.", "HMM, oui."),
 ])
 func hesitationsLeaveTheTextAndItsMeaning(text: String, expected: String) {
-    #expect(Hesitations.removed(from: text) == expected)
+    let result = Hesitations.removed(
+        from: [Transcript.Paragraph(start: 0, text: text)], language: "fr"
+    ).map(\.text)
+    #expect(result == (expected.isEmpty ? [] : [expected]))
 }
 
 @Test func theTextExportFollowsTheChosenLayout() {
