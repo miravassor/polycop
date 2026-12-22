@@ -50,9 +50,6 @@ nonisolated enum AudioDecoder {
 
     static let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/ffmpeg")
 
-    private static let queue = DispatchQueue(
-        label: "io.github.miravassor.Polycop.audio", qos: .userInitiated)
-
     /// How much of ffmpeg's diagnostic output is kept in memory for error
     /// messages and logs. A damaged file can make ffmpeg log a line per
     /// frame, more than is worth holding or reading.
@@ -241,12 +238,18 @@ nonisolated enum AudioDecoder {
         }
     }
 
-    /// Runs blocking ffmpeg work on the decoding queue and forwards task
+    /// Runs blocking ffmpeg work on a queue of its own and forwards task
     /// cancellation to the active process under `Run`'s lock.
+    ///
+    /// A queue per call lets a playback copy open alongside a transcription
+    /// or import decode, and lets a new copy start while a cancelled one
+    /// exits. `AppModel` serializes full-recording `samples` jobs itself, so
+    /// at most one in-memory sample buffer is decoded at a time.
     private static func runCancellable<Result: Sendable>(
         _ work: @escaping @Sendable (OSAllocatedUnfairLock<Run>) throws -> Result
     ) async throws -> Result {
         let run = OSAllocatedUnfairLock(initialState: Run())
+        let queue = DispatchQueue(label: "io.github.miravassor.Polycop.audio", qos: .userInitiated)
         return try await withTaskCancellationHandler {
             try await queue.run { try work(run) }
         } onCancel: {
