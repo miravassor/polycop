@@ -412,9 +412,12 @@ enum ReleaseSignerCLI {
     ) throws {
         guard let baseCommit = gitRevParse("refs/tags/\(baseTag)^{commit}", repoRoot: repoRoot)
         else {
-            throw CLIError.failed(
-                "local git tag '\(baseTag)' (from signing record) not found. If you discarded its signed draft, set the record back (CONTRIBUTING.md)."
-            )
+            if recordedCommit != nil {
+                throw CLIError.failed(
+                    "local git tag '\(baseTag)' (from signing record) not found. If you discarded its signed draft, set the record back (CONTRIBUTING.md)."
+                )
+            }
+            throw CLIError.failed("local git tag '\(baseTag)' not found.")
         }
         if let recordedCommit, baseCommit != recordedCommit {
             throw CLIError.failed(

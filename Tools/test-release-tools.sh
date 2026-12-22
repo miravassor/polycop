@@ -377,6 +377,8 @@ expect_fail "first signed release restates the keys" \
 expect_no_paste
 expect_fail "different from v0.5.0" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.5.0 --allow-keys "$FP_A,$FP_B"
+expect_fail "local git tag 'v0.3.9' not found\.$" \
+    run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.3.9 --allow-keys "$FP_A,$FP_B"
 expect_fail "first signed release restates the keys" \
     run_sign "$PASS" v0.5.0 --key "$KEY_A" --record "$RECORD" --init-since v0.4.0 --allow-keys "$FP_C,$FP_B"
 expect_fail "not pinned in the signing record" \
