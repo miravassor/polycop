@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import NaturalLanguage
+import RegexBuilder
 
 /// Hesitation sounds, removed from a text export on request.
 ///
 /// Only sounds without meaning are listed. Words such as "ben", "du coup" or
 /// "voilà" can carry sense, so they stay and the text keeps its meaning.
 nonisolated enum Hesitations {
-    /// The sounds listed are French and English ones. In German and Portuguese
-    /// "um" is a word. A record without a language is French.
+    /// The sounds listed are French and English ones. "um", "Heu" and "bah" are
+    /// words in other offered languages, so a transcript without a told
+    /// language keeps the option and checks its text when exporting.
     static func cover(_ language: String?) -> Bool {
         language == nil || language == "fr" || language == "en"
     }
@@ -19,14 +22,75 @@ nonisolated enum Hesitations {
     }
 
     /// Built where it is used, since a Regex is not Sendable.
-    private static var sound: Regex<Substring> {
-        /\b(?:e+u+h+|h+e+u+|h+u+m+|h+m+|m+h+|bah|u+m+|u+h+|e+r+m+)\b(?:,|…|\.\.\.)*\s*/
-            .ignoresCase()
+    private static func sound(includingWords: Bool) -> Regex<Substring> {
+        let always = /e+u+h+|h+u+m+|h+m+|m+h+|u+h+|e+r+m+/
+        let words = /h+e+u+|bah|u+m+/
+        let core =
+            includingWords
+            ? ChoiceOf {
+                always
+                words
+            }.regex : always
+        return Regex {
+            /\b/
+            core
+            /\b(?:,|…|\.\.\.)*\s*/
+        }
+        .ignoresCase()
     }
 
     /// The text without its hesitations. A sentence that opened on one opens
     /// on the next word, capitalized. A text that was nothing else is empty.
     static func removed(from text: String) -> String {
+        removed(from: text, matching: sound(includingWords: true))
+    }
+
+    /// Removes hesitation sounds from `paragraphs` for export, dropping any
+    /// paragraph left empty. When `language` is nil, "um", "Heu" and "bah" go
+    /// only when the text reads as French or English.
+    static func removed(
+        from paragraphs: [Transcript.Paragraph], language: String?
+    ) -> [Transcript.Paragraph] {
+        guard cover(language) else { return paragraphs }
+        let all = sound(includingWords: true)
+        let matching =
+            language != nil || readsAsFrenchOrEnglish(paragraphs, stripping: all)
+            ? all : sound(includingWords: false)
+        return paragraphs.compactMap { paragraph in
+            let text = removed(from: paragraph.text, matching: matching)
+            // A paragraph that was only "Euh." would export as a bare time.
+            guard !text.isEmpty else { return nil }
+            var updated = paragraph
+            updated.text = text
+            return updated
+        }
+    }
+
+    private static func readsAsFrenchOrEnglish(
+        _ paragraphs: [Transcript.Paragraph], stripping sounds: Regex<Substring>
+    ) -> Bool {
+        // NLLanguageRecognizer.h warns that identification is less reliable below 30 characters.
+        let eligible = paragraphs.filter { $0.text.count >= 30 }
+        let count = min(eligible.count, 20)
+        guard count > 0 else { return false }
+        let recognizer = NLLanguageRecognizer()
+        var checked = 0
+        for step in 0..<count {
+            let index = count == 1 ? 0 : step * (eligible.count - 1) / (count - 1)
+            let text = removed(from: eligible[index].text, matching: sounds)
+            guard !text.isEmpty else { continue }
+            recognizer.reset()
+            recognizer.processString(text)
+            let hypotheses = recognizer.languageHypotheses(withMaximum: 4)
+            guard (hypotheses[.french] ?? 0) + (hypotheses[.english] ?? 0) >= 0.7 else {
+                return false
+            }
+            checked += 1
+        }
+        return checked > 0
+    }
+
+    private static func removed(from text: String, matching sound: Regex<Substring>) -> String {
         var result = ""
         var capitalizesNext = false
         var rest = text[...]
