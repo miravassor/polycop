@@ -1,0 +1,251 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.13000,0.43600,0.89600,1.00000",
+          "display-p3:0.03000,0.12400,0.43600,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.35,
+            "y": 0.0
+          },
+          "stop": {
+            "x": 0.65,
+            "y": 1.0
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.09400,0.14200,0.23600,1.00000",
+          "display-p3:0.02800,0.05000,0.10800,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.45,
+            "y": 0.0
+          },
+          "stop": {
+            "x": 0.55,
+            "y": 1.0
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Primary Wave",
+      "lighting": "individual",
+      "specular": "off",
+      "opacity": 1.0,
+      "translucency": {
+        "enabled": true,
+        "value": 0.18
+      },
+      "blur-material": 0.02,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.15
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.26
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.18
+          }
+        }
+      ],
+      "layers": [
+        {
+          "name": "primary",
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "1-primary-light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "1-primary-dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "1-primary-mono.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Harmonic Wave",
+      "lighting": "individual",
+      "specular": "off",
+      "opacity": 0.96,
+      "translucency": {
+        "enabled": true,
+        "value": 0.25
+      },
+      "blur-material": 0.07,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.16
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.11
+          }
+        }
+      ],
+      "layers": [
+        {
+          "name": "harmonic",
+          "glass": true,
+          "blend-mode-specializations": [
+            {
+              "value": "screen"
+            },
+            {
+              "appearance": "tinted",
+              "value": "normal"
+            }
+          ],
+          "image-name-specializations": [
+            {
+              "value": "2-harmonic-light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "2-harmonic-dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "2-harmonic-mono.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lower Wave",
+      "lighting": "individual",
+      "specular": "off",
+      "opacity": 0.94,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.04
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.09
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.06
+          }
+        }
+      ],
+      "layers": [
+        {
+          "name": "lower",
+          "glass": false,
+          "blend-mode-specializations": [
+            {
+              "value": "screen"
+            },
+            {
+              "appearance": "tinted",
+              "value": "normal"
+            }
+          ],
+          "image-name-specializations": [
+            {
+              "value": "3-lower-light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "3-lower-dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "3-lower-mono.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Deep Mist",
+      "lighting": "combined",
+      "specular": "off",
+      "opacity": 0.9,
+      "layers": [
+        {
+          "name": "mist",
+          "glass": false,
+          "blend-mode-specializations": [
+            {
+              "value": "screen"
+            },
+            {
+              "appearance": "tinted",
+              "value": "normal"
+            }
+          ],
+          "image-name-specializations": [
+            {
+              "value": "4-mist-light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "4-mist-dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "4-mist-mono.png"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
