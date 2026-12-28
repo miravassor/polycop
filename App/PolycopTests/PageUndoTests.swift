@@ -90,6 +90,25 @@ func waited(for condition: () -> Bool) async throws -> Bool {
     }
 }
 
+/// Undo right after typing, before the page has drawn it: the text typed leaves
+/// the screen too, or the next key would save it again.
+@MainActor
+@Test func undoRightAfterTypingLeavesNothingOnScreen() async throws {
+    try await withHostedPage(lessonToUndo()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        page.window.makeFirstResponder(try page.textView(of: 2))
+        try page.type(" fin", inParagraph: 2)
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(page.held == before)
+        #expect(try await waited { page.shown == before })
+
+        try page.type("e", inParagraph: 2)
+        page.handOver()
+        #expect(page.held?[2] == before[2] + "e")
+    }
+}
+
 /// Undo with text selected across paragraphs, which holds the focus instead of
 /// a paragraph.
 @MainActor
