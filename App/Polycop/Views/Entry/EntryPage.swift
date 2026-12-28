@@ -236,7 +236,7 @@ private struct EntryText: View {
                 isFollowing: following != .off && !navigation.isFollowSuspended,
                 suspendFollowing: page.suspendFollowing,
                 suspendForEditing: page.suspendForEditing,
-                jump: Bindable(navigation).jump, showAtTop: Bindable(navigation).showAtTop,
+                navigation: navigation, showAtTop: Bindable(navigation).showAtTop,
                 start: entry.readingParagraph,
                 scrolled: { model.readingParagraph = $0 }, pointer: pointer, cursor: cursor,
                 size: reading.textSize, review: entry.reviewParagraphs,
@@ -264,7 +264,7 @@ private struct EntryText: View {
             length: entry.duration ?? 0,
             resume: entry.playbackPosition ?? 0,
             play: { model.replay(entry.id, from: $0, leadIn: 0) },
-            jump: { navigation.jump = $0 },
+            jump: { navigation.jump($0, false) },
             // Steps read the paragraph starts, which the player compares, so
             // one kept from an earlier draw steps through the same paragraphs.
             step: { paragraphSteps.step(by: $0) },

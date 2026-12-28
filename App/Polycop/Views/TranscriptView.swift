@@ -30,8 +30,8 @@ struct TranscriptView: View {
     let suspendFollowing: () -> Void
     /// Called when the reader clicks or types in the text.
     let suspendForEditing: () -> Void
-    /// A paragraph to show at once, chosen on the timeline below.
-    @Binding var jump: Int?
+    /// Told how to bring a paragraph into view.
+    let navigation: PageNavigationState
     /// A paragraph to bring to the top, even if it is in view.
     @Binding var showAtTop: Int?
     /// The paragraph to open on, where the reader left the transcript.
@@ -115,10 +115,14 @@ struct TranscriptView: View {
                             view.scrollTo(start, anchor: .top)
                         }
                     }
-                    .onChange(of: jump) { _, paragraph in
-                        guard let paragraph else { return }
-                        scroll(to: paragraph, in: view, height: visibleHeight(viewport))
-                        jump = nil
+                    .onChange(of: visibleHeight(viewport), initial: true) { _, height in
+                        navigation.jump = { paragraph, atOnce in
+                            if atOnce {
+                                view.scrollTo(paragraph, anchor: .top)
+                            } else {
+                                scroll(to: paragraph, in: view, height: height)
+                            }
+                        }
                     }
                     .onChange(of: showAtTop) { _, paragraph in
                         guard let paragraph else { return }

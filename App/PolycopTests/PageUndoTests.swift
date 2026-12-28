@@ -214,7 +214,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
             page.handOver()
             #expect(try await waited { page.shown.first == page.held?.first })
             let navigation = try #require(Redraws.navigation(of: page.model))
-            navigation.jump = 120
+            navigation.jump(120, false)
             let far = try #require(page.held?[120])
             #expect(try await waited { page.shown.contains(far) })
             try await Task.sleep(for: .milliseconds(400))
