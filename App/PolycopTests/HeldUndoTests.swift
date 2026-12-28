@@ -102,6 +102,21 @@ private func stillPage(_ page: HostedPage) async throws -> Bool {
         }
     }
 
+    /// Escape once the paragraph edited is out of sight leaves the text as it
+    /// does in sight: undo does not bring the cursor back.
+    @MainActor
+    @Test func escapeLeavesAParagraphOutOfSight() async throws {
+        try await withCorrectionOutOfSight { page in
+            try await go(to: 60, on: page)
+            let holder = try #require(page.window.firstResponder as? SelectionResponder)
+            type("\u{1b}", code: 53, in: page.window)
+            #expect(press(undo, on: page) == "Undo Typing")
+            #expect(try await waited { page.shown.first == page.held?.first })
+            await turns(4)
+            #expect(page.window.firstResponder === holder)
+        }
+    }
+
     /// A page the reader leaves is freed, with its paragraphs and words.
     @MainActor
     @Test func aPageLeftIsFreed() async throws {

@@ -181,10 +181,12 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
     /// which is refused. With nothing selected the window has them, but for
     /// Tab, which leaves this responder either way.
     override func keyDown(with event: NSEvent) {
-        let tab: UInt16 = 48  // kVK_Tab
+        let (tab, escape): (UInt16, UInt16) = (48, 53)  // kVK_Tab, kVK_Escape
         if selection?.range != nil || event.keyCode == tab {
             interpretKeyEvents([event])
         } else {
+            // Leaves the text for good, as in a paragraph still in sight.
+            if event.keyCode == escape { cursor?.isLost = false }
             window?.keyDown(with: event)
         }
     }
