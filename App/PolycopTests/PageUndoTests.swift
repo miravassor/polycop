@@ -108,3 +108,28 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
         #expect(page.held == before)
     }
 }
+
+/// Text dragged from a paragraph into another is one correction: undo takes it
+/// back from both.
+@MainActor
+@Test func aMoveBetweenParagraphsIsOneStep() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        let (from, to) = (try page.textView(of: 1), try page.textView(of: 4))
+        page.window.makeFirstResponder(to)
+        // As AppKit ends such a drag: put in here, then taken out there.
+        to.insertText("Paragraphe ", replacementRange: NSRange(location: 0, length: 0))
+        from.insertText("", replacementRange: NSRange(location: 0, length: 11))
+        page.handOver()
+        let moved = try await waited { page.held == page.shown }
+        try #require(moved && page.held != before)
+
+        page.model.undo(page.id)
+        #expect(page.held == before)
+        #expect(!page.model.canUndo(page.id))
+        page.model.redo(page.id)
+        #expect(page.held?[1] == "2, le concept et ses causes.")
+        #expect(page.held?[4].hasPrefix("Paragraphe Paragraphe 5") == true)
+    }
+}

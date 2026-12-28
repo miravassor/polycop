@@ -91,7 +91,7 @@ extension AppModel {
         guard id != busyEntry, !isShuttingDown, let entry = entry(id),
             entry.paragraphs.indices.contains(index), entry.paragraphs[index].text != text
         else { return }
-        remember(entry, before: .typing)
+        if TypingBuffer.beginsCorrection(of: id) { remember(entry, before: .typing) }
         updateEntry(id, whileTyping: true) { $0.edit(paragraphAt: index, text: text) }
     }
 

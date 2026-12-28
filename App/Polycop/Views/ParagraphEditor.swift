@@ -316,8 +316,11 @@ struct ParagraphEditor: NSViewRepresentable {
             }
         }
 
+        /// Comes as the focus leaves, and right after a change in a view that
+        /// does not have it: a drag taking out of here the text it put in
+        /// another paragraph, which still holds it. Both go together.
         func textDidEndEditing(_ notification: Notification) {
-            commit()
+            TypingBuffer.flush()
         }
 
         /// Hands the typed text to the model.

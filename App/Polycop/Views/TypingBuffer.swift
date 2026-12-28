@@ -27,9 +27,21 @@ enum TypingBuffer {
         editors[ObjectIdentifier(editor)] = nil
     }
 
+    /// The transcripts corrected by the hand over under way, nil outside one.
+    private static var corrected: Set<Entry.ID>?
+
     /// Hands every held text to the model.
     static func flush() {
+        corrected = []
+        defer { corrected = nil }
         for editor in editors.values { editor.commit() }
+    }
+
+    /// Whether a paragraph now handed over makes a correction of its own. Text
+    /// dragged into another paragraph leaves both held, and their hand over is
+    /// one move, which one undo takes back from both.
+    static func beginsCorrection(of id: Entry.ID) -> Bool {
+        corrected?.insert(id).inserted ?? true
     }
 
     /// Plain keys go on typing; anything else may act on the transcript.
