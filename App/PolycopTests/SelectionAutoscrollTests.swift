@@ -36,7 +36,7 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     var selectedBeforeLeaving: TranscriptSelection?
     // Once the first move is tracked: the row leaves the window, the pointer
     // goes up into the second paragraph, then the button is released.
-    page.window.track(supplying: { _, _, _, _ in
+    page.window.track(supplying: {
         step += 1
         switch step {
         case 1:
