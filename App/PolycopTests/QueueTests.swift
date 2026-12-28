@@ -32,8 +32,12 @@ nonisolated final class ScriptedEngine: TranscriptionEngine {
         var drains = 0
     }
     private let state: OSAllocatedUnfairLock<State>
+    /// Whether a stop waits for `release()`, as one waits for a real engine to
+    /// finish the step under way.
+    private let letsGoLate: Bool
 
-    init(holdsAt: Int? = nil, failsAt: Int? = nil) {
+    init(holdsAt: Int? = nil, failsAt: Int? = nil, letsGoLate: Bool = false) {
+        self.letsGoLate = letsGoLate
         state = OSAllocatedUnfairLock(initialState: State(holdsAt: holdsAt, failsAt: failsAt))
     }
 
@@ -58,7 +62,9 @@ nonisolated final class ScriptedEngine: TranscriptionEngine {
                 state.withLock { $0.isHolding = true }
                 defer { state.withLock { $0.holdsAt = nil } }
                 while !state.withLock({ $0.isReleased }) {
-                    try await Task.sleep(for: .milliseconds(5))
+                    // In a task of its own, which a stop does not cancel.
+                    await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
+                    if !letsGoLate { try Task.checkCancellation() }
                 }
             }
             try Task.checkCancellation()

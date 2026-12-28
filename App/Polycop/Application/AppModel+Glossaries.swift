@@ -46,10 +46,20 @@ extension AppModel {
     /// Saves what the editor holds when it differs from what it loaded, or
     /// when a failed write of that glossary waits to be retried: going back
     /// to the saved text must replace it, or Retry Saving would write back
-    /// what the user undid.
-    func saveGlossary(_ glossary: Glossary, loaded: String) throws {
-        guard glossary.text != loaded || unsavedGlossaries[glossary.name] != nil else { return }
+    /// what the user undid. A file changed in another application since is
+    /// left as it is, unless a failed write of that glossary waits: the retry
+    /// goes over it.
+    /// Returns whether there was anything to save.
+    @discardableResult
+    func saveGlossary(_ glossary: Glossary, loaded: String) throws -> Bool {
+        if unsavedGlossaries[glossary.name] == nil {
+            guard glossary.text != loaded else { return false }
+            guard !GlossaryStore.hasChanged(glossary.name, from: loaded, in: glossaryFolder) else {
+                throw GlossaryStore.ChangedElsewhere()
+            }
+        }
         try saveGlossary(glossary)
+        return true
     }
 
     /// Runs on every keystroke, so the list is patched rather than read again.

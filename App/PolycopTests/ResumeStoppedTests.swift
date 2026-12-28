@@ -134,6 +134,32 @@ private func until(_ condition: () -> Bool) async throws {
         await model.shutDown()
     }
 
+    /// The engine can take a while to let go: forced to quit meanwhile, the app
+    /// must still show, at its next launch, what the resumed job had saved.
+    @Test func aStopCutShortKeepsWhatWasSavedSinceItResumed() async throws {
+        let engine = ScriptedEngine(holdsAt: 2, letsGoLate: true)
+        let job = try Stopped(engine)
+        let (folder, id, model) = (job.folder, job.id, job.model)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let history = folder.appending(path: "History")
+        model.savedProgress.interval = .milliseconds(10)
+
+        model.resumeStopped(id)
+        try await until { HistoryStore.all(in: history).entries.first?.decoded.count == 2 }
+        model.cancel()
+        await model.finishWrites()
+        #expect(model.stage == .stopping)
+
+        let afterwards = AppModel(history: history)
+        #expect(afterwards.entry(id)?.state == .stopped)
+        #expect(
+            afterwards.entry(id)?.paragraphs.map(\.text).joined().contains("Nous commençons.")
+                == true)
+        await afterwards.finishWrites()
+        engine.release()
+        await model.shutDown()
+    }
+
     /// Stopped again before a new segment, it resumes from the same point,
     /// which the Resumed warning lists once.
     @Test func resumingTwiceFromOnePointListsItOnce() async throws {
