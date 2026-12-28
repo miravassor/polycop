@@ -11,7 +11,7 @@ import Testing
 // values, so a record written before the property existed would no longer
 // load, and the library would report it as damaged.
 
-private let records = URL(filePath: #filePath)
+let recordFixtures = URL(filePath: #filePath)
     .deletingLastPathComponent()
     .appending(path: "Fixtures/records")
 
@@ -20,15 +20,15 @@ private func folder(holding name: String, as stored: String) throws -> URL {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try FileManager.default.copyItem(
-        at: records.appending(path: name), to: folder.appending(path: stored))
+        at: recordFixtures.appending(path: name), to: folder.appending(path: stored))
     return folder
 }
 
-@Test(arguments: ["0.2.0", "0.3.0", "0.3.2", "0.4.0"])
+@Test(arguments: ["0.2.0", "0.3.0", "0.3.2", "0.4.0", "0.5.0"])
 func aTranscriptWrittenByAnEarlierReleaseStillLoads(release: String) throws {
     let name = "entry-\(release).json"
     let written = try JSONSerialization.jsonObject(
-        with: Data(contentsOf: records.appending(path: name)))
+        with: Data(contentsOf: recordFixtures.appending(path: name)))
     let id = try #require((written as? [String: Any])?["id"] as? String)
     let history = try folder(holding: name, as: id + ".json")
     defer { try? FileManager.default.removeItem(at: history) }
@@ -44,11 +44,11 @@ func aTranscriptWrittenByAnEarlierReleaseStillLoads(release: String) throws {
     // What each release added is there from that release on, and absent before.
     #expect((entry.decoded.first?.words != nil) == (release != "0.2.0"))
     #expect((entry.courseCorrections != nil) == (release != "0.2.0"))
-    #expect((entry.readingParagraph != nil) == ["0.3.2", "0.4.0"].contains(release))
-    #expect((entry.exportsWord == true) == (release == "0.4.0"))
-    #expect((entry.keepsSettings == true) == (release == "0.4.0"))
-    #expect((entry.removed != nil) == (release == "0.4.0"))
-    #expect(entry.dismissedWarnings == nil)
+    #expect((entry.readingParagraph != nil) == ["0.3.2", "0.4.0", "0.5.0"].contains(release))
+    #expect((entry.exportsWord == true) == ["0.4.0", "0.5.0"].contains(release))
+    #expect((entry.keepsSettings == true) == ["0.4.0", "0.5.0"].contains(release))
+    #expect((entry.removed != nil) == ["0.4.0", "0.5.0"].contains(release))
+    #expect((entry.dismissedWarnings != nil) == (release == "0.5.0"))
     switch release {
     case "0.2.0": #expect(entry.state == .stopped)
     case "0.3.0": #expect(entry.state == .failed("The model could not be read."))
@@ -77,7 +77,7 @@ func aTranscriptWrittenByAnEarlierReleaseStillLoads(release: String) throws {
 private func changed(_ change: (inout [String: Any]) -> Void) throws -> URL {
     var record = try #require(
         JSONSerialization.jsonObject(
-            with: Data(contentsOf: records.appending(path: "entry-0.3.2.json")))
+            with: Data(contentsOf: recordFixtures.appending(path: "entry-0.3.2.json")))
             as? [String: Any])
     change(&record)
     let id = try #require(record["id"] as? String)
@@ -195,14 +195,14 @@ func aDamagedRecordIsNotTakenForANewerOne(format: Int) throws {
 
 /// What this version writes keeps every key a release wrote, which the releases
 /// before it read, and says which version wrote it.
-@Test(arguments: ["0.2.0", "0.3.0", "0.3.2", "0.4.0"])
+@Test(arguments: ["0.2.0", "0.3.0", "0.3.2", "0.4.0", "0.5.0"])
 func rewritingARecordLosesNoKey(release: String) throws {
     let name = "entry-\(release).json"
     let read = {
         try #require(
             JSONSerialization.jsonObject(with: Data(contentsOf: $0)) as? [String: Any])
     }
-    let stored = try read(records.appending(path: name))
+    let stored = try read(recordFixtures.appending(path: name))
     let id = try #require(stored["id"] as? String)
     let history = try folder(holding: name, as: id + ".json")
     defer { try? FileManager.default.removeItem(at: history) }
@@ -321,7 +321,7 @@ func aNewerRecordIsNotTakenForADamagedOneWhenAPropertyChangedShape(key: String) 
 @Test func aDismissalIsReadFromWhatARecordHolds() throws {
     let name = "entry-0.4.0.json"
     var record = try #require(
-        JSONSerialization.jsonObject(with: Data(contentsOf: records.appending(path: name)))
+        JSONSerialization.jsonObject(with: Data(contentsOf: recordFixtures.appending(path: name)))
             as? [String: Any])
     record["dismissedWarnings"] = ["gaps", "later"]
     let entry = try JSONDecoder().decode(

@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/icon-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset=".github/icon.png">
+  <img src=".github/icon.png" alt="Polycop" width="64" height="64">
+</picture>
+
 # Polycop
 
 [![CI](https://github.com/miravassor/polycop/actions/workflows/ci.yml/badge.svg)](https://github.com/miravassor/polycop/actions/workflows/ci.yml)
