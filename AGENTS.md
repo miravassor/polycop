@@ -319,8 +319,9 @@ Every page speaks the same visual language. The shared pieces live in
   a set value leaves a file behind, and a registered one is shared by every test
   running at once.
 * A test that waits for asynchronous work polls for its result with a bound, as
-  `open(_:)` in `PlayerTests` does, rather than sleeping a fixed time: tests run in
-  parallel, and on CI they keep the main actor busy for seconds.
+  `open(_:)` in `PlayerTests` does, rather than sleeping a fixed time: CI's machines
+  are slow. `Tools/test.sh` runs one test at a time, since they share one app, its
+  main thread and its windows; run from Xcode, they all start together.
 * A test that fails once without a known cause becomes an issue. Running it again
   until it passes hides the bug it found.
 * Player tests check what was asked, which the player shows at once, not what the
