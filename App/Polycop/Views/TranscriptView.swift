@@ -118,6 +118,9 @@ struct TranscriptView: View {
                     .onChange(of: visibleHeight(viewport), initial: true) { _, height in
                         takeJumps(in: view, height: height)
                     }
+                    .onChange(of: reducesMotion) {
+                        takeJumps(in: view, height: visibleHeight(viewport))
+                    }
                     // It holds this view, and so the navigation that holds it.
                     .onDisappear { navigation.jump = { _, _ in } }
                     .onChange(of: showAtTop) { _, paragraph in
