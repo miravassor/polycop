@@ -96,7 +96,9 @@ extension AppModel {
     }
 
     /// Replaces matches as one correction, so a single undo takes all of them back.
+    /// The matches are places in the text as it is once typing is handed over.
     func replace(_ id: Entry.ID, matches: [TranscriptSearch.Match], with replacement: String) {
+        TypingBuffer.flush()
         guard id != busyEntry, !isShuttingDown, let entry = entry(id) else { return }
         var replaced = entry
         guard replaced.replace(matches, with: replacement) else { return }
@@ -124,6 +126,7 @@ extension AppModel {
     /// Steps one correction back, as far as the text the engine wrote. A
     /// revert stepped back brings back the course corrections it cleared.
     func undo(_ id: Entry.ID) {
+        TypingBuffer.flush()
         guard id != busyEntry, !isShuttingDown, var steps = undoSteps[id],
             let previous = steps.popLast()
         else { return }
@@ -140,6 +143,7 @@ extension AppModel {
     /// Throws every correction away and shows the transcript as it came out of
     /// the engine. The recording and the exports already written are untouched.
     func revert(_ id: Entry.ID) {
+        TypingBuffer.flush()
         guard id != busyEntry, !isShuttingDown, let entry = entry(id), entry.isEdited else {
             return
         }
@@ -174,6 +178,7 @@ extension AppModel {
     /// without losing the first. Nothing is transcribed again.
     @discardableResult
     func duplicate(_ id: Entry.ID) -> Entry.ID? {
+        TypingBuffer.flush()
         guard !isShuttingDown, id != busyEntry, let entry = entry(id),
             entry.state != .waiting, entry.state != .running
         else { return nil }
@@ -200,6 +205,7 @@ extension AppModel {
     }
 
     func putBackCredits(_ id: Entry.ID) {
+        TypingBuffer.flush()
         guard !isShuttingDown, let entry = entry(id), canRebuildParagraphs(of: entry) else {
             return
         }

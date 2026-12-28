@@ -99,6 +99,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * With a recording that needs a decoded copy, such as Ogg or WMA, a point chosen on the timeline while the copy is made stays under the playhead, with its time, rather than going back to where you left the transcript until the recording opens. Previous and Next Paragraph and the 5 second skips move from that point meanwhile, in the player as in the Playback menu, and leaving the transcript keeps it as where you left off.
 * A recording that needs a decoded copy, such as Ogg or WMA, no longer waits to open while another recording is prepared to be transcribed, or to have its repeats transcribed again.
 * With the cursor following playback, it no longer leaves a paragraph in the middle of your typing, where the rest of your words landed in another paragraph.
+* A button pressed with VoiceOver or Voice Control just after typing acts on the text with what you typed. It could leave the last words out of a copy or an export, drop them, or take back a Replace All in that paragraph.
 
 ## 0.4.0 (2026-10-03)
 

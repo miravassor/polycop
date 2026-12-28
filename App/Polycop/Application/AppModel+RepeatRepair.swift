@@ -18,6 +18,7 @@ extension AppModel {
     /// removal, which clears repetition loops. The rest of the transcript is
     /// left exactly as it is.
     func repairRepeats(_ id: Entry.ID) {
+        TypingBuffer.flush()
         guard !isShuttingDown, !stage.isBusy, busyEntry == nil, let entry = entry(id),
             canRepairRepeats(of: entry)
         else { return }

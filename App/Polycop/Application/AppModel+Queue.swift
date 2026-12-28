@@ -138,6 +138,7 @@ extension AppModel {
     /// the page holds now. Its samples are gone, so the recording is converted
     /// again.
     func resumeStopped(_ id: Entry.ID) {
+        TypingBuffer.flush()
         refreshInstalled()
         guard let entry = entry(id), canResume(entry) else { return }
         failure = nil

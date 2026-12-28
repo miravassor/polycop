@@ -88,6 +88,7 @@ extension AppModel {
 
     @discardableResult
     func retrySavingHistory() async -> Bool {
+        TypingBuffer.flush()
         savePending()
         for glossary in Array(unsavedGlossaries.values) {
             try? saveGlossary(glossary)
