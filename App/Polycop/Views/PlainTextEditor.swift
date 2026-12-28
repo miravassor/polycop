@@ -40,8 +40,9 @@ struct PlainTextEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.text = $text
-        // The binding does not have an accent still waiting for its letter.
-        if context.coordinator.view?.hasMarkedText() != true { context.coordinator.show(text) }
+        // Only a text given since: an accent waiting for its letter is in the
+        // view and not yet in the binding.
+        if text != context.coordinator.shown { context.coordinator.show(text) }
     }
 
     /// A form proposes no height: the editor is then as tall as its text, and
@@ -62,6 +63,8 @@ struct PlainTextEditor: NSViewRepresentable {
         var text: Binding<String>
         weak var view: NSTextView?
         private let undo = UndoManager()
+        /// The binding's text, as last sent or shown.
+        private(set) var shown = ""
 
         init(text: Binding<String>) {
             self.text = text
@@ -92,6 +95,7 @@ struct PlainTextEditor: NSViewRepresentable {
         /// Shows a text that was not typed here. What there is to undo was typed
         /// in the text shown until now, and does not fit this one.
         func show(_ new: String) {
+            shown = new
             guard let view, view.string != new else { return }
             view.breakUndoCoalescing()
             view.string = new

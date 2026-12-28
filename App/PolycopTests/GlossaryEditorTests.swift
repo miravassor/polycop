@@ -18,7 +18,7 @@ private func tableView(in view: NSView) -> NSTableView? {
 }
 
 @MainActor
-private func waitForTextView(
+func waitForTextView(
     in view: NSView, matching expected: String
 ) async throws -> NSTextView {
     for _ in 0..<500 {
