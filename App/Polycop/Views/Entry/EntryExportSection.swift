@@ -115,8 +115,14 @@ struct EntryExportSection: View {
     /// The save panel every Mac application uses, so the user chooses the name
     /// and the place, and macOS is what asks before replacing a file. The
     /// format and its choices are set before, in the inspector; the name shows
-    /// the extension they give.
+    /// the extension they give. It is a sheet on the transcript's window, so
+    /// the rest of the app goes on meanwhile.
     static func exportAs(_ entry: Entry, with model: AppModel) {
+        // Not `NSApp.mainWindow`, which can be Settings or the video's window,
+        // or none while the app is not active.
+        // AppKit documents that a sheet asked for over another waits its turn: a
+        // second export would open after the first.
+        guard let window = model.layout.window, window.attachedSheet == nil else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = Transcript.suggestedName(
             for: entry.name, of: entry.recording, partial: entry.isPartial)
@@ -129,8 +135,11 @@ struct EntryExportSection: View {
             }
         panel.directoryURL = entry.location.deletingLastPathComponent()
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        model.export(entry.id, to: destination)
+        let id = entry.id
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let destination = panel.url else { return }
+            model.export(id, to: destination)
+        }
     }
 }
 

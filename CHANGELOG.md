@@ -33,6 +33,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Writing Tools are off in a transcript's paragraphs for now.
 * New Transcription no longer shows a Language row for MOSS and Voxtral, which detect the language themselves, and a recording waiting its turn no longer names a language its model ignores.
 * Warnings and failures are centred, closer to their icon, and take less room. On a transcript each sits in a capsule above the text, and several warnings gather into one capsule that opens their list, so the text stays in place.
+* Export… asks where to save in a panel attached to the window, rather than one that floats on its own and holds up the whole app.
 * Locate Recording… now opens attached to the transcript's window, like the rest of the app's file choosers, and reports any error on that transcript.
 * A failure has the same red symbol wherever it shows, in the library too.
 * A paragraph's flag lines up under its time, with the mark of a resumed transcription beside it.
@@ -51,6 +52,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The page's tools are in the toolbar, in one group with no title beside them, so they fit above the text of a split screen window. The window is named after the open transcript in the Window menu.
 * The text keeps a reading width of about 75 characters a line, so a wide window adds margins.
 * Section headers in the Keyboard Shortcuts window and the Glossaries sheet are in title case, as macOS 26 writes them.
+* The app icon is a layered Liquid Glass icon, with default, dark, clear and tinted appearances on macOS 26 and later.
 * Playback steps back 1 second when it resumes after a pause, rather than 1.5, enough to hear the last words again. A step back chosen in Settings stays as it was.
 * Stop sent by the Mac's media controls keeps the playhead where it was, as Stop in the Playback menu does, and Play starts there again.
 * The widths of the library and the inspector, whether the library shows, and Compare are remembered across launches. Narrowing a window into split screen folds the inspector first and then the library to keep the page readable, and brings them back when the window widens.
@@ -70,6 +72,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 
+* Exporting an imported or automatically detected transcript with Remove filler words on keeps words such as "um" and "hum" when the transcript does not read as French or English.
+* Remove filler words keeps a sound with a capital after its first letter, such as "HMM" or the unit "mH".
 * Command-F and Command-Option-F open Find on a transcript, and Command-plus and Command-minus change the size of its text. They are now in the Edit menu, under Find, and in the View menu.
 * While a sheet or an alert is open, the menu commands of the window behind wait for it to close: Command-F, Command-N or Command-S no longer act on the page under it.
 * The play symbol over a video sits optically centred inside its circle.
@@ -93,6 +97,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A course correction no longer matches inside words containing extended Unicode letters or digits, such as mathematical italic letters.
 * A transcript resumed twice from the same point, with no new text in between, lists that point once under "Resumed part way" rather than twice, as it now does a point an earlier version stored twice.
 * With a recording that needs a decoded copy, such as Ogg or WMA, a point chosen on the timeline while the copy is made stays under the playhead, with its time, rather than going back to where you left the transcript until the recording opens. Previous and Next Paragraph and the 5 second skips move from that point meanwhile, in the player as in the Playback menu, and leaving the transcript keeps it as where you left off.
+* A recording that needs a decoded copy, such as Ogg or WMA, no longer waits to open while another recording is prepared to be transcribed, or to have its repeats transcribed again.
 
 ## 0.4.0 (2026-10-03)
 
