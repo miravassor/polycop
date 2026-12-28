@@ -141,3 +141,23 @@ private func anActionWithNoEventTakesTheTextAsTyped(_ action: Action) async thro
     #expect(taken?.contains(typed) == true)
     await library.close()
 }
+
+/// Hand overs that keep coming within the second the write waits for still
+/// reach the disk.
+@MainActor
+@Test func textThatKeepsComingIsWrittenAllTheSame() async throws {
+    let library = try Library(for: .replace)
+    let (model, id) = (library.model, library.id)
+    model.longestSaveWait = .milliseconds(200)
+    let written = { HistoryStore.all(in: library.history).entries.first?.paragraphs.first?.text }
+    let before = try #require(written())
+
+    var keys = 0
+    while keys < 200, written() == before {
+        keys += 1
+        model.edit(id, paragraphAt: 0, text: before + String(repeating: "a", count: keys))
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(written() != before)
+    await library.close()
+}

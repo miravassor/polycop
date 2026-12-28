@@ -133,7 +133,7 @@ private final class FocusableControl: NSControl {
 /// model has not received, or text being composed, nor within it: the keys
 /// that follow would land where it took the cursor.
 @MainActor
-@Test func playbackLeavesTheCursorWhereTheReaderTypes() {
+@Test func playbackLeavesTheCursorWhereTheReaderTypes() async throws {
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
         backing: .buffered, defer: false)
@@ -161,8 +161,9 @@ private final class FocusableControl: NSControl {
     typed.follow(NSRange(location: 0, length: 3))
     #expect(typed.selectedRange() == atTheKeys)
 
-    // Handed over: the cursor goes with the word again.
+    // Handed over, and a pause after the key: the cursor goes with the word again.
     coordinator.commit()
+    try await Task.sleep(for: TypingBuffer.pause)
     other.follow(NSRange(location: 3, length: 5))
     #expect(window.firstResponder === other)
 
@@ -173,6 +174,49 @@ private final class FocusableControl: NSControl {
     typed.follow(NSRange(location: 0, length: 7))
     #expect(window.firstResponder === other)
     #expect(other.hasMarkedText())
+}
+
+/// Typing that never stops for a pause reaches the model all the same, and
+/// playback still leaves the cursor where the reader types once it has.
+@MainActor
+@Test func typingWithoutAPauseReachesTheModelAndKeepsTheCursor() async throws {
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    let typed = ParagraphEditor.makeTextView()
+    let other = ParagraphEditor.makeTextView()
+    other.string = "Le cours commence."
+    typed.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+    other.frame = NSRect(x: 0, y: 150, width: 300, height: 100)
+    window.contentView?.addSubview(typed)
+    window.contentView?.addSubview(other)
+    var lastKey = ContinuousClock.now
+    // Set once a hand over comes while the keys do: whether the cursor stayed.
+    var stayed: Bool?
+    let editor = ParagraphEditor(
+        text: "", original: "", size: 13, isEditable: true,
+        edit: { _ in
+            guard lastKey.duration(to: .now) < TypingBuffer.pause else { return }
+            other.follow(NSRange(location: 3, length: 5))
+            stayed = window.firstResponder === typed
+        })
+    let coordinator = editor.makeCoordinator()
+    coordinator.longestWait = .milliseconds(200)
+    typed.delegate = coordinator
+    window.makeFirstResponder(typed)
+
+    for _ in 0..<200 where stayed == nil {
+        lastKey = .now
+        typed.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(stayed == true)
+
+    // Once a pause follows the last key, the cursor goes with the word heard.
+    coordinator.commit()
+    try await Task.sleep(for: TypingBuffer.pause)
+    other.follow(NSRange(location: 3, length: 5))
+    #expect(window.firstResponder === other)
 }
 
 /// After a jump, the row being edited is hidden with the cursor in it; the

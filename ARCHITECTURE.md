@@ -80,8 +80,9 @@ chosen documents itself, through `Documents`.
 * Views keep only presentation state (`@State`: hover, popovers, scroll
   frames). What must survive a view going away belongs to `AppModel`.
 * Text being typed lives in the paragraph's `NSTextView` until
-  `TypingBuffer` hands it over, after a pause or before anything else reads
-  the transcript.
+  `TypingBuffer` hands it over, after a pause, before anything else reads the
+  transcript, or once it has waited `TypingBuffer.longestWait` while the typing
+  goes on. The write to disk waits for a pause of its own, no longer than that.
 
 ## Concurrency
 

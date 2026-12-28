@@ -6,7 +6,7 @@ import Foundation
 /// text, edits, and export state.
 ///
 /// Every change is written to disk immediately, except typing and where the
-/// reader left the transcript, which are written after a pause (see
+/// reader left the transcript, which are written a little later (see
 /// `AppModel.updateEntry`). The audio file itself is not copied; playback
 /// reads it from its original location.
 nonisolated struct Entry: Identifiable, Equatable, Codable, Sendable {

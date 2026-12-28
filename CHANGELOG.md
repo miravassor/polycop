@@ -101,6 +101,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * With the cursor following playback, it no longer leaves a paragraph in the middle of your typing, where the rest of your words landed in another paragraph.
 * A button pressed with VoiceOver or Voice Control just after typing acts on the text with what you typed. It could leave the last words out of a copy or an export, drop them, or take back a Replace All in that paragraph.
 * Replace and Replace All, clicked just after typing, replace in the text as typed, rather than at places found before the last words.
+* Typing that never pauses is saved too, every 10 seconds or so. Before, none of it reached the disk until you stopped, so a crash lost it all.
 
 ## 0.4.0 (2026-10-03)
 

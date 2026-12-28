@@ -10,6 +10,10 @@ import AppKit
 enum TypingBuffer {
     /// How long typing waits before reaching the model on its own.
     static let pause: Duration = .milliseconds(500)
+    /// The longest typed text waits to reach the model, and then the disk,
+    /// while the typing goes on without the pause either waits for: a crash
+    /// loses what waits.
+    static let longestWait: Duration = .seconds(10)
     private static var editors: [ObjectIdentifier: ParagraphEditor.Coordinator] = [:]
     private static var isWatching = false
 

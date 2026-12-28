@@ -357,10 +357,10 @@ final class WordTextView: NSTextView {
         super.selectAll(sender)
     }
 
-    /// Whether the reader is typing here: text the model has not received yet,
-    /// or text being composed, such as an accent waiting for its letter.
+    /// Whether the reader is typing here, text being composed, such as an
+    /// accent waiting for its letter, included.
     private var isBeingTypedIn: Bool {
-        hasMarkedText() || (delegate as? ParagraphEditor.Coordinator)?.pending != nil
+        hasMarkedText() || (delegate as? ParagraphEditor.Coordinator)?.isBeingTypedIn == true
     }
 
     /// Takes the cursor to the end of `word`, the one being heard, while the
