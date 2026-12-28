@@ -37,7 +37,7 @@ struct ParagraphEditor: NSViewRepresentable {
     /// Text selected across paragraphs, whose part here the text view draws.
     var pageSelection: PageSelection?
     /// The page's cursor, which the text view tells of a click holding the
-    /// cursor and of the cursor hidden with its row.
+    /// cursor and of the cursor gone with its row.
     var cursor: ParagraphCursor?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }

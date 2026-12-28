@@ -31,10 +31,10 @@ extension WordTextView {
             replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
-    /// A row scrolled past between two frames leaves the window without having
-    /// been hidden (seen on macOS 27.0.1). AppKit then gives the focus to the
-    /// window, where a press of undo would be lost: the page takes it first,
-    /// as `viewDidHide` has it do.
+    /// A row far out of sight may leave the window without having been hidden
+    /// (seen on macOS 27.0.1). AppKit then gives the focus to the window, where
+    /// a press of undo would be lost: the page takes it first, as `viewDidHide`
+    /// has it do. AppKit does not try again here, so nothing is to be refused.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         guard newWindow == nil, let window, window.firstResponder === self,

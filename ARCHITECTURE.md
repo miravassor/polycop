@@ -162,7 +162,7 @@ one decision it makes for a recording.
   takes the player's height, a content inset SwiftUI gives the scroll view, as
   the foot of the text (tried on macOS 26, not on 14 and 15). The lazy list
   hides a row scrolled out of sight and takes it out of the window about a
-  screen further, or at once when it is passed between two frames, while AppKit
+  screen further, or at times without hiding it first, while AppKit
   goes on tracking a drag in it, so
   `WordTextView` asks the scroll view it was in at the press rather than its
   own ancestors. The

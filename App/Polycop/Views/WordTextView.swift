@@ -63,7 +63,7 @@ final class WordTextView: NSTextView {
     }
 
     /// The cursor of this view's page, which keeps whether a click holds the
-    /// cursor where the reader put it and whether its row was hidden with it.
+    /// cursor where the reader put it and whether its row went with it.
     weak var cursor: ParagraphCursor?
 
     override func mouseDown(with event: NSEvent) {
