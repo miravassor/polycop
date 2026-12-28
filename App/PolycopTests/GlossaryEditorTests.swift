@@ -238,11 +238,11 @@ private func withGlossaryEditor(
 
         // Sent from the text view being typed in on up, as Command-Z is.
         #expect(try #require(editor.window).makeFirstResponder(editor))
-        #expect(editor.tryToPerform(Selector(("undo:")), with: nil))
+        #expect(editor.tryToPerform(NSSelectorFromString("undo:"), with: nil))
         #expect(editor.string == "Descartes")
         try await expectSaved(["Descartes"], in: glossaries)
 
-        #expect(editor.tryToPerform(Selector(("redo:")), with: nil))
+        #expect(editor.tryToPerform(NSSelectorFromString("redo:"), with: nil))
         #expect(editor.string == "Descartes\nSpinoza")
         try await expectSaved(["Descartes\nSpinoza"], in: glossaries)
     }
