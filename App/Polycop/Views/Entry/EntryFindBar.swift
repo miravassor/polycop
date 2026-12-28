@@ -169,18 +169,9 @@ struct EntryFindBar: View {
                 .onSubmit(replaceCurrentMatch)
             Button("Replace", action: replaceCurrentMatch)
                 .disabled(find.current == nil || isRunning)
-            Button("Replace All") {
-                if find.remembersReplacement {
-                    model.remember(
-                        CourseCorrection(
-                            text: find.query.trimmingCharacters(in: .whitespacesAndNewlines),
-                            replacement: find.replacement),
-                        forCourseOf: entry.id)
-                }
-                model.replace(entry.id, matches: find.matches, with: find.replacement)
-            }
-            .disabled(find.matches.isEmpty || isRunning)
-            .help("Replace every result. Undo Last Correction takes them all back.")
+            Button("Replace All", action: replaceAll)
+                .disabled(find.matches.isEmpty || isRunning)
+                .help("Replace every result. Undo Last Correction takes them all back.")
             if let course = entry.glossary {
                 Toggle("Remember for \(course)", isOn: $find.remembersReplacement)
                     .toggleStyle(.checkbox)
@@ -189,7 +180,30 @@ struct EntryFindBar: View {
         }
     }
 
-    private func replaceCurrentMatch() {
+    /// Hands typing over and searches the text as it then is. A button can be
+    /// pressed before the model has the last keys, and the results found
+    /// earlier are then places in older text.
+    private func searchTextAsTyped() {
+        TypingBuffer.flush()
+        guard let paragraphs = model.entry(entry.id)?.paragraphs else { return }
+        find.refresh(in: paragraphs, startingOver: false)
+    }
+
+    /// Internal so that tests press it, as `replaceCurrentMatch`.
+    func replaceAll() {
+        searchTextAsTyped()
+        if find.remembersReplacement {
+            model.remember(
+                CourseCorrection(
+                    text: find.query.trimmingCharacters(in: .whitespacesAndNewlines),
+                    replacement: find.replacement),
+                forCourseOf: entry.id)
+        }
+        model.replace(entry.id, matches: find.matches, with: find.replacement)
+    }
+
+    func replaceCurrentMatch() {
+        searchTextAsTyped()
         guard let current = find.current else { return }
         model.replace(entry.id, matches: [current], with: find.replacement)
         guard let paragraphs = model.entry(entry.id)?.paragraphs else { return }

@@ -9,6 +9,20 @@ private let clip = URL(filePath: #filePath)
     .deletingLastPathComponent()
     .appending(path: "Fixtures/formats/clip.wav")
 
+/// Leaves `text` held in an editor of the paragraph, as typing does, its pause
+/// put off, so that nothing but a hand over gives it to the model.
+@MainActor
+func holdTyping(_ text: String, inParagraph index: Int, of id: Entry.ID, in model: AppModel) {
+    let editor = ParagraphEditor(
+        text: "", original: "", size: 13, isEditable: true,
+        edit: { model.edit(id, paragraphAt: index, text: $0) })
+    let coordinator = editor.makeCoordinator()
+    let view = WordTextView()
+    view.string = text
+    coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: view))
+    coordinator.commitAfterPause?.cancel()
+}
+
 /// The actions of `AppModel` that read or rewrite the text.
 private nonisolated enum Action: Sendable {
     case replace, undo, revert, putBackCredits, resume, repair
@@ -57,21 +71,6 @@ private struct Library {
 
     var text: String? { model.entry(id)?.paragraphs.first?.text }
 
-    /// Types at the end of the first paragraph, as its editor holds it, the
-    /// pause put off, so that nothing but a hand over gives it to the model.
-    func type(_ typed: String) throws {
-        let before = try #require(text)
-        let editor = ParagraphEditor(
-            text: before, original: before, size: 13, isEditable: true,
-            edit: { [model, id] in model.edit(id, paragraphAt: 0, text: $0) })
-        let coordinator = editor.makeCoordinator()
-        let view = WordTextView()
-        view.string = before + typed
-        coordinator.textDidChange(
-            Notification(name: NSText.didChangeNotification, object: view))
-        coordinator.commitAfterPause?.cancel()
-    }
-
     func close() async {
         await model.shutDown()
         try? FileManager.default.removeItem(at: folder)
@@ -89,7 +88,7 @@ private func anActionWithNoEventRewritesTheTextAsTyped(_ action: Action) async t
     let matches = TranscriptSearch.matches(
         in: model.entry(id)?.paragraphs ?? [], query: "Bonjour")
 
-    try library.type(" Merci.")
+    holdTyping(before + " Merci.", inParagraph: 0, of: id, in: model)
     switch action {
     case .replace: model.replace(id, matches: matches, with: "Salut")
     case .undo: model.undo(id)
@@ -122,7 +121,7 @@ private func anActionWithNoEventTakesTheTextAsTyped(_ action: Action) async thro
     let (model, id) = (library.model, library.id)
     let typed = try #require(library.text) + " Merci."
 
-    try library.type(" Merci.")
+    holdTyping(typed, inParagraph: 0, of: id, in: model)
     let taken: String?
     switch action {
     case .duplicate:

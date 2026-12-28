@@ -100,6 +100,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A recording that needs a decoded copy, such as Ogg or WMA, no longer waits to open while another recording is prepared to be transcribed, or to have its repeats transcribed again.
 * With the cursor following playback, it no longer leaves a paragraph in the middle of your typing, where the rest of your words landed in another paragraph.
 * A button pressed with VoiceOver or Voice Control just after typing acts on the text with what you typed. It could leave the last words out of a copy or an export, drop them, or take back a Replace All in that paragraph.
+* Replace and Replace All, clicked just after typing, replace in the text as typed, rather than at places found before the last words.
 
 ## 0.4.0 (2026-10-03)
 
