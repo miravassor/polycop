@@ -83,6 +83,25 @@ nonisolated enum GlossaryStore {
             to: location(of: glossary.name, in: folder), atomically: true, encoding: .utf8)
     }
 
+    struct ChangedElsewhere: LocalizedError {
+        var errorDescription: String? {
+            String(
+                localized:
+                    "This glossary was changed in another application and is shown as it is now. What you just typed was not kept."
+            )
+        }
+    }
+
+    /// Whether the glossary's file no longer reads as `text`, as after an edit
+    /// in another application. One that is gone has nothing to lose.
+    static func hasChanged(_ name: String, from text: String, in folder: URL = directory) -> Bool {
+        let file = location(of: name, in: folder)
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
+            return false
+        }
+        return (try? contents(of: file)) != text
+    }
+
     /// Moves the file to the Trash rather than deleting it outright, since a
     /// glossary is typed by hand and cannot be downloaded again.
     static func delete(named name: String, in folder: URL = directory) throws {

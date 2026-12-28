@@ -118,6 +118,31 @@ private func withGlossaryEditor(
     }
 }
 
+/// Typing in a glossary changed in another application meanwhile shows the file
+/// as it is now, where the next edit is saved.
+@MainActor
+@Test func glossaryEditorShowsAFileChangedInAnotherApplication() async throws {
+    let course = Glossary(name: "Philosophie", text: "Descartes")
+    try await withGlossaryEditor(glossaries: [course]) { glossaries, controller in
+        let editor = try await waitForTextView(in: controller.view, matching: "Descartes")
+        let changed = "Descartes\nPascal"
+        try GlossaryStore.save(Glossary(name: "Philosophie", text: changed), in: glossaries)
+
+        editor.insertText("X", replacementRange: NSRange(location: 0, length: 0))
+        let shown = try await waitForTextView(in: controller.view, matching: changed)
+        #expect(GlossaryStore.all(in: glossaries).glossaries.first?.text == changed)
+
+        let end = (changed as NSString).length
+        shown.insertText("\nSpinoza", replacementRange: NSRange(location: end, length: 0))
+        for _ in 0..<500
+        where GlossaryStore.all(in: glossaries).glossaries.first?.text == changed {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(
+            GlossaryStore.all(in: glossaries).glossaries.first?.text == changed + "\nSpinoza")
+    }
+}
+
 /// When no glossary is active on the model, the sheet selects the first course
 /// alphabetically.
 @MainActor

@@ -243,8 +243,16 @@ struct GlossaryEditor: View {
 
     private func select(_ name: String?) {
         guard save() else { return }
-        selection = name
-        loaded = name.flatMap { model.glossary(named: $0)?.text } ?? ""
+        show(name)
+        problem = nil
+    }
+
+    /// Reads the glossary from its file, and closes the editor on one that
+    /// cannot be read: typing there would replace it.
+    private func show(_ name: String?) {
+        let glossary = name.flatMap { model.glossary(named: $0) }
+        selection = glossary?.name
+        loaded = glossary?.text ?? ""
         text = loaded
     }
 
@@ -252,10 +260,16 @@ struct GlossaryEditor: View {
     private func save() -> Bool {
         guard let selection else { return true }
         do {
-            try model.saveGlossary(Glossary(name: selection, text: text), loaded: loaded)
+            let glossary = Glossary(name: selection, text: text)
+            // With nothing to save, as when a changed file has just been shown
+            // again, the reason given for it stays on screen.
+            if try model.saveGlossary(glossary, loaded: loaded) { problem = nil }
             loaded = text
-            problem = nil
             return true
+        } catch let error as GlossaryStore.ChangedElsewhere {
+            show(selection)
+            problem = error.localizedDescription
+            return false
         } catch {
             problem = error.localizedDescription
             return false
