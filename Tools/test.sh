@@ -59,6 +59,10 @@ cd "$ROOT"
 mkdir -p build
 log="build/$build.log"
 
+# One test at a time: they share one app, its main thread and its windows. Run
+# together, each waits for all the others, for minutes on a slow machine, and a
+# sheet one of them opens keeps another from quitting the app.
+#
 # An empty array is unbound to the bash that ships with macOS.
 run() {
     xcodebuild test \
@@ -66,6 +70,7 @@ run() {
         -scheme Polycop \
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath "build/$build" \
+        -parallel-testing-enabled NO \
         ${options[@]+"${options[@]}"} \
         SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
 }
