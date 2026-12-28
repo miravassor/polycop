@@ -129,6 +129,52 @@ private final class FocusableControl: NSControl {
     #expect(cursor.paragraph == 1)
 }
 
+/// Playback moves the cursor neither out of a paragraph holding typing the
+/// model has not received, or text being composed, nor within it: the keys
+/// that follow would land where it took the cursor.
+@MainActor
+@Test func playbackLeavesTheCursorWhereTheReaderTypes() {
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    let editor = ParagraphEditor(
+        text: "Bonjour à tous.", original: "Bonjour à tous.", size: 13, isEditable: true,
+        edit: { _ in })
+    let coordinator = editor.makeCoordinator()
+    let typed = ParagraphEditor.makeTextView()
+    let other = ParagraphEditor.makeTextView()
+    typed.delegate = coordinator
+    typed.string = "Bonjour à tous."
+    other.string = "Le cours commence."
+    typed.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+    other.frame = NSRect(x: 0, y: 150, width: 300, height: 100)
+    window.contentView?.addSubview(typed)
+    window.contentView?.addSubview(other)
+    window.makeFirstResponder(typed)
+    typed.setSelectedRange(NSRange(location: 7, length: 0))
+    let atTheKeys = NSRange(location: 8, length: 0)
+
+    typed.insertText(",", replacementRange: NSRange(location: NSNotFound, length: 0))
+    #expect(coordinator.pending != nil)
+    other.follow(NSRange(location: 3, length: 5))
+    #expect(window.firstResponder === typed)
+    typed.follow(NSRange(location: 0, length: 3))
+    #expect(typed.selectedRange() == atTheKeys)
+
+    // Handed over: the cursor goes with the word again.
+    coordinator.commit()
+    other.follow(NSRange(location: 3, length: 5))
+    #expect(window.firstResponder === other)
+
+    // Text being composed, with no editor to hold it.
+    other.setMarkedText(
+        "^", selectedRange: NSRange(location: 1, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    typed.follow(NSRange(location: 0, length: 7))
+    #expect(window.firstResponder === other)
+    #expect(other.hasMarkedText())
+}
+
 /// After a jump, the row being edited is hidden with the cursor in it; the
 /// paragraph heard then takes the cursor, which a reader who left the text
 /// with Escape does not see happen.
