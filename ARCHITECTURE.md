@@ -187,8 +187,8 @@ one decision it makes for a recording.
   `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
   model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo
   Last Correction takes back and Revert to Original clears.
-* Typing is saved after a one second pause; any other change is written at once,
-  in the background.
+* Typing is saved after a one second pause, or `TypingBuffer.longestWait` after
+  the first text waiting; any other change is written at once, in the background.
 * The player bar, floating over the foot of the text, and `SpaceToPlay` drive
   `Player`. The bar's paragraph steps and the way back to playback
   (`ParagraphSteps`, given the id and `ParagraphSteps.Facts`, which read the
