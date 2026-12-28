@@ -344,18 +344,21 @@ private struct ReleaseNotesView: View {
     }
 }
 
-#Preview("Sheet Available") {
-    UpdateSheet(updater: .previewAvailable())
-}
-
-#Preview("Notices") {
-    let optIn = Updater(defaults: MemoryDefaults(), isHostingTests: false)
-    optIn.showOptInForPreview()
-    return VStack(spacing: Spacing.block) {
-        UpdateNoticeBanner().environment(optIn)
-        UpdateNoticeBanner().environment(Updater.previewAvailable())
-        UpdateNoticeCapsule().environment(optIn)
-        UpdateNoticeCapsule().environment(Updater.previewAvailable())
+// Their made-up release exists in debug builds only.
+#if DEBUG
+    #Preview("Sheet Available") {
+        UpdateSheet(updater: .previewAvailable())
     }
-    .padding()
-}
+
+    #Preview("Notices") {
+        let optIn = Updater(defaults: MemoryDefaults(), isHostingTests: false)
+        optIn.showOptInForPreview()
+        return VStack(spacing: Spacing.block) {
+            UpdateNoticeBanner().environment(optIn)
+            UpdateNoticeBanner().environment(Updater.previewAvailable())
+            UpdateNoticeCapsule().environment(optIn)
+            UpdateNoticeCapsule().environment(Updater.previewAvailable())
+        }
+        .padding()
+    }
+#endif
