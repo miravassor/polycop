@@ -153,8 +153,8 @@ one decision it makes for a recording.
   steps and the flags act from, is the page's `ParagraphCursor`, read only by
   the edge of each row: a click into another paragraph that leaves following as
   it was runs neither `EntryText` nor the list. It also keeps, for the text views, whether a click holds the
-  cursor where the reader put it and whether the row being edited was hidden
-  with the cursor in it, for the cursor that follows playback.
+  cursor where the reader put it and whether the row being edited was hidden, or
+  taken out of the window, with the cursor in it, for the cursor that follows playback.
 * A paragraph is an `NSTextView` (`ParagraphEditor`) inside a lazy list
   (`TranscriptView`). Word times come from `WordLayout`, which places the
   engine's timed words on the corrected text with a word diff (`Edits`). A
@@ -162,7 +162,8 @@ one decision it makes for a recording.
   takes the player's height, a content inset SwiftUI gives the scroll view, as
   the foot of the text (tried on macOS 26, not on 14 and 15). The lazy list
   hides a row scrolled out of sight and takes it out of the window about a
-  screen further, while AppKit goes on tracking a drag in it, so
+  screen further, or at times without hiding it first, while AppKit
+  goes on tracking a drag in it, so
   `WordTextView` asks the scroll view it was in at the press rather than its
   own ancestors. The
   page has one selection, in the paragraph with the focus: a paragraph the
@@ -191,7 +192,7 @@ one decision it makes for a recording.
   `redo:` themselves, as `SelectionResponder` does, through `TranscriptUndo`,
   which the page's `ParagraphCursor` hands them. The window would answer them
   with nothing, so that responder also has the focus, with nothing selected,
-  after Escape and once the row being edited is hidden. In a field, those
+  after Escape and once the row being edited is hidden or gone. In a field, those
   commands are the field's own. A step tells the page where it changed the text
   (`AppModel.showStep`): `EntryText` shows it, scrolling only when none of it is
   in sight, and takes the cursor there (`ParagraphCursor.destination`) only for

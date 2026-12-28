@@ -102,6 +102,19 @@ private func stillPage(_ page: HostedPage) async throws -> Bool {
         }
     }
 
+    /// A row may leave the window without having been hidden, as SwiftUI takes
+    /// one out at times: undo stays in reach too.
+    @MainActor
+    @Test func undoWorksOnceTheParagraphEditedLeavesTheWindow() async throws {
+        try await withCorrectionOutOfSight { page in
+            try page.textView(of: 120).superview?.removeFromSuperview()
+            try #require(!(page.window.firstResponder is WordTextView))
+            #expect(press(undo, on: page) == "Undo Typing")
+            let arrives = try await cursorArrives(atTheEndOf: 0, on: page)
+            #expect(arrives)
+        }
+    }
+
     /// Escape once the paragraph edited is out of sight leaves the text as it
     /// does in sight: undo does not bring the cursor back.
     @MainActor

@@ -23,9 +23,9 @@ final class ParagraphCursor {
     /// playback. Read by the text views alone, which observe nothing.
     @ObservationIgnored var isHeld = false
 
-    /// The paragraph being edited was hidden with the cursor in it, as rows far
-    /// from playback are after a jump: the reader is still editing, and the
-    /// paragraph heard may take the cursor.
+    /// The paragraph being edited was hidden, or left the window, with the
+    /// cursor in it, as rows far from playback are after a jump: the reader is
+    /// still editing, and the paragraph heard may take the cursor.
     @ObservationIgnored var isLost = false
 
     /// Undo and redo of the open transcript, which Edit's commands reach from
@@ -33,7 +33,8 @@ final class ParagraphCursor {
     @ObservationIgnored var undo: TranscriptUndo?
 
     /// Has the focus once the reader leaves a paragraph, in either column, or
-    /// its row is hidden, so that undo stays in reach. Set by `SelectionHolder`.
+    /// its row is hidden or gone, so that undo stays in reach. Set by
+    /// `SelectionHolder`.
     @ObservationIgnored weak var responder: SelectionResponder?
 
     /// Where an undo changed the text, with the text its paragraph then has:
