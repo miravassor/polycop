@@ -193,18 +193,26 @@ extension AppScene {
         } act: { window in
             makeRoomForLibrary(in: window)
         },
+        // The states of an update are set by hand, which only a Debug build
+        // exposes, as the page's Find above.
         AppScene(name: "update-notice") { stage in
             stage.finish(stage.first)
             stage.model.pane = .entry(stage.first)
-            stage.updater.showAvailableForPreview()
+            #if DEBUG
+                stage.updater.showAvailableForPreview()
+            #endif
         },
         AppScene(name: "update-opt-in") { stage in
             stage.finish(stage.first)
             stage.model.pane = .entry(stage.first)
-            stage.updater.showOptInForPreview()
+            #if DEBUG
+                stage.updater.showOptInForPreview()
+            #endif
         },
         AppScene(name: "update-notice-banner") { stage in
-            stage.updater.showAvailableForPreview()
+            #if DEBUG
+                stage.updater.showAvailableForPreview()
+            #endif
         },
     ]
 
