@@ -151,7 +151,10 @@ private func playerOfItsOwn() throws -> Player {
     for _ in 0..<100 where !(model.player.isOpen && model.player.duration > 0) {
         try await Task.sleep(for: .milliseconds(50))
     }
-    try #require(model.player.isOpen)
+    try #require(model.player.isOpen && model.player.duration > 0)
+    // Back to the first paragraph, which the recording may have played past
+    // by the time a busy machine gets here.
+    RemoteAction.seek(0).apply(to: model.player)
 
     RemoteAction.step(1).apply(to: model.player)
     #expect(model.player.position == starts[1] - 0.5)

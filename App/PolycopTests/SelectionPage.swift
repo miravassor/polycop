@@ -122,7 +122,7 @@ struct SelectionPage {
             let release = event(.leftMouseUp, at: point)
         else { return }
         var index = 0
-        window.track(supplying: { _, _, _, _ in
+        window.track(supplying: {
             guard index < moves.count else { return release }
             defer { index += 1 }
             return moves[index]
@@ -155,7 +155,7 @@ func press(at point: NSPoint, modifiers: NSEvent.ModifierFlags = [], in window: 
             pressure: type == .leftMouseDown ? 1 : 0)
     }
     guard let press = event(.leftMouseDown), let release = event(.leftMouseUp) else { return }
-    window.track(supplying: { _, _, _, _ in release }) {
+    window.track(supplying: { release }) {
         NSApp.sendEvent(press)
     }
 }
