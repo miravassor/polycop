@@ -77,8 +77,8 @@ private struct Library {
     }
 }
 
-/// VoiceOver and Voice Control press a button with no mouse, key or menu, so
-/// only the action itself can hand typing over before it looks at the text.
+/// Each action hands typing over itself, whatever led to it: a button that
+/// VoiceOver or Voice Control presses comes with no mouse, key or menu to.
 @MainActor
 @Test(arguments: Action.rewriting)
 private func anActionWithNoEventRewritesTheTextAsTyped(_ action: Action) async throws {

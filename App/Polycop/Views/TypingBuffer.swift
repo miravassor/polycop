@@ -4,9 +4,10 @@ import AppKit
 
 /// Typing held in paragraph editors before the model has it. A click, a
 /// shortcut, a menu or quitting hands it over first, so whatever reads a
-/// transcript reads what was typed. VoiceOver and Voice Control press a button
-/// with none of these, so the actions of `AppModel` that read or rewrite the
-/// text call `flush()` before they look at it.
+/// transcript reads what was typed. VoiceOver and Voice Control can press a
+/// button with none of these, so each action of `AppModel` that reads or
+/// rewrites the text calls `flush()` first, those a menu has handed over for
+/// included.
 enum TypingBuffer {
     /// How long typing waits before reaching the model on its own.
     static let pause: Duration = .milliseconds(500)
