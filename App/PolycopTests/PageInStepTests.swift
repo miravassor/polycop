@@ -35,14 +35,13 @@ private func lesson(after credits: Bool = false) -> Entry {
 
 /// What the page shows of each paragraph is what the record holds, once the
 /// page has drawn the change. A busy machine can delay the drawing, so the
-/// page is given a few seconds unless `bound` says otherwise.
+/// page is given a few seconds.
 @MainActor
 private func expectInStep(
-    _ page: HostedPage, within bound: Duration = .seconds(5),
-    sourceLocation: SourceLocation = #_sourceLocation
+    _ page: HostedPage, sourceLocation: SourceLocation = #_sourceLocation
 ) async throws {
     await turns(2)
-    let deadline = ContinuousClock.now + bound
+    let deadline = ContinuousClock.now + .seconds(5)
     while page.shown != page.held, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(50))
     }
@@ -107,23 +106,21 @@ private func expectInStep(
     }
 }
 
-/// A revert in the same turn as the handover leaves the typing on screen: the
-/// row is compared by its paragraph, which comes back to the text it last
-/// drew, so its text view is not given the record's text again. In the app a
-/// menu or a dialog comes between the two, and the page draws the handover
-/// first.
+/// A shortcut hands typing over and takes it back in the same turn: the
+/// paragraph comes back to the text it last drew, and shows it.
 @MainActor
-@Test func aRevertInTheTurnOfTheHandoverShowsWhatTheRecordHolds() async throws {
+@Test(arguments: [AppModel.undo, AppModel.revert])
+func typingTakenBackInTheTurnOfItsHandOverLeavesThePage(
+    _ takeBack: @MainActor (AppModel) -> (Entry.ID) -> Void
+) async throws {
     try await withHostedPage(lesson()) { page in
         try await page.open()
+        let before = page.held
         try page.type(" corrigé", inParagraph: 1)
         page.handOver()
-        page.model.revert(page.id)
-        // The page has drawn the revert in the turns the check waits for, and
-        // the typing stays however long it waits after: half a second.
-        await withKnownIssue("The typing stays on screen, the record holds the original") {
-            try await expectInStep(page, within: .milliseconds(500))
-        }
+        takeBack(page.model)(page.id)
+        #expect(page.held == before)
+        try await expectInStep(page)
     }
 }
 
@@ -155,7 +152,7 @@ private func compose(_ accent: String, in view: WordTextView) {
         #expect(view.hasMarkedText())
         #expect(view.string == before + "r^")
         #expect(view.selectedRange().location == (view.string as NSString).length)
-        #expect(view.undoManager?.canUndo == true)
+        #expect(page.model.canUndo(page.id))
 
         view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
         #expect(view.string == before + "rê")
@@ -220,14 +217,14 @@ private func spoken() -> Entry {
     }
 }
 
-/// An undo while an accent waits for its letter replaces the text under it: the
+/// A revert while an accent waits for its letter replaces the text under it: the
 /// letter typed next goes where the accent was, not one place further.
 @MainActor
-@Test func aLetterAfterAnUndoGoesWhereItsAccentWaited() async throws {
+@Test func aLetterAfterARevertGoesWhereItsAccentWaited() async throws {
     try await withHostedPage(lesson()) { page in
         try await page.open()
         let before = try #require(page.entry?.paragraphs[0].text)
-        // A correction after the place the accent is typed, for undo to take back.
+        // A correction after the place the accent is typed, for the revert.
         page.model.edit(page.id, paragraphAt: 0, text: before + " Fin.")
         try await expectInStep(page)
         let view = try page.textView(of: 0)
@@ -237,7 +234,7 @@ private func spoken() -> Entry {
             "^", selectedRange: NSRange(location: 1, length: 0),
             replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        page.model.undo(page.id)
+        page.model.revert(page.id)
         try await expectInStep(page)
         // Ending the composition is not typing to hand over.
         #expect((view.delegate as? ParagraphEditor.Coordinator)?.pending == nil)

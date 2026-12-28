@@ -100,7 +100,7 @@ private func withLibrary(_ body: (AppModel, Entry.ID, URL) async throws -> Void)
         let last = await tells(read) { model.undo(id) }
         #expect(last)
         #expect(!model.canUndo(id))
-        let alreadyEmpty = await tells(read) { model.clearUndo(id) }
+        let alreadyEmpty = await tells(read) { model.forgetCorrections(of: id) }
         #expect(!alreadyEmpty)
     }
 }

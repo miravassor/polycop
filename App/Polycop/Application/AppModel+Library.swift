@@ -55,7 +55,7 @@ extension AppModel {
             entries.removeAll { $0.id == id }
             if unsavedHistory.contains(id) { unsavedHistory.remove(id) }
             if scheduled.contains(id) { scheduled.remove(id) }
-            clearUndo(id)
+            forgetCorrections(of: id)
             pendingSaves.remove(id)
             if !hasUnsavedHistory { storageFailure = nil }
             if pane == .entry(id) { openNewTranscription() }

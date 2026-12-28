@@ -10,7 +10,11 @@ import SwiftUI
 @Observable
 final class PageNavigationState {
     var isFollowSuspended = false
-    var jump: Int?
+    /// Brings a paragraph into view, or with `true` to the top of the page at
+    /// once, without the animation another step would interrupt. Set by the
+    /// text, and called rather than observed: SwiftUI drops an `onChange` that
+    /// comes several times in a frame, as undo's do with its shortcut held.
+    @ObservationIgnored var jump: (Int, Bool) -> Void = { _, _ in }
     var showAtTop: Int?
 }
 
@@ -40,9 +44,9 @@ struct PageNavigation {
     }
 
     /// Brings a paragraph into view and makes it the active one.
-    func show(_ paragraph: Int) {
+    func show(_ paragraph: Int, atOnce: Bool = false) {
         suspendFollowing()
         cursor.activate(paragraph)
-        state.jump = paragraph
+        state.jump(paragraph, atOnce)
     }
 }

@@ -236,16 +236,20 @@ private final class FocusableControl: NSControl {
         window.contentView?.addSubview(view)
         view.cursor = cursor
     }
+    let responder = SelectionResponder()
+    window.contentView?.addSubview(responder)
+    cursor.responder = responder
 
     window.makeFirstResponder(first)
     first.isHidden = true
+    #expect(window.firstResponder === responder)
     far.follow(NSRange(location: 3, length: 5))
     #expect(window.firstResponder === far)
     #expect(far.selectedRange() == NSRange(location: 8, length: 0))
 
-    window.makeFirstResponder(nil)
+    far.cancelOperation(nil)
     far.follow(NSRange(location: 9, length: 8))
-    #expect(window.firstResponder === window)
+    #expect(window.firstResponder === responder)
 }
 
 /// What is typed stays as typed, whatever the system's text input settings:

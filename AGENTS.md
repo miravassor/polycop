@@ -69,7 +69,7 @@ Tools/                 build, fixture and packaging scripts
 * Observed state changes only when its value does. An observed collection is changed
   in place (`insert`, `remove`, a subscript) only when the result differs, since such a
   change notifies its readers whatever it did; an assignment of an equal value does not.
-  What changes at each edit (`undoSteps`) is kept unobserved, apart from the coarse
+  What changes at each edit (`corrections`) is kept unobserved, apart from the coarse
   observed state views read (`undoable`).
 * Names follow the Swift API Design Guidelines: explicit, no abbreviations, and
   Booleans that read as assertions (`isEditable`, `showsChanges`). Stored names of
@@ -279,6 +279,12 @@ Every page speaks the same visual language. The shared pieces live in
   quit (`TypingBuffer`). The actions of `AppModel` on the text call
   `TypingBuffer.flush()` first; so does other code that reads a transcript outside
   those, such as a timer.
+* Undo is one history per transcript, held by the model (`CorrectionHistory`). A
+  paragraph's text view keeps none (`allowsUndo` off) and is given no `UndoManager`:
+  AppKit would record each key in it too. A change of the text that undo should take
+  back calls `AppModel.remember` first.
+* SwiftUI drops an `onChange` that comes several times in one frame. What a held key
+  can repeat calls the view instead (`PageNavigationState.jump`, `AppModel.showStep`).
 * A drag across paragraphs is followed in `WordTextView.setSelectedRanges`, among
   the text views registered with the page's `PageSelection` (`ParagraphEditor`
   registers a paragraph's when given its index). A new text view on the transcript

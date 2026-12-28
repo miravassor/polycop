@@ -70,8 +70,8 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     #expect(page.selection.text?.hasPrefix("à tous.") == true)
 }
 
-/// A change to a paragraph the selection covers ends it, with the focus held
-/// for it and the parts drawn; text added at the end of one, as an engine
+/// A change to a paragraph the selection covers ends it, with the parts drawn,
+/// and leaves the focus on the page, which answers undo; text added at the end of one, as an engine
 /// still writing adds, leaves it.
 @MainActor
 @Test func aChangeToACoveredParagraphEndsTheSelection() {
@@ -85,7 +85,7 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     page.model.paragraphs[1].text = "Le cours commençait."
     page.selection.paragraphsChanged()
     #expect(page.selection.range == nil)
-    #expect(page.window.firstResponder !== page.responder)
+    #expect(page.window.firstResponder === page.responder)
     var drawn = NSRange()
     let colour = page.paragraphs[1].layoutManager?.temporaryAttribute(
         .backgroundColor, atCharacterIndex: 0, effectiveRange: &drawn)
@@ -102,7 +102,7 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     _ = page.selectAcross()
     page.press(at: page.point(in: 1, x: 100, y: -20))
     #expect(page.selection.range == nil)
-    #expect(page.window.firstResponder !== page.responder)
+    #expect(page.window.firstResponder === page.responder)
 }
 
 /// While a sheet is attached to the window, as a confirmation is, a press
@@ -155,8 +155,9 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 }
 
 /// Typing or Delete change nothing while text is selected across paragraphs,
-/// which would join them. Escape ends the selection, and so do the focus
-/// going elsewhere and a change to the paragraphs it covers.
+/// which would join them. Escape ends the selection, the page keeping the focus
+/// for undo, and so do the focus going elsewhere and a change to the paragraphs
+/// it covers.
 @MainActor
 @Test func onlyEscapeOrTheFocusLeavingEndTheSelection() {
     let page = SelectionPage()
@@ -169,7 +170,7 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
 
     page.type("\u{1b}", code: 53)
     #expect(page.selection.range == nil)
-    #expect(page.window.firstResponder !== page.responder)
+    #expect(page.window.firstResponder === page.responder)
 
     _ = page.selectAcross()
     page.window.makeFirstResponder(page.paragraphs[1])
@@ -178,7 +179,7 @@ private func place(_ paragraph: Int, _ offset: Int) -> TranscriptSelection.Posit
     _ = page.selectAcross()
     page.selection.end()
     #expect(page.selection.range == nil)
-    #expect(page.window.firstResponder !== page.responder)
+    #expect(page.window.firstResponder === page.responder)
 }
 
 /// An arrow key ends the selection with the cursor at its start, Left or Up,

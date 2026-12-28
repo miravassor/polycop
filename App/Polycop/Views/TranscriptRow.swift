@@ -10,6 +10,10 @@ import SwiftUI
 struct TranscriptRow: View, Equatable {
     let index: Int
     let paragraph: Transcript.Paragraph
+    /// How many times its typing was handed over. A correction taken back in
+    /// the same turn leaves the paragraph as last drawn, while its text view
+    /// shows the typing: the count alone tells the two apart.
+    let handOvers: Int
     /// The paragraph as the engine wrote it.
     let written: String
     let player: Player
@@ -42,7 +46,8 @@ struct TranscriptRow: View, Equatable {
     let toggleReview: (Int) -> Void
 
     static func == (lhs: TranscriptRow, rhs: TranscriptRow) -> Bool {
-        lhs.index == rhs.index && lhs.paragraph == rhs.paragraph && lhs.written == rhs.written
+        lhs.index == rhs.index && lhs.paragraph == rhs.paragraph && lhs.handOvers == rhs.handOvers
+            && lhs.written == rhs.written
             && lhs.player === rhs.player && lhs.isEditable == rhs.isEditable
             && lhs.isComparing == rhs.isComparing && lhs.size == rhs.size
             && lhs.isPlaying == rhs.isPlaying && lhs.pointer === rhs.pointer

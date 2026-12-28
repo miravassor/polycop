@@ -21,7 +21,8 @@ struct ShortcutHelpView: View {
                 shortcut("Play from a word", "⌥ Click")
                 shortcut("Play from the text cursor", "⌥⌘P")
                 shortcut("Return to playback", "⌥⌘L")
-                shortcut("Undo typing in the active paragraph", "⌘Z")
+                shortcut("Undo the last correction, in the text", "⌘Z")
+                shortcut("Redo", "⇧⌘Z")
                 shortcut("Larger text", "⌘+")
                 shortcut("Smaller text", "⌘−")
                 Text(

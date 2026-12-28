@@ -10,6 +10,8 @@ import SwiftUI
 /// engine's own words can be shown beside it.
 struct TranscriptView: View {
     let paragraphs: [Transcript.Paragraph]
+    /// How many times the typing of each was handed over.
+    let handOvers: [Int: Int]
     /// Paragraphs where transcription resumed.
     let resumed: Set<Int>
     let player: Player
@@ -28,8 +30,8 @@ struct TranscriptView: View {
     let suspendFollowing: () -> Void
     /// Called when the reader clicks or types in the text.
     let suspendForEditing: () -> Void
-    /// A paragraph to show at once, chosen on the timeline below.
-    @Binding var jump: Int?
+    /// Told how to bring a paragraph into view.
+    let navigation: PageNavigationState
     /// A paragraph to bring to the top, even if it is in view.
     @Binding var showAtTop: Int?
     /// The paragraph to open on, where the reader left the transcript.
@@ -90,7 +92,7 @@ struct TranscriptView: View {
                             }
                         }
                         .background(ManualScroll(action: suspendFollowing))
-                        .background(SelectionHolder(selection: selection))
+                        .background(SelectionHolder(selection: selection, cursor: cursor))
                     }
                     .coordinateSpace(name: "transcript")
                     // Keep timer updates away from the paragraph layout.
@@ -113,11 +115,14 @@ struct TranscriptView: View {
                             view.scrollTo(start, anchor: .top)
                         }
                     }
-                    .onChange(of: jump) { _, paragraph in
-                        guard let paragraph else { return }
-                        scroll(to: paragraph, in: view, height: visibleHeight(viewport))
-                        jump = nil
+                    .onChange(of: visibleHeight(viewport), initial: true) { _, height in
+                        takeJumps(in: view, height: height)
                     }
+                    .onChange(of: reducesMotion) {
+                        takeJumps(in: view, height: visibleHeight(viewport))
+                    }
+                    // It holds this view, and so the navigation that holds it.
+                    .onDisappear { navigation.jump = { _, _ in } }
                     .onChange(of: showAtTop) { _, paragraph in
                         guard let paragraph else { return }
                         scrollToTop(paragraph, in: view)
@@ -141,6 +146,18 @@ struct TranscriptView: View {
     /// The height the text shows in, above the player floating over its foot.
     private func visibleHeight(_ viewport: GeometryProxy) -> CGFloat {
         viewport.size.height - viewport.safeAreaInsets.bottom
+    }
+
+    /// Answers the page's jumps, with what this view knows now: told again when
+    /// that changes.
+    private func takeJumps(in view: ScrollViewProxy, height: CGFloat) {
+        navigation.jump = { paragraph, atOnce in
+            if atOnce {
+                view.scrollTo(paragraph, anchor: .top)
+            } else {
+                scroll(to: paragraph, in: view, height: height)
+            }
+        }
     }
 
     private func scroll(to paragraph: Int, in view: ScrollViewProxy, height: CGFloat) {
@@ -178,7 +195,8 @@ struct TranscriptView: View {
 
     private func row(_ index: Int) -> TranscriptRow {
         TranscriptRow(
-            index: index, paragraph: paragraphs[index], written: written(at: index),
+            index: index, paragraph: paragraphs[index], handOvers: handOvers[index, default: 0],
+            written: written(at: index),
             player: player, isEditable: isEditable, isComparing: isComparing, size: size,
             isPlaying: playing == index, pointer: pointer, cursor: cursor,
             isFlagged: review.contains(index), isResumed: resumed.contains(index),

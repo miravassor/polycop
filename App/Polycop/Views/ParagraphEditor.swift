@@ -3,7 +3,8 @@
 import AppKit
 import SwiftUI
 
-/// Edits a paragraph with native undo, spelling and selection.
+/// Edits a paragraph with native spelling and selection. Undo is the
+/// transcript's (`TranscriptUndo`).
 /// Both comparison columns use attributed text to highlight changed words.
 struct ParagraphEditor: NSViewRepresentable {
     let text: String
@@ -36,7 +37,7 @@ struct ParagraphEditor: NSViewRepresentable {
     /// Text selected across paragraphs, whose part here the text view draws.
     var pageSelection: PageSelection?
     /// The page's cursor, which the text view tells of a click holding the
-    /// cursor and of the cursor hidden with its row.
+    /// cursor and of the cursor gone with its row.
     var cursor: ParagraphCursor?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -68,7 +69,9 @@ struct ParagraphEditor: NSViewRepresentable {
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
         view.autoresizingMask = [.width]
-        view.allowsUndo = true
+        // A history of its own would undo the typing and nothing else, and be
+        // lost with the row.
+        view.allowsUndo = false
         return view
     }
 
@@ -101,7 +104,8 @@ struct ParagraphEditor: NSViewRepresentable {
             view.string != text
             && (!view.hasMarkedText() || text != context.coordinator.modelText)
         context.coordinator.modelText = text
-        if replacesText { replaceText(of: view, forgetting: context.coordinator.undo) }
+        if replacesText { replaceText(of: view) }
+        view.takeCursorToChange()
         highlight(view, replacesText: replacesText)
         guard !view.hasMarkedText() else { return }
         if context.coordinator.revealed != currentMatch {
@@ -153,19 +157,11 @@ struct ParagraphEditor: NSViewRepresentable {
 
     /// Puts the model's text in place of what the view shows, the cursor where
     /// it was.
-    private func replaceText(of view: NSTextView, forgetting undo: UndoManager) {
+    private func replaceText(of view: WordTextView) {
         // An accent waiting for its letter ends first, taken out of the text,
         // or the cursor keeps its width in the new one and the letter lands
         // past its place.
-        if view.hasMarkedText() {
-            view.inputContext?.discardMarkedText()
-            view.setMarkedText(
-                "", selectedRange: NSRange(location: 0, length: 0),
-                replacementRange: NSRange(location: NSNotFound, length: 0))
-        }
-        // Native undo ranges belong to the previous text after an external revert.
-        view.breakUndoCoalescing()
-        undo.removeAllActions()
+        view.discardComposition()
         let selected = view.selectedRange()
         view.string = text
         let end = (text as NSString).length
@@ -252,7 +248,6 @@ struct ParagraphEditor: NSViewRepresentable {
         var styled: Style?
         var revealed: NSRange?
         var updating = false
-        let undo = UndoManager()
         /// Typed text the model has not received yet. A key then redraws this
         /// paragraph alone; the model, and the page with it, follow after a
         /// pause or before anything reads the transcript (`TypingBuffer`), and
@@ -277,8 +272,6 @@ struct ParagraphEditor: NSViewRepresentable {
         private(set) var commitAfterPause: Task<Void, Never>?
 
         init(_ parent: ParagraphEditor) { self.parent = parent }
-
-        func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         /// Whether a change in a text view is the reader at work in it: not
         /// this editor updating the view, a paragraph left dropping its
@@ -319,8 +312,11 @@ struct ParagraphEditor: NSViewRepresentable {
             }
         }
 
+        /// Comes as the focus leaves, and right after a change in a view that
+        /// does not have it: a drag taking out of here the text it put in
+        /// another paragraph, which still holds it. Both go together.
         func textDidEndEditing(_ notification: Notification) {
-            commit()
+            TypingBuffer.flush()
         }
 
         /// Hands the typed text to the model.

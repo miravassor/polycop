@@ -96,6 +96,33 @@ private func until(_ condition: () -> Bool) async throws {
         await model.shutDown()
     }
 
+    /// Every correction taken back, the transcript can continue. None can be made
+    /// again while it does, nor over the text it then has.
+    @Test func whatWasTakenBackIsNotMadeAgainOverTheNewText() async throws {
+        let engine = ScriptedEngine(holdsAt: 2)
+        let job = try Stopped(engine)
+        let (folder, id, model) = (job.folder, job.id, job.model)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let written = model.entry(id)?.paragraphs
+        model.edit(id, paragraphAt: 0, text: "Bonsoir.")
+        model.undo(id)
+        #expect(model.nextCorrection(of: id, \.toRedo) == .typing)
+
+        model.resumeStopped(id)
+        try await until { engine.isHolding }
+        #expect(model.nextCorrection(of: id, \.toRedo) == nil)
+        model.redo(id)
+        #expect(model.entry(id)?.paragraphs == written)
+        engine.release()
+        try await until { !model.hasWork && !model.stage.isBusy }
+
+        let finished = try #require(model.entry(id)?.paragraphs)
+        #expect(finished.map(\.text).joined().contains("Voici le plan."))
+        model.redo(id)
+        #expect(model.entry(id)?.paragraphs == finished)
+        await model.shutDown()
+    }
+
     /// The settings on the page may have changed since it ran.
     @Test func itKeepsTheSettingsItWasGiven() async throws {
         let job = try Stopped()

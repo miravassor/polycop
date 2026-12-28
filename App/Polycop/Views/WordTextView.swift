@@ -63,7 +63,7 @@ final class WordTextView: NSTextView {
     }
 
     /// The cursor of this view's page, which keeps whether a click holds the
-    /// cursor where the reader put it and whether its row was hidden with it.
+    /// cursor where the reader put it and whether its row went with it.
     weak var cursor: ParagraphCursor?
 
     override func mouseDown(with event: NSEvent) {
@@ -295,7 +295,7 @@ final class WordTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         if !isDraggingSelection { dropSelection() }
         guard super.resignFirstResponder() else { return false }
-        if isHiddenOrHasHiddenAncestor { cursor?.isLost = true }
+        if isEditable, isHiddenOrHasHiddenAncestor { cursor?.isLost = true }
         return true
     }
 
@@ -378,7 +378,9 @@ final class WordTextView: NSTextView {
             guard editing.selectedRange().length == 0, !editing.isBeingTypedIn else { return }
             if editing !== self { window.makeFirstResponder(self) }
         } else {
-            guard cursor?.isLost == true, window.firstResponder === window else { return }
+            guard cursor?.isLost == true,
+                window.firstResponder === cursor?.responder ?? window
+            else { return }
             window.makeFirstResponder(self)
         }
         setSelectedRange(NSRange(location: NSMaxRange(word), length: 0))
@@ -386,7 +388,10 @@ final class WordTextView: NSTextView {
     }
 
     /// Escape leaves the text, so that Space plays and pauses again.
-    override func cancelOperation(_ sender: Any?) {
-        window?.makeFirstResponder(nil)
+    override func cancelOperation(_ sender: Any?) { window?.makeFirstResponder(cursor?.responder) }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        if window?.firstResponder === self { cursor?.responder?.relieveHiddenRow() }
     }
 }

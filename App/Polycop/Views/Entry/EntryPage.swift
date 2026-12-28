@@ -160,6 +160,7 @@ private struct EntryText: View {
     /// only the views that draw it, plus `EntryText`, the player bar and the
     /// Playback menu when stopping following lights Return to Playback.
     @State private var selection = PageSelection()
+    @State private var handOvers = HandOvers()
 
     private var reading: ReadingSettings { model.reading }
     private var following: Following {
@@ -194,6 +195,7 @@ private struct EntryText: View {
             .onAppear {
                 let (model, id) = (model, steps.id)
                 selection.transcript = { model.entry(id)?.paragraphs ?? [] }
+                cursor.undo = TranscriptUndo(model: model, id: id)
             }
             .onChange(of: entry.paragraphs) {
                 // Nothing to find: no search to run again at each edit.
@@ -204,6 +206,9 @@ private struct EntryText: View {
                     cursor.activate(nil)
                 }
             }
+            // Called rather than observed, as `PageNavigationState.jump`.
+            .onChange(of: steps, initial: true) { model.showStep[steps.id] = showChange }
+            .onDisappear { model.showStep[steps.id] = nil }
             // Here, where Find is drawn, rather than on the page: a key in the
             // field then runs this view and not the toolbar or the inspector.
             .onChange(of: find.query) { refreshSearch() }
@@ -220,16 +225,20 @@ private struct EntryText: View {
             playerBar(for: entry).padding(.bottom, PlayerBar.foot)
         } else {
             TranscriptView(
-                paragraphs: entry.paragraphs, resumed: entry.resumedParagraphs,
+                paragraphs: entry.paragraphs, handOvers: handOvers.counts,
+                resumed: entry.resumedParagraphs,
                 player: model.player, isEditable: !isRunning,
                 play: { model.replay(entry.id, from: $0) },
-                edit: { model.edit(entry.id, paragraphAt: $0, text: $1) },
+                edit: {
+                    handOvers.counts[$0, default: 0] += 1
+                    model.edit(entry.id, paragraphAt: $0, text: $1)
+                },
                 typing: { model.player.pauseForTyping() },
                 original: entry.original, isComparing: reading.isComparing,
                 isFollowing: following != .off && !navigation.isFollowSuspended,
                 suspendFollowing: page.suspendFollowing,
                 suspendForEditing: page.suspendForEditing,
-                jump: Bindable(navigation).jump, showAtTop: Bindable(navigation).showAtTop,
+                navigation: navigation, showAtTop: Bindable(navigation).showAtTop,
                 start: entry.readingParagraph,
                 scrolled: { model.readingParagraph = $0 }, pointer: pointer, cursor: cursor,
                 size: reading.textSize, review: entry.reviewParagraphs,
@@ -257,7 +266,7 @@ private struct EntryText: View {
             length: entry.duration ?? 0,
             resume: entry.playbackPosition ?? 0,
             play: { model.replay(entry.id, from: $0, leadIn: 0) },
-            jump: { navigation.jump = $0 },
+            jump: { navigation.jump($0, false) },
             // Steps read the paragraph starts, which the player compares, so
             // one kept from an earlier draw steps through the same paragraphs.
             step: { paragraphSteps.step(by: $0) },
@@ -285,6 +294,43 @@ private struct EntryText: View {
         }
     }
 
+    /// Whether the reader works in the text: in a paragraph, with text selected
+    /// across paragraphs, or in a row since scrolled away.
+    private var isReaderInText: Bool {
+        let focus = selection.responder?.window?.firstResponder
+        if let paragraph = focus as? WordTextView { return paragraph.isEditable }
+        return focus is SelectionResponder && (selection.range != nil || cursor.isLost)
+    }
+
+    /// Shows what an undo or a redo changed, with the cursor if the reader is in
+    /// the text, and scrolls only if none of it is in sight, so that a step is
+    /// never mistaken for one that did nothing
+    /// (https://developer.apple.com/design/human-interface-guidelines/undo-and-redo).
+    private func showChange(at changes: [TranscriptSelection.Position]) {
+        let takesFocus = isReaderInText
+        (selection.responder?.window?.firstResponder as? WordTextView)?.discardComposition()
+        let inSight = changes.first { selection.view(of: $0.paragraph) != nil }
+        guard let position = inSight ?? changes.first,
+            let paragraphs = model.entry(steps.id)?.paragraphs,
+            paragraphs.indices.contains(position.paragraph)
+        else { return }
+        if inSight == nil {
+            page.show(position.paragraph, atOnce: true)
+        } else {
+            if takesFocus { page.suspendForEditing() }
+            cursor.activate(position.paragraph)
+        }
+        // Playback, which may move the cursor, leaves it to get there.
+        cursor.isHeld = true
+        cursor.destination = .init(
+            position: position, text: paragraphs[position.paragraph].text,
+            takesFocus: takesFocus)
+        // Now rather than at the next draw, which another step may come before
+        // with the shortcut held: of two scrolls asked, the first would win.
+        if inSight == nil { selection.responder?.window?.layoutIfNeeded() }
+        selection.view(of: position.paragraph)?.takeCursorToChange()
+    }
+
     private func refreshSearch() {
         guard let paragraphs = model.entry(steps.id)?.paragraphs else { return }
         find.refresh(in: paragraphs, startingOver: true)
@@ -299,6 +345,13 @@ private struct EntryText: View {
         find.step(forward: forward)
         if let current = find.current { page.show(current.paragraph) }
     }
+}
+
+/// How many times each paragraph's typing was handed over. A plain class rather
+/// than state: the correction that follows is what draws the page, and a draw
+/// before it would put the text without it back in the text view.
+private final class HandOvers {
+    var counts: [Int: Int] = [:]
 }
 
 #Preview {
