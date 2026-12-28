@@ -295,7 +295,7 @@ final class WordTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         if !isDraggingSelection { dropSelection() }
         guard super.resignFirstResponder() else { return false }
-        if isHiddenOrHasHiddenAncestor { cursor?.isLost = true }
+        if isEditable, isHiddenOrHasHiddenAncestor { cursor?.isLost = true }
         return true
     }
 
@@ -379,7 +379,7 @@ final class WordTextView: NSTextView {
             if editing !== self { window.makeFirstResponder(self) }
         } else {
             guard cursor?.isLost == true,
-                window.firstResponder === pageSelection?.responder ?? window
+                window.firstResponder === cursor?.responder ?? window
             else { return }
             window.makeFirstResponder(self)
         }
@@ -388,12 +388,10 @@ final class WordTextView: NSTextView {
     }
 
     /// Escape leaves the text, so that Space plays and pauses again.
-    override func cancelOperation(_ sender: Any?) { leaveFocusToPage() }
+    override func cancelOperation(_ sender: Any?) { window?.makeFirstResponder(cursor?.responder) }
 
     override func viewDidHide() {
         super.viewDidHide()
-        if window?.firstResponder === self { pageSelection?.responder?.relieveHiddenRow() }
+        if window?.firstResponder === self { cursor?.responder?.relieveHiddenRow() }
     }
-
-    private func leaveFocusToPage() { window?.makeFirstResponder(pageSelection?.responder) }
 }

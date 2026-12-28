@@ -286,5 +286,7 @@ func waited(for condition: () -> Bool) async throws -> Bool {
 
         #expect(press(undo, on: page) == "Undo Typing")
         #expect(page.held == before)
+        original.cancelOperation(nil)
+        #expect(press(redo, on: page) == "Redo Typing")
     }
 }

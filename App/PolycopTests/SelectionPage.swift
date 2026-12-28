@@ -58,6 +58,7 @@ struct SelectionPage {
         }
         responder.selection = selection
         selection.responder = responder
+        cursor.responder = responder
         document.addSubview(responder)
     }
 

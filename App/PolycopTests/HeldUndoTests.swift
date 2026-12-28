@@ -117,6 +117,23 @@ private func stillPage(_ page: HostedPage) async throws -> Bool {
         }
     }
 
+    /// The original's row scrolled away leaves undo in reach too, for a reader
+    /// who was not in the text.
+    @MainActor
+    @Test func undoWorksOnceTheOriginalReadIsOutOfSight() async throws {
+        try await withCorrectionOutOfSight { page in
+            page.model.reading.isComparing = true
+            #expect(try await waited { page.textViews.contains { !$0.isEditable } })
+            page.window.makeFirstResponder(page.textViews.first { !$0.isEditable })
+            try await go(to: 40, on: page)
+            let holder = page.window.firstResponder
+            #expect(press(undo, on: page) == "Undo Typing")
+            #expect(try await waited { page.shown.first == page.held?.first })
+            await turns(4)
+            #expect(page.window.firstResponder === holder)
+        }
+    }
+
     /// A page the reader leaves is freed, with its paragraphs and words.
     @MainActor
     @Test func aPageLeftIsFreed() async throws {

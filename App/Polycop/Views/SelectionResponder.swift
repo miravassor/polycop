@@ -15,6 +15,7 @@ struct SelectionHolder: NSViewRepresentable {
     func updateNSView(_ view: SelectionResponder, context: Context) {
         view.selection = selection
         view.cursor = cursor
+        cursor.responder = view
         selection.responder = view
     }
 

@@ -32,6 +32,10 @@ final class ParagraphCursor {
     /// the views given the cursor. Given once by `EntryText`.
     @ObservationIgnored var undo: TranscriptUndo?
 
+    /// Has the focus once the reader leaves a paragraph, in either column, or
+    /// its row is hidden, so that undo stays in reach. Set by `SelectionHolder`.
+    @ObservationIgnored weak var responder: SelectionResponder?
+
     /// Where an undo changed the text, with the text its paragraph then has:
     /// the paragraph's text view shows it once it has that text in sight,
     /// which may be after the page has scrolled.

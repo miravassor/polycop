@@ -42,9 +42,8 @@ final class PageSelection {
     /// just before it would read as changed under it.
     @ObservationIgnored private var standing: [Transcript.Paragraph] = []
 
-    /// Holds the focus for the selection once the drag ends, and with nothing
-    /// selected once the reader leaves the text or its row is hidden, so that
-    /// undo stays in reach.
+    /// Holds the focus for the selection once the drag ends: the paragraph it
+    /// began in loses the focus when scrolling hides it.
     @ObservationIgnored weak var responder: SelectionResponder?
 
     /// The text views of the paragraphs that have one, kept by the editors, so
