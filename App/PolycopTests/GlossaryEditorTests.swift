@@ -13,6 +13,11 @@ private func textViews(in view: NSView) -> [NSTextView] {
 }
 
 @MainActor
+private func tableView(in view: NSView) -> NSTableView? {
+    (view as? NSTableView) ?? view.subviews.lazy.compactMap(tableView).first
+}
+
+@MainActor
 private func waitForTextView(
     in view: NSView, matching expected: String
 ) async throws -> NSTextView {
@@ -132,6 +137,13 @@ private func withGlossaryEditor(
         let shown = try await waitForTextView(in: controller.view, matching: changed)
         #expect(GlossaryStore.all(in: glossaries).glossaries.first?.text == changed)
 
+        // Undo does not reach back to the text before the change.
+        let undo = try #require(shown.undoManager)
+        undo.undo()
+        await turns(10)
+        #expect(shown.string == changed)
+        #expect(GlossaryStore.all(in: glossaries).glossaries.first?.text == changed)
+
         let end = (changed as NSString).length
         shown.insertText("\nSpinoza", replacementRange: NSRange(location: end, length: 0))
         for _ in 0..<500
@@ -140,6 +152,32 @@ private func withGlossaryEditor(
         }
         #expect(
             GlossaryStore.all(in: glossaries).glossaries.first?.text == changed + "\nSpinoza")
+    }
+}
+
+/// Undo after choosing another course leaves that course's terms alone: each
+/// change is saved at once, so the first one's text would replace them.
+@MainActor
+@Test func glossaryEditorKeepsUndoWithinACourse() async throws {
+    let courses = [
+        Glossary(name: "Anatomie", text: "cortex"),
+        Glossary(name: "Philosophie", text: "Descartes"),
+    ]
+    try await withGlossaryEditor(glossaries: courses) { glossaries, controller in
+        let editor = try await waitForTextView(in: controller.view, matching: "cortex")
+        editor.insertText("\ncervelet", replacementRange: NSRange(location: 6, length: 0))
+        _ = try await waitForTextView(in: controller.view, matching: "cortex\ncervelet")
+        await turns(3)
+
+        let list = try #require(tableView(in: controller.view))
+        list.selectRowIndexes([1], byExtendingSelection: false)
+        let shown = try await waitForTextView(in: controller.view, matching: "Descartes")
+        shown.undoManager?.undo()
+        await turns(10)
+
+        #expect(shown.string == "Descartes")
+        let saved = GlossaryStore.all(in: glossaries).glossaries
+        #expect(saved.map(\.text) == ["cortex\ncervelet", "Descartes"])
     }
 }
 

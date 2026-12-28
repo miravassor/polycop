@@ -12,6 +12,7 @@ struct GlossaryEditor: View {
 
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.undoManager) private var undoManager
     @State private var selection: String?
     @State private var corrections: [CourseCorrection] = []
     @State private var text = ""
@@ -254,6 +255,8 @@ struct GlossaryEditor: View {
         selection = glossary?.name
         loaded = glossary?.text ?? ""
         text = loaded
+        // What there is to undo was typed in the text shown until now.
+        undoManager?.removeAllActions()
     }
 
     @discardableResult
@@ -279,6 +282,9 @@ struct GlossaryEditor: View {
     /// Keeps the order the finder gave: the terms it trusts most go last,
     /// where whisper.cpp reads them even when a glossary is too long.
     private func append(_ terms: [String]) {
+        // Read again: the finder can stay open for long, and terms added to a
+        // file changed meanwhile would be refused with the list lost.
+        select(selection)
         guard let merged = Self.appending(terms, to: text) else { return }
         text = merged
         save()

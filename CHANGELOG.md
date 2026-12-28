@@ -99,6 +99,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * With a recording that needs a decoded copy, such as Ogg or WMA, a point chosen on the timeline while the copy is made stays under the playhead, with its time, rather than going back to where you left the transcript until the recording opens. Previous and Next Paragraph and the 5 second skips move from that point meanwhile, in the player as in the Playback menu, and leaving the transcript keeps it as where you left off.
 * A recording that needs a decoded copy, such as Ogg or WMA, no longer waits to open while another recording is prepared to be transcribed, or to have its repeats transcribed again.
 * A glossary changed in another application while the Glossaries window shows it is no longer replaced by what the window had read: typing there shows the file as it is now, and says why.
+* Undo in the Glossaries window, after choosing another course, no longer acts on that course's terms.
 * Retry starts the new transcript at its beginning, for reading and for playback, rather than where the previous attempt was left.
 
 ## 0.4.0 (2026-10-03)

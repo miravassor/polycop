@@ -47,7 +47,8 @@ extension AppModel {
     /// when a failed write of that glossary waits to be retried: going back
     /// to the saved text must replace it, or Retry Saving would write back
     /// what the user undid. A file changed in another application since is
-    /// left as it is, but for a write that waits, which never reached it.
+    /// left as it is, unless a failed write of that glossary waits: the retry
+    /// goes over it.
     /// Returns whether there was anything to save.
     @discardableResult
     func saveGlossary(_ glossary: Glossary, loaded: String) throws -> Bool {

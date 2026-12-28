@@ -87,7 +87,7 @@ nonisolated enum GlossaryStore {
         var errorDescription: String? {
             String(
                 localized:
-                    "This glossary was changed in another application and is shown as it is now. What you just typed was not kept."
+                    "Another application has changed this glossary. What you just typed was not kept."
             )
         }
     }
