@@ -235,6 +235,35 @@ private func write(_ pages: [String], to file: URL) throws {
     #expect(pasted.string.isEmpty)
 }
 
+/// The list of found terms is as tall as its lines, and the form scrolls.
+@MainActor
+@Test func theFoundTermsListGrowsWithItsLines() async throws {
+    func textViews(in view: NSView) -> [NSTextView] {
+        (view as? NSTextView).map { [$0] } ?? view.subviews.flatMap(textViews)
+    }
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 640, height: 550),
+        styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    let host = NSHostingView(rootView: TermFinder(attested: [], add: { _ in }))
+    window.contentView = host
+    for _ in 0..<500 where textViews(in: host).count < 2 {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let found = try #require(textViews(in: host).last)
+    let shown = try #require(found.enclosingScrollView)
+    let empty = shown.frame.height
+
+    found.insertText(
+        String(repeating: "terme\n", count: 40), replacementRange: NSRange(location: 0, length: 0))
+
+    for _ in 0..<500 where shown.frame.height < 2 * empty {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(shown.frame.height >= 2 * empty)
+}
+
 /// Requested size leaves room for the toolbar and sheet margin inside a
 /// half-screen window (735 by 600 on a 1470 pt screen); actual nested-sheet
 /// fit over GlossaryEditor is checked on captures.
