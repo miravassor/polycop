@@ -52,10 +52,13 @@ nonisolated enum LibrarySnapshots {
         let folder = library.deletingLastPathComponent().appending(path: "Snapshots")
         for snapshot in try contents(of: folder) where try isFolder(snapshot) {
             let copy = snapshot.appending(path: library.lastPathComponent)
-                .appending(path: file.lastPathComponent)
             do {
-                try FileManager.default.removeItem(at: copy)
-            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                guard try isFolder(copy) else { continue }
+                try FileManager.default.removeItem(
+                    at: copy.appending(path: file.lastPathComponent))
+            } catch let error as CocoaError
+                where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code)
+            {
                 // Made after this copy was taken.
             }
         }

@@ -229,7 +229,9 @@ func whatTheUserPutsBesideTheCopiesCostsNoneAndStays(name: String, isFile: Bool)
     }
 }
 
-/// What the user keeps in `Snapshots` can be a file, or a link that leads out.
+/// What the user keeps in `Snapshots` can be a file, or a link that leads out,
+/// and so can what is in a folder there: a library whose own folder is a link
+/// is copied with the link.
 @Test func deletingForGoodLooksIntoNoLinkAndNoFile() throws {
     let library = Library()
     let elsewhere = Library()
@@ -243,6 +245,14 @@ func whatTheUserPutsBesideTheCopiesCostsNoneAndStays(name: String, isFile: Bool)
     try Data().write(to: library.snapshots.appending(path: "Notes.txt"))
     try FileManager.default.createSymbolicLink(
         at: library.snapshots.appending(path: "Backup"), withDestinationURL: elsewhere.root)
+    for name in ["With a file", "With a link", "With nothing"] {
+        try FileManager.default.createDirectory(
+            at: library.snapshots.appending(path: name), withIntermediateDirectories: false)
+    }
+    try Data().write(to: library.snapshots.appending(path: "With a file/History"))
+    try FileManager.default.createSymbolicLink(
+        at: library.snapshots.appending(path: "With a link/History"),
+        withDestinationURL: elsewhere.history)
 
     try HistoryStore.delete(entry.id, in: library.history)
 
