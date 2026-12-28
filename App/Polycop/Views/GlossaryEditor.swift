@@ -254,8 +254,13 @@ struct GlossaryEditor: View {
         let glossary = name.flatMap { model.glossary(named: $0) }
         selection = glossary?.name
         loaded = glossary?.text ?? ""
-        text = loaded
-        // What there is to undo was typed in the text shown until now.
+        put(loaded)
+    }
+
+    /// Shows a text that was not typed in the editor. What there is to undo was
+    /// typed in the text shown until now, and does not fit this one.
+    private func put(_ new: String) {
+        text = new
         undoManager?.removeAllActions()
     }
 
@@ -282,12 +287,11 @@ struct GlossaryEditor: View {
     /// Keeps the order the finder gave: the terms it trusts most go last,
     /// where whisper.cpp reads them even when a glossary is too long.
     private func append(_ terms: [String]) {
-        // Read again: the finder can stay open for long, and terms added to a
-        // file changed meanwhile would be refused with the list lost.
-        select(selection)
         guard let merged = Self.appending(terms, to: text) else { return }
-        text = merged
-        save()
+        put(merged)
+        // Refused when the file has changed while the finder was open: the text
+        // is then the file's, and the terms go in that one.
+        if !save(), selection != nil { append(terms) }
     }
 
     /// Adds terms not already present (ignoring case) in the order given,

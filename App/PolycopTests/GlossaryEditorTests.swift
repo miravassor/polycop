@@ -33,14 +33,15 @@ private func waitForTextView(
     return editor
 }
 
-/// Hosts `GlossaryEditor` in a transparent, non-key window backed by an
-/// isolated temporary folder and in-memory settings, closing and shutting down
-/// whatever happens inside.
+/// Hosts `GlossaryEditor` in a transparent, non-key window, or in a sheet over
+/// it as the app does, backed by an isolated temporary folder and in-memory
+/// settings, closing and shutting down whatever happens inside.
 @MainActor
 private func withGlossaryEditor(
     glossaries initial: [Glossary] = [],
     selected: String? = nil,
-    _ body: (URL, NSHostingController<GlossaryEditor>) async throws -> Void
+    inSheet: Bool = false,
+    _ body: (URL, NSView) async throws -> Void
 ) async throws {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -55,37 +56,54 @@ private func withGlossaryEditor(
         playbackCopies: folder.appending(path: "Copies"),
         defaults: MemoryDefaults())
     model.glossaryName = selected
-    let controller = NSHostingController(rootView: GlossaryEditor(model: model))
+    let editor = GlossaryEditor(model: model)
+    let content =
+        inSheet
+        ? NSHostingView(
+            rootView: AnyView(Color.clear.sheet(isPresented: .constant(true)) { editor }))
+        : NSHostingView(rootView: AnyView(editor))
     let window = NSWindow(
         contentRect: NSRect(origin: .zero, size: GlossaryEditor.sheetSize),
         styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.alphaValue = 0
     window.ignoresMouseEvents = true
-    window.contentViewController = controller
+    window.contentView = content
     window.orderFront(nil)
-    do {
-        try await body(glossaries, controller)
-    } catch {
+    func close() async {
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
         window.close()
         await model.shutDown()
+    }
+    do {
+        if inSheet {
+            for _ in 0..<500 where window.attachedSheet == nil {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let sheet = try #require(window.attachedSheet)
+            sheet.alphaValue = 0
+            try await body(glossaries, #require(sheet.contentView))
+        } else {
+            try await body(glossaries, content)
+        }
+    } catch {
+        await close()
         throw error
     }
-    window.close()
-    await model.shutDown()
+    await close()
 }
 
 /// The sheet fits inside a half-screen window (735 by 600 on a 1470 pt screen)
 /// and shows no terms editor when the library has no courses.
 @MainActor
 @Test func glossaryEditorFitsInsideAHalfScreenWindowWhenEmpty() async throws {
-    try await withGlossaryEditor { _, controller in
+    try await withGlossaryEditor { _, view in
         await turns(2)
-        let size = controller.view.fittingSize
+        let size = view.fittingSize
         #expect(size == GlossaryEditor.sheetSize)
         #expect(size.width <= 735)
         #expect(size.height <= 600)
-        #expect(textViews(in: controller.view).isEmpty)
+        #expect(textViews(in: view).isEmpty)
     }
 }
 
@@ -98,10 +116,10 @@ private func withGlossaryEditor(
         Glossary(name: "Philosophie", text: "Descartes\nPascal"),
     ]
     try await withGlossaryEditor(glossaries: courses, selected: "Philosophie") {
-        glossaries, controller in
+        glossaries, view in
         let editor = try await waitForTextView(
-            in: controller.view, matching: "Descartes\nPascal")
-        #expect(controller.view.fittingSize == GlossaryEditor.sheetSize)
+            in: view, matching: "Descartes\nPascal")
+        #expect(view.fittingSize == GlossaryEditor.sheetSize)
 
         let end = (editor.string as NSString).length
         editor.insertText("\nSpinoza", replacementRange: NSRange(location: end, length: 0))
@@ -128,13 +146,13 @@ private func withGlossaryEditor(
 @MainActor
 @Test func glossaryEditorShowsAFileChangedInAnotherApplication() async throws {
     let course = Glossary(name: "Philosophie", text: "Descartes")
-    try await withGlossaryEditor(glossaries: [course]) { glossaries, controller in
-        let editor = try await waitForTextView(in: controller.view, matching: "Descartes")
+    try await withGlossaryEditor(glossaries: [course]) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "Descartes")
         let changed = "Descartes\nPascal"
         try GlossaryStore.save(Glossary(name: "Philosophie", text: changed), in: glossaries)
 
         editor.insertText("X", replacementRange: NSRange(location: 0, length: 0))
-        let shown = try await waitForTextView(in: controller.view, matching: changed)
+        let shown = try await waitForTextView(in: view, matching: changed)
         #expect(GlossaryStore.all(in: glossaries).glossaries.first?.text == changed)
 
         // Undo does not reach back to the text before the change.
@@ -163,15 +181,15 @@ private func withGlossaryEditor(
         Glossary(name: "Anatomie", text: "cortex"),
         Glossary(name: "Philosophie", text: "Descartes"),
     ]
-    try await withGlossaryEditor(glossaries: courses) { glossaries, controller in
-        let editor = try await waitForTextView(in: controller.view, matching: "cortex")
+    try await withGlossaryEditor(glossaries: courses, inSheet: true) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "cortex")
         editor.insertText("\ncervelet", replacementRange: NSRange(location: 6, length: 0))
-        _ = try await waitForTextView(in: controller.view, matching: "cortex\ncervelet")
+        _ = try await waitForTextView(in: view, matching: "cortex\ncervelet")
         await turns(3)
 
-        let list = try #require(tableView(in: controller.view))
+        let list = try #require(tableView(in: view))
         list.selectRowIndexes([1], byExtendingSelection: false)
-        let shown = try await waitForTextView(in: controller.view, matching: "Descartes")
+        let shown = try await waitForTextView(in: view, matching: "Descartes")
         shown.undoManager?.undo()
         await turns(10)
 
@@ -189,8 +207,8 @@ private func withGlossaryEditor(
         Glossary(name: "Philosophie", text: "Descartes"),
         Glossary(name: "Anatomie", text: "cortex"),
     ]
-    try await withGlossaryEditor(glossaries: courses) { _, controller in
-        let editor = try await waitForTextView(in: controller.view, matching: "cortex")
+    try await withGlossaryEditor(glossaries: courses) { _, view in
+        let editor = try await waitForTextView(in: view, matching: "cortex")
         #expect(editor.string == "cortex")
     }
 }
