@@ -199,7 +199,8 @@ one decision it makes for a recording.
   correction taken back in the turn that handed it over does not, so the page
   counts the hand overs of each paragraph (`HandOvers`), which the row compares too.
 * Typing is saved after a one second pause, or `TypingBuffer.longestWait` after
-  the first text waiting; any other change is written at once, in the background.
+  the first text waiting, and so is an undo or a redo; any other change is
+  written at once, in the background.
 * The player bar, floating over the foot of the text, and `SpaceToPlay` drive
   `Player`. The bar's paragraph steps and the way back to playback
   (`ParagraphSteps`, given the id and `ParagraphSteps.Facts`, which read the

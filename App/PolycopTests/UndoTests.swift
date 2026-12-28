@@ -132,3 +132,33 @@ private func withTranscript(_ body: (AppModel, Entry.ID) throws -> Void) async t
 func aChangeEndsWhereItsLastCharacterDoes(before: String, after: String, end: Int) {
     #expect(Edits.endOfChange(from: before, to: after) == end)
 }
+
+/// A step waits as typing does before it is written, so that Command-Z held
+/// does not write the whole transcript at each.
+@MainActor
+@Test func aStepIsWrittenAfterAPause() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let history = folder.appending(path: "History")
+    var entry = Entry(
+        recording: HostedPage.clipFR, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    entry.publish([Segment(start: 0, end: 2, text: " Bonjour.")], partial: false)
+    entry.state = .finished
+    try HistoryStore.write(entry, in: history)
+    let model = AppModel(
+        history: history, glossaries: folder.appending(path: "Glossaries"),
+        playbackCopies: folder.appending(path: "Copies"))
+    let written = { HistoryStore.all(in: history).entries.first?.paragraphs.first?.text }
+    model.edit(entry.id, paragraphAt: 0, text: "Bonsoir.")
+    model.savePending()
+
+    model.undo(entry.id)
+    await model.finishWrites()
+    #expect(written() == "Bonsoir.")
+    for _ in 0..<200 where written() != "Bonjour." {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(written() == "Bonjour.")
+    await model.shutDown()
+}

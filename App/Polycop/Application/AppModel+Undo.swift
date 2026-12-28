@@ -44,7 +44,8 @@ extension AppModel {
         else { return }
         corrections[id] = history
         noteUndoable(id)
-        updateEntry(id) { $0.restore(revision) }
+        // Written after a pause, as typing: the shortcut can be held.
+        updateEntry(id, whileTyping: true) { $0.restore(revision) }
         guard pane == .entry(id) else { return }
         steppedOver = zip(entry.paragraphs, revision.paragraphs).enumerated().compactMap {
             index, texts in
