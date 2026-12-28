@@ -35,14 +35,13 @@ private func lesson(after credits: Bool = false) -> Entry {
 
 /// What the page shows of each paragraph is what the record holds, once the
 /// page has drawn the change. A busy machine can delay the drawing, so the
-/// page is given a few seconds unless `bound` says otherwise.
+/// page is given a few seconds.
 @MainActor
 private func expectInStep(
-    _ page: HostedPage, within bound: Duration = .seconds(5),
-    sourceLocation: SourceLocation = #_sourceLocation
+    _ page: HostedPage, sourceLocation: SourceLocation = #_sourceLocation
 ) async throws {
     await turns(2)
-    let deadline = ContinuousClock.now + bound
+    let deadline = ContinuousClock.now + .seconds(5)
     while page.shown != page.held, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(50))
     }
@@ -107,23 +106,145 @@ private func expectInStep(
     }
 }
 
-/// A revert in the same turn as the handover leaves the typing on screen: the
-/// row is compared by its paragraph, which comes back to the text it last
-/// drew, so its text view is not given the record's text again. In the app a
-/// menu or a dialog comes between the two, and the page draws the handover
-/// first.
+/// A shortcut hands typing over and takes it back in the same turn: the
+/// paragraph comes back to the text it last drew, and shows it.
 @MainActor
-@Test func aRevertInTheTurnOfTheHandoverShowsWhatTheRecordHolds() async throws {
+@Test(arguments: [AppModel.undo, AppModel.revert])
+func typingTakenBackInTheTurnOfItsHandOverLeavesThePage(
+    _ takeBack: @MainActor (AppModel) -> (Entry.ID) -> Void
+) async throws {
     try await withHostedPage(lesson()) { page in
         try await page.open()
+        let before = page.held
         try page.type(" corrigé", inParagraph: 1)
         page.handOver()
-        page.model.revert(page.id)
-        // The page has drawn the revert in the turns the check waits for, and
-        // the typing stays however long it waits after: half a second.
-        await withKnownIssue("The typing stays on screen, the record holds the original") {
-            try await expectInStep(page, within: .milliseconds(500))
+        takeBack(page.model)(page.id)
+        #expect(page.held == before)
+        try await expectInStep(page)
+    }
+}
+
+/// Starts an accent as a dead key does, which posts no change of the text.
+@MainActor
+private func compose(_ accent: String, in view: WordTextView) {
+    view.setMarkedText(
+        accent, selectedRange: NSRange(location: 1, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+}
+
+/// The pause after the key before an accent hands that key over, and the page
+/// that draws it leaves the accent waiting, with the cursor and undo.
+@MainActor
+@Test func anAccentWaitingForItsLetterStaysThroughAHandOver() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.entry?.paragraphs[0].text)
+        let view = try page.textView(of: 0)
+        try page.type("r", inParagraph: 0)
+        compose("^", in: view)
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while page.entry?.paragraphs[0].text == before, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
         }
+        await turns(4)
+        #expect(page.entry?.paragraphs[0].text == before + "r")
+        #expect(view.hasMarkedText())
+        #expect(view.string == before + "r^")
+        #expect(view.selectedRange().location == (view.string as NSString).length)
+        #expect(page.model.canUndo(page.id))
+
+        view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(view.string == before + "rê")
+        page.handOver()
+        #expect(page.entry?.paragraphs[0].text == before + "rê")
+    }
+}
+
+/// A transcript of one paragraph with the time of each word, one each 0.2 s.
+@MainActor
+private func spoken() -> Entry {
+    let words = "Le concept désigne l'étude des troubles et de leurs causes."
+        .split(separator: " ").enumerated().map { index, word in
+            Segment.Word(
+                text: String(word), start: Double(index) / 5, end: Double(index + 1) / 5,
+                confidence: 0.9)
+        }
+    var entry = Entry(
+        recording: HostedPage.clipFR, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    let text = words.map { " " + $0.text }.joined()
+    entry.publish([Segment(start: 0, end: 2.2, text: text, words: words)], partial: false)
+    entry.state = .finished
+    return entry
+}
+
+/// Playback reaching another word redraws a paragraph with nothing typed to
+/// hand over, where an accent may be waiting as the first key.
+@MainActor
+@Test func anAccentWaitingForItsLetterStaysAsPlaybackGoesOn() async throws {
+    try await withHostedPage(spoken()) { page in
+        try await page.open()
+        let player = page.model.player
+        defer { player.stop() }
+        page.model.replay(page.id, from: 0.3, leadIn: 0)
+        for _ in 0..<100 where !player.isOpen || player.isPreparing {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(player.isOpen)
+        if player.isPlaying { player.toggle() }
+        await turns(4)
+        let before = try #require(page.entry?.paragraphs[0].text)
+        let view = try page.textView(of: 0)
+        page.window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        compose("^", in: view)
+
+        let heard = view.heardWord
+        player.seek(to: 0.9)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while view.heardWord == heard, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(view.heardWord != heard, "playback reached no other word")
+        #expect(view.hasMarkedText())
+        #expect(view.selectedRange() == NSRange(location: 3, length: 0))
+
+        view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let expected = NSMutableString(string: before)
+        expected.insert("ê", at: 2)
+        #expect(view.string == expected as String)
+    }
+}
+
+/// A revert while an accent waits for its letter replaces the text under it: the
+/// letter typed next goes where the accent was, not one place further.
+@MainActor
+@Test func aLetterAfterARevertGoesWhereItsAccentWaited() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.entry?.paragraphs[0].text)
+        // A correction after the place the accent is typed, for the revert.
+        page.model.edit(page.id, paragraphAt: 0, text: before + " Fin.")
+        try await expectInStep(page)
+        let view = try page.textView(of: 0)
+        page.window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        view.setMarkedText(
+            "^", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        page.model.revert(page.id)
+        try await expectInStep(page)
+        // Ending the composition is not typing to hand over.
+        #expect((view.delegate as? ParagraphEditor.Coordinator)?.pending == nil)
+        view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        let expected = NSMutableString(string: before)
+        expected.insert("ê", at: 2)
+        #expect(view.string == expected as String)
+        page.handOver()
+        #expect(page.entry?.paragraphs[0].text == expected as String)
     }
 }
 

@@ -136,3 +136,40 @@ private func textFields(in view: NSView) -> [NSTextField] {
     #expect(find.showsCurrent)
     #expect(find.current == find.matches[0])
 }
+
+/// A button can be pressed before the model has the last keys, by a click soon
+/// after them or by VoiceOver: what it replaces is found in the text as typed.
+@MainActor
+@Test(arguments: [false, true])
+func replacingFindsTheTextAsTyped(everyResult: Bool) async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var entry = Entry(
+        recording: folder.appending(path: "lecture.m4a"),
+        modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    entry.paragraphs = [
+        Transcript.Paragraph(start: 0, text: "Freud introduit la notion."),
+        Transcript.Paragraph(start: 30_000, text: "On relit Freud au chapitre deux."),
+    ]
+    entry.state = .finished
+    let history = folder.appending(path: "History")
+    try HistoryStore.write(entry, in: history)
+    let model = AppModel(history: history, glossaries: folder.appending(path: "Glossaries"))
+    let find = makeFind(
+        query: "Freud", paragraphs: entry.paragraphs, isReplacing: true, replacement: "Froid")
+    let bar = EntryFindBar(
+        model: model, entry: entry, isRunning: false, find: find,
+        isFocused: FocusState<Bool>().projectedValue, navigate: { _ in })
+
+    // Words typed before the result, which move it.
+    holdTyping("Voilà. Freud introduit la notion.", inParagraph: 0, of: entry.id, in: model)
+    if everyResult { bar.replaceAll() } else { bar.replaceCurrentMatch() }
+
+    let second = everyResult ? "Froid" : "Freud"
+    #expect(
+        model.entry(entry.id)?.paragraphs.map(\.text) == [
+            "Voilà. Froid introduit la notion.", "On relit \(second) au chapitre deux.",
+        ])
+    await model.shutDown()
+}

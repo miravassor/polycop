@@ -96,6 +96,33 @@ private func until(_ condition: () -> Bool) async throws {
         await model.shutDown()
     }
 
+    /// Every correction taken back, the transcript can continue. None can be made
+    /// again while it does, nor over the text it then has.
+    @Test func whatWasTakenBackIsNotMadeAgainOverTheNewText() async throws {
+        let engine = ScriptedEngine(holdsAt: 2)
+        let job = try Stopped(engine)
+        let (folder, id, model) = (job.folder, job.id, job.model)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let written = model.entry(id)?.paragraphs
+        model.edit(id, paragraphAt: 0, text: "Bonsoir.")
+        model.undo(id)
+        #expect(model.nextCorrection(of: id, \.toRedo) == .typing)
+
+        model.resumeStopped(id)
+        try await until { engine.isHolding }
+        #expect(model.nextCorrection(of: id, \.toRedo) == nil)
+        model.redo(id)
+        #expect(model.entry(id)?.paragraphs == written)
+        engine.release()
+        try await until { !model.hasWork && !model.stage.isBusy }
+
+        let finished = try #require(model.entry(id)?.paragraphs)
+        #expect(finished.map(\.text).joined().contains("Voici le plan."))
+        model.redo(id)
+        #expect(model.entry(id)?.paragraphs == finished)
+        await model.shutDown()
+    }
+
     /// The settings on the page may have changed since it ran.
     @Test func itKeepsTheSettingsItWasGiven() async throws {
         let job = try Stopped()
@@ -131,6 +158,32 @@ private func until(_ condition: () -> Bool) async throws {
 
         #expect(model.entry(id)?.state == .stopped)
         #expect(model.entry(id)?.decoded.count == 2)
+        await model.shutDown()
+    }
+
+    /// The engine can take a while to let go: forced to quit meanwhile, the app
+    /// must still show, at its next launch, what the resumed job had saved.
+    @Test func aStopCutShortKeepsWhatWasSavedSinceItResumed() async throws {
+        let engine = ScriptedEngine(holdsAt: 2, letsGoLate: true)
+        let job = try Stopped(engine)
+        let (folder, id, model) = (job.folder, job.id, job.model)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let history = folder.appending(path: "History")
+        model.savedProgress.interval = .milliseconds(10)
+
+        model.resumeStopped(id)
+        try await until { HistoryStore.all(in: history).entries.first?.decoded.count == 2 }
+        model.cancel()
+        await model.finishWrites()
+        #expect(model.stage == .stopping)
+
+        let afterwards = AppModel(history: history)
+        #expect(afterwards.entry(id)?.state == .stopped)
+        #expect(
+            afterwards.entry(id)?.paragraphs.map(\.text).joined().contains("Nous commençons.")
+                == true)
+        await afterwards.finishWrites()
+        engine.release()
         await model.shutDown()
     }
 

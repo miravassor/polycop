@@ -42,6 +42,7 @@ extension AppModel {
     /// deleted. Saved transcript files stay where they are. The entry under
     /// way is refused: stopping it is a decision of its own.
     func removeEntry(_ id: Entry.ID) {
+        TypingBuffer.flush()
         guard id != busyEntry, !isShuttingDown, var entry = entry(id) else { return }
         entry.removed = .now
         do {
@@ -54,7 +55,7 @@ extension AppModel {
             entries.removeAll { $0.id == id }
             if unsavedHistory.contains(id) { unsavedHistory.remove(id) }
             if scheduled.contains(id) { scheduled.remove(id) }
-            clearUndo(id)
+            forgetCorrections(of: id)
             pendingSaves.remove(id)
             if !hasUnsavedHistory { storageFailure = nil }
             if pane == .entry(id) { openNewTranscription() }

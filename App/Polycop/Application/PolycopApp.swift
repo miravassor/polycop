@@ -164,7 +164,6 @@ private struct FileCommands: Commands {
     /// A new copy each time, where the user chooses: corrections are saved in
     /// the library, so an export is never updated in place.
     private func exportOpenTranscript() {
-        TypingBuffer.flush()
         guard case .entry(let id) = model.pane, model.busyEntry != id,
             let entry = model.entry(id), !entry.paragraphs.isEmpty
         else { return }
@@ -205,7 +204,6 @@ private struct FileCommands: Commands {
                 Divider()
                 LibraryTranscriptCommands(model: model)
                 Divider()
-                // Typing not yet handed to the model is flushed first.
                 Button("Export…") { exportOpenTranscript() }
                     .keyboardShortcut("s")
                     .disabled(!canExportOpenTranscript)

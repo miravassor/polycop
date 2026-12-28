@@ -69,7 +69,7 @@ Tools/                 build, fixture and packaging scripts
 * Observed state changes only when its value does. An observed collection is changed
   in place (`insert`, `remove`, a subscript) only when the result differs, since such a
   change notifies its readers whatever it did; an assignment of an equal value does not.
-  What changes at each edit (`undoSteps`) is kept unobserved, apart from the coarse
+  What changes at each edit (`corrections`) is kept unobserved, apart from the coarse
   observed state views read (`undoable`).
 * Names follow the Swift API Design Guidelines: explicit, no abbreviations, and
   Booleans that read as assertions (`isEditable`, `showsChanges`). Stored names of
@@ -170,7 +170,8 @@ Every page speaks the same visual language. The shared pieces live in
   back as it reports the window folding one, so the reader's choice could not be told
   from a fold. The sidebars open and close without sliding, folds included: while the
   inspector slides, SwiftUI ignores the next change to it.
-* Text editors: `editorBorder()`, with the corners of a control.
+* Text editors: `PlainTextEditor`, with `editorBorder()`, the corners of a control. Not
+  `TextEditor`: what is undone there is not reported, so it stays saved.
 * Warnings and failures: a `Notice`, `.warning` or `.failure`, each with one symbol
   and colour; a notice with a symbol of its own is a `Label` with `notice(_:)`. Colour
   goes on the icon only. Text stays in the label colours, since orange, red or green
@@ -274,8 +275,16 @@ Every page speaks the same visual language. The shared pieces live in
 * Model files are identified by catalog id and verified by size and SHA-256. Changing
   a catalog entry means a new pinned file, never an edited hash.
 * Typed text stays in the paragraph's text view and reaches the model after a pause,
-  or before any click, shortcut, menu or quit (`TypingBuffer`). Code that reads a
-  transcript outside those, such as a timer, calls `TypingBuffer.flush()` first.
+  after `TypingBuffer.longestWait` without one, or before any click, shortcut, menu or
+  quit (`TypingBuffer`). The actions of `AppModel` on the text call
+  `TypingBuffer.flush()` first; so does other code that reads a transcript outside
+  those, such as a timer.
+* Undo is one history per transcript, held by the model (`CorrectionHistory`). A
+  paragraph's text view keeps none (`allowsUndo` off) and is given no `UndoManager`:
+  AppKit would record each key in it too. A change of the text that undo should take
+  back calls `AppModel.remember` first.
+* SwiftUI drops an `onChange` that comes several times in one frame. What a held key
+  can repeat calls the view instead (`PageNavigationState.jump`, `AppModel.showStep`).
 * A drag across paragraphs is followed in `WordTextView.setSelectedRanges`, among
   the text views registered with the page's `PageSelection` (`ParagraphEditor`
   registers a paragraph's when given its index). A new text view on the transcript
@@ -319,8 +328,9 @@ Every page speaks the same visual language. The shared pieces live in
   a set value leaves a file behind, and a registered one is shared by every test
   running at once.
 * A test that waits for asynchronous work polls for its result with a bound, as
-  `open(_:)` in `PlayerTests` does, rather than sleeping a fixed time: tests run in
-  parallel, and on CI they keep the main actor busy for seconds.
+  `open(_:)` in `PlayerTests` does, rather than sleeping a fixed time: CI's machines
+  are slow. `Tools/test.sh` runs one test at a time, since they share one app, its
+  main thread and its windows; run from Xcode, they all start together.
 * A test that fails once without a known cause becomes an issue. Running it again
   until it passes hides the bug it found.
 * Player tests check what was asked, which the player shows at once, not what the

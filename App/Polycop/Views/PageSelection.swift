@@ -127,14 +127,8 @@ final class PageSelection {
         return true
     }
 
-    /// Ends the selection, and the focus held for it.
-    func end() {
-        if let responder, let window = responder.window, window.firstResponder === responder {
-            window.makeFirstResponder(nil)
-        } else {
-            select(nil)
-        }
-    }
+    /// Ends the selection. The page keeps the focus it held for it.
+    func end() { select(nil) }
 
     /// Takes `view` as the text view of the paragraph at `index`, for as long
     /// as it shows that paragraph.

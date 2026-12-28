@@ -67,7 +67,7 @@ struct ParagraphSteps {
         guard let next = model.stepParagraph(of: facts.id, by: offset, from: cursor.paragraph)
         else { return }
         cursor.activate(next)
-        state.jump = next
+        state.jump(next, false)
     }
 }
 

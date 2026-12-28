@@ -96,7 +96,9 @@ identifier.
   transcripts are read in Swift: at most 5 MB, 50,000 cues and four hours,
   with times that only move forward. Glossary documents are read through
   PDFKit and `NSAttributedString`, with the document type always given, so
-  HTML is never guessed. They stop at 50 MB, 2,000 PDF pages and 5 MB of text.
+  HTML is never guessed. A file stops at 50 MB,
+  5 MB for RTF and Word, a PDF at 2,000 pages, and the text taken from one at
+  5 MB.
 * **Logging.** Diagnostics go only to the Mac's own unified log. No transcript
   text is logged. File paths and error details are marked private, so macOS
   hides them.

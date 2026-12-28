@@ -219,16 +219,20 @@ final class AppModel {
     let engines: Engines
     var unsavedHistory: Set<Entry.ID> = []
     var unsavedGlossaries: [String: Glossary] = [:]
-    /// What each transcript was before its corrections, oldest first, so one
-    /// can be stepped back. It lives as long as the app does: what is on disk
-    /// is what was last seen. Unobserved so adding later steps does not notify
-    /// views reading `canUndo`, which observe `undoable` instead.
-    @ObservationIgnored var undoSteps: [Entry.ID: [Entry.Revision]] = [:]
+    /// The corrections of each transcript to step through, for as long as the
+    /// app runs. Unobserved: views read `canUndo`, which observes `undoable`.
+    @ObservationIgnored var corrections: [Entry.ID: CorrectionHistory] = [:]
     var undoable: Set<Entry.ID> = []
+    /// Shows where an undo or a redo changed a transcript, one place a
+    /// paragraph. Set by its page while there is one.
+    @ObservationIgnored var showStep: [Entry.ID: ([TranscriptSelection.Position]) -> Void] = [:]
     /// Entries typed into and not written yet, and the write waiting for a
     /// pause in the typing.
     @ObservationIgnored var pendingSaves: Set<Entry.ID> = []
     @ObservationIgnored var pendingSave: Task<Void, Never>?
+    /// When the write goes at the latest, and the wait that sets it, which tests shorten.
+    @ObservationIgnored var saveBy = ContinuousClock.now
+    @ObservationIgnored var longestSaveWait = TypingBuffer.longestWait
 
     /// What a transcription needs to continue after a pause. It lives as long
     /// as the app does: quitting loses a paused job, by decision, and its entry
