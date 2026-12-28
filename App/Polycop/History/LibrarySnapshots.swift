@@ -25,7 +25,8 @@ nonisolated enum LibrarySnapshots {
         let folder = root.appending(path: "Snapshots")
         // Names start with the date, so they sort oldest first.
         func snapshots() throws -> [URL] {
-            try contents(of: folder).sorted { $0.lastPathComponent < $1.lastPathComponent }
+            try contents(of: folder).filter(isCopy)
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
         }
         let ending = " before \(version)"
         do {
@@ -43,7 +44,9 @@ nonisolated enum LibrarySnapshots {
 
     /// Takes a file out of every copy, before it leaves the library: if this
     /// fails, the user is told and the file is still there to delete again, rather
-    /// than gone from the library and kept in a copy.
+    /// than gone from the library and kept in a copy. Every folder is looked into,
+    /// not only those `isCopy` knows: a copy the user renamed or duplicated holds
+    /// what they delete too.
     static func remove(_ file: URL) throws {
         let library = file.deletingLastPathComponent()
         let folder = library.deletingLastPathComponent().appending(path: "Snapshots")
@@ -54,8 +57,23 @@ nonisolated enum LibrarySnapshots {
                 try FileManager.default.removeItem(at: copy)
             } catch let error as CocoaError where error.code == .fileNoSuchFile {
                 // Made after this copy was taken.
+            } catch let error as CocoaError
+                where (error.underlying as? POSIXError)?.code == .ENOTDIR
+            {
+                // A file of the user's in `Snapshots`, not a folder to look into.
             }
         }
+    }
+
+    /// Whether `take` made this: a folder under the name it gives its copies, with a
+    /// version of digits and dots, as releases have. Anything else is the user's, a
+    /// copy they renamed included, and is neither counted nor dropped.
+    private static func isCopy(_ url: URL) throws -> Bool {
+        let name = url.lastPathComponent
+        guard name.wholeMatch(of: /\d{4}-\d{2}-\d{2}T\d{6} before \d+(\.\d+)*/) != nil else {
+            return false
+        }
+        return try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
     }
 
     /// Under a temporary name until it is whole, so that a copy cut short is

@@ -173,6 +173,39 @@ private func day(_ number: Int) -> Date {
             atPath: history.appending(path: "left.json").path(percentEncoded: false)))
 }
 
+/// Names a user could give what they put in `Snapshots`: before and after the
+/// dates, a renamed copy, what the Finder calls a duplicate or a compressed one,
+/// and a file under the very name of a copy.
+@Test(arguments: [
+    ("1 backup", false), ("My backup", false),
+    ("2001-01-02T000000 before 0.4.0 keep", false),
+    ("2001-01-03T000000 before 0.5.0 copy", false),
+    ("2001-01-03T000000 before 0.5.0.zip", true),
+    ("2030-01-01T000000 before 0.5.0", true),
+])
+func whatTheUserPutsBesideTheCopiesCostsNoneAndStays(name: String, isFile: Bool) throws {
+    let library = Library()
+    defer { library.clear() }
+    let entry = try library.write("A")
+    let theirs = library.snapshots.appending(path: name)
+    let content = isFile ? theirs : theirs.appending(path: "notes.txt")
+    try FileManager.default.createDirectory(
+        at: content.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("theirs".utf8).write(to: content)
+
+    LibrarySnapshots.take(before: "0.4.0", in: library.root, now: day(1))
+    LibrarySnapshots.take(before: "0.5.0", in: library.root, now: day(2))
+    LibrarySnapshots.take(before: "0.5.0", in: library.root, now: day(3))
+    LibrarySnapshots.take(before: "0.5.1", in: library.root, now: day(4))
+
+    #expect(
+        try library.copies().filter { $0 != name } == [
+            "2001-01-03T000000 before 0.5.0", "2001-01-05T000000 before 0.5.1",
+        ])
+    #expect(try Data(contentsOf: content) == Data("theirs".utf8))
+    try HistoryStore.delete(entry.id, in: library.history)
+}
+
 @Test func aTranscriptDeletedForGoodLeavesEveryCopy() throws {
     let library = Library()
     defer { library.clear() }
@@ -181,6 +214,11 @@ private func day(_ number: Int) -> Date {
     LibrarySnapshots.take(before: "0.4.0", in: library.root, now: day(1))
     LibrarySnapshots.take(before: "0.5.0", in: library.root, now: day(2))
     let added = try library.write("Added after the copies")
+    // A copy the user renamed still holds what they delete.
+    let oldest = try #require(try library.copies().first)
+    try FileManager.default.moveItem(
+        at: library.snapshots.appending(path: oldest),
+        to: library.snapshots.appending(path: "Before the exams"))
 
     try HistoryStore.delete(gone.id, in: library.history)
     try HistoryStore.delete(added.id, in: library.history)
