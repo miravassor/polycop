@@ -56,8 +56,8 @@ extension AppModel {
 
     /// At launch, the jobs a crash or a dead battery cut short. Nothing starts
     /// on its own, least of all what may have caused the crash: each stops with
-    /// what it saved as its text, as a stop would have left it. Also one that
-    /// 0.4.0 found cut short and stopped, without the text it does not know of.
+    /// what it saved as its text, as a stop would have left it. Also one with no
+    /// text yet that 0.4.0 found cut short: it stopped it and left it empty.
     func stopJobsCutShort() {
         for entry in entries {
             let lostItsText =
