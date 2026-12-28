@@ -173,6 +173,23 @@ private func withGlossaryEditor(
     }
 }
 
+/// Keys that come faster than the screen is drawn, as after a stall, are each
+/// saved.
+@MainActor
+@Test func everyKeyOfABurstIsSaved() async throws {
+    let course = Glossary(name: "Philosophie", text: "a")
+    try await withGlossaryEditor(glossaries: [course]) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "a")
+        for length in 1...20 {
+            editor.insertText("b", replacementRange: NSRange(location: length, length: 0))
+            await turns(1)
+            #expect(
+                GlossaryStore.all(in: glossaries).glossaries.first?.text
+                    == "a" + String(repeating: "b", count: length))
+        }
+    }
+}
+
 /// Undo after choosing another course leaves that course's terms alone: each
 /// change is saved at once, so the first one's text would replace them.
 @MainActor

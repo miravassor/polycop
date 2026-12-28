@@ -74,7 +74,6 @@ struct GlossaryEditor: View {
         .sheet(isPresented: $findingTerms) {
             TermFinder(attested: Set(Glossary.terms(in: text)), add: append)
         }
-        .onChange(of: text) { save() }
         .task(id: text) { await recount() }
         .onAppear {
             model.refreshGlossaries()
@@ -168,7 +167,7 @@ struct GlossaryEditor: View {
                 Text("One term per line: authors, concepts, words to spell as they are taught.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextEditor(text: $text)
+                TextEditor(text: typedText)
                     .font(.body)
                     .autocorrectionDisabled()
                     .editorBorder()
@@ -246,6 +245,18 @@ struct GlossaryEditor: View {
         guard save() else { return }
         show(name)
         problem = nil
+    }
+
+    /// Saves each key, once the text view is done with it, since a save can
+    /// replace its text. Not in an `onChange`: SwiftUI drops one that comes a
+    /// few times in one frame, and the end of a burst of keys would not be saved.
+    private var typedText: Binding<String> {
+        Binding(
+            get: { text },
+            set: { typed in
+                text = typed
+                Task { save() }
+            })
     }
 
     /// Reads the glossary from its file, and closes the editor on one that
