@@ -152,6 +152,7 @@ func aChangeEndsWhereItsLastCharacterDoes(before: String, after: String, end: In
     let written = { HistoryStore.all(in: history).entries.first?.paragraphs.first?.text }
     model.edit(entry.id, paragraphAt: 0, text: "Bonsoir.")
     model.savePending()
+    await model.finishWrites()
 
     model.undo(entry.id)
     await model.finishWrites()
