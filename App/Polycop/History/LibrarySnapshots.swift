@@ -50,17 +50,13 @@ nonisolated enum LibrarySnapshots {
     static func remove(_ file: URL) throws {
         let library = file.deletingLastPathComponent()
         let folder = library.deletingLastPathComponent().appending(path: "Snapshots")
-        for snapshot in try contents(of: folder) {
+        for snapshot in try contents(of: folder) where try isFolder(snapshot) {
             let copy = snapshot.appending(path: library.lastPathComponent)
                 .appending(path: file.lastPathComponent)
             do {
                 try FileManager.default.removeItem(at: copy)
             } catch let error as CocoaError where error.code == .fileNoSuchFile {
                 // Made after this copy was taken.
-            } catch let error as CocoaError
-                where (error.underlying as? POSIXError)?.code == .ENOTDIR
-            {
-                // A file of the user's in `Snapshots`, not a folder to look into.
             }
         }
     }
@@ -73,7 +69,12 @@ nonisolated enum LibrarySnapshots {
         guard name.wholeMatch(of: /\d{4}-\d{2}-\d{2}T\d{6} before \d+(\.\d+)*/) != nil else {
             return false
         }
-        return try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+        return try isFolder(url)
+    }
+
+    /// A folder itself, not a link to one, which can lead out of `Snapshots`.
+    private static func isFolder(_ url: URL) throws -> Bool {
+        try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
     }
 
     /// Under a temporary name until it is whole, so that a copy cut short is

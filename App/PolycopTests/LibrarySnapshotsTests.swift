@@ -229,6 +229,29 @@ func whatTheUserPutsBesideTheCopiesCostsNoneAndStays(name: String, isFile: Bool)
     }
 }
 
+/// What the user keeps in `Snapshots` can be a file, or a link that leads out.
+@Test func deletingForGoodLooksIntoNoLinkAndNoFile() throws {
+    let library = Library()
+    let elsewhere = Library()
+    defer {
+        library.clear()
+        elsewhere.clear()
+    }
+    let entry = try library.write("Gone")
+    try HistoryStore.write(entry, in: elsewhere.history)
+    LibrarySnapshots.take(before: "0.5.0", in: library.root)
+    try Data().write(to: library.snapshots.appending(path: "Notes.txt"))
+    try FileManager.default.createSymbolicLink(
+        at: library.snapshots.appending(path: "Backup"), withDestinationURL: elsewhere.root)
+
+    try HistoryStore.delete(entry.id, in: library.history)
+
+    #expect(HistoryStore.all(in: elsewhere.history).entries.map(\.id) == [entry.id])
+    let copy = try #require(try library.copies().first)
+    let kept = library.snapshots.appending(path: copy).appending(path: "History")
+    #expect(HistoryStore.all(in: kept).entries.isEmpty)
+}
+
 /// Deleting a glossary puts it in the Trash, which a test must leave alone, so
 /// these name one that left the library already: its copies go before the Trash.
 @Test func aDeletedGlossaryAndItsCorrectionsLeaveEveryCopy() throws {
