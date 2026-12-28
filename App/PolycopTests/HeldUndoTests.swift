@@ -31,12 +31,28 @@ private func stillPage(_ page: HostedPage) async throws -> Bool {
     ) async throws {
         try await withHostedPage(lessonToUndo(of: 150)) { page in
             try await page.open()
+            let watch = focusTrace(of: page.window)
+            defer { watch.invalidate() }
             try page.type(" fin", inParagraph: 0)
             page.handOver()
             #expect(try await waited { page.shown.first == page.held?.first })
             try await go(to: 120, on: page)
             page.window.makeFirstResponder(try page.textView(of: 120))
             try await body(page)
+        }
+    }
+
+    /// Prints what takes the focus of `window`, and from where.
+    @MainActor
+    private func focusTrace(of window: NSWindow) -> NSKeyValueObservation {
+        window.observe(\.firstResponder) { window, _ in
+            MainActor.assumeIsolated {
+                let holder = window.firstResponder.map { String(describing: type(of: $0)) }
+                let calls = Thread.callStackSymbols
+                    .filter { !$0.contains("KeyValue") && !$0.contains("assumeIsolated") }
+                    .map { $0.split(separator: " ").dropFirst(3).prefix(2).joined(separator: " ") }
+                print("FOCUS \(holder ?? "none") <", calls.prefix(18).joined(separator: " < "))
+            }
         }
     }
 
@@ -96,6 +112,10 @@ private func stillPage(_ page: HostedPage) async throws -> Bool {
         try await withCorrectionOutOfSight { page in
             try await go(to: 60, on: page)
             try #require(!(page.window.firstResponder is WordTextView))
+            print(
+                "FOCUS at the press:", page.window.firstResponder as Any,
+                "can undo:", page.model.canUndo(page.id), "key:", page.window.isKeyWindow,
+                "first rows:", page.shown.prefix(2))
             #expect(press(undo, on: page) == "Undo Typing")
             let arrives = try await cursorArrives(atTheEndOf: 0, on: page)
             #expect(arrives)
