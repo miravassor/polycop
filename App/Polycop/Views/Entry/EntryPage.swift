@@ -206,7 +206,9 @@ private struct EntryText: View {
                     cursor.activate(nil)
                 }
             }
-            .onChange(of: model.steppedOver) { showChange() }
+            // Called rather than observed, as `PageNavigationState.jump`.
+            .onChange(of: steps, initial: true) { model.showStep[steps.id] = showChange }
+            .onDisappear { model.showStep[steps.id] = nil }
             // Here, where Find is drawn, rather than on the page: a key in the
             // field then runs this view and not the toolbar or the inspector.
             .onChange(of: find.query) { refreshSearch() }
@@ -292,12 +294,20 @@ private struct EntryText: View {
         }
     }
 
-    /// Takes the cursor to what an undo or a redo changed, and the page only if
-    /// none of it is in sight, so that a step is never mistaken for one that did
-    /// nothing (https://developer.apple.com/design/human-interface-guidelines/undo-and-redo).
-    private func showChange() {
-        let changes = model.steppedOver
-        model.steppedOver = []
+    /// Whether the reader works in the text: in a paragraph, with text selected
+    /// across paragraphs, or in a row since scrolled away.
+    private var isReaderInText: Bool {
+        let focus = selection.responder?.window?.firstResponder
+        if let paragraph = focus as? WordTextView { return paragraph.isEditable }
+        return focus is SelectionResponder && (selection.range != nil || cursor.isLost)
+    }
+
+    /// Shows what an undo or a redo changed, with the cursor if the reader is in
+    /// the text, and scrolls only if none of it is in sight, so that a step is
+    /// never mistaken for one that did nothing
+    /// (https://developer.apple.com/design/human-interface-guidelines/undo-and-redo).
+    private func showChange(at changes: [TranscriptSelection.Position]) {
+        let takesFocus = isReaderInText
         (selection.responder?.window?.firstResponder as? WordTextView)?.discardComposition()
         let inSight = changes.first { selection.view(of: $0.paragraph) != nil }
         guard let position = inSight ?? changes.first,
@@ -305,13 +315,19 @@ private struct EntryText: View {
             paragraphs.indices.contains(position.paragraph)
         else { return }
         if inSight == nil {
-            page.show(position.paragraph)
+            page.show(position.paragraph, atOnce: true)
         } else {
-            page.suspendForEditing()
+            if takesFocus { page.suspendForEditing() }
             cursor.activate(position.paragraph)
         }
+        // Playback, which may move the cursor, leaves it to get there.
+        cursor.isHeld = true
         cursor.destination = .init(
-            position: position, text: paragraphs[position.paragraph].text)
+            position: position, text: paragraphs[position.paragraph].text,
+            takesFocus: takesFocus)
+        // Now rather than at the next draw, which another step may come before
+        // with the shortcut held: of two scrolls asked, the first would win.
+        if inSight == nil { selection.responder?.window?.layoutIfNeeded() }
         selection.view(of: position.paragraph)?.takeCursorToChange()
     }
 

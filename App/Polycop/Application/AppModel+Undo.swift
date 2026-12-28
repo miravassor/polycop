@@ -46,13 +46,12 @@ extension AppModel {
         noteUndoable(id)
         // Written after a pause, as typing: the shortcut can be held.
         updateEntry(id, whileTyping: true) { $0.restore(revision) }
-        guard pane == .entry(id) else { return }
-        steppedOver = zip(entry.paragraphs, revision.paragraphs).enumerated().compactMap {
-            index, texts in
-            let (before, after) = (texts.0.text, texts.1.text)
-            guard before != after else { return nil }
-            return .init(paragraph: index, offset: Edits.endOfChange(from: before, to: after))
-        }
+        showStep[id]?(
+            zip(entry.paragraphs, revision.paragraphs).enumerated().compactMap { index, texts in
+                let (before, after) = (texts.0.text, texts.1.text)
+                guard before != after else { return nil }
+                return .init(paragraph: index, offset: Edits.endOfChange(from: before, to: after))
+            })
     }
 
     func forgetCorrections(of id: Entry.ID) {

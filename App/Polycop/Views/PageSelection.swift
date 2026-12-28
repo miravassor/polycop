@@ -42,8 +42,9 @@ final class PageSelection {
     /// just before it would read as changed under it.
     @ObservationIgnored private var standing: [Transcript.Paragraph] = []
 
-    /// Holds the focus for the selection once the drag ends: the paragraph it
-    /// began in loses the focus when scrolling hides it.
+    /// Holds the focus for the selection once the drag ends, and with nothing
+    /// selected once the reader leaves the text or its row is hidden, so that
+    /// undo stays in reach.
     @ObservationIgnored weak var responder: SelectionResponder?
 
     /// The text views of the paragraphs that have one, kept by the editors, so
@@ -127,14 +128,8 @@ final class PageSelection {
         return true
     }
 
-    /// Ends the selection, and the focus held for it.
-    func end() {
-        if let responder, let window = responder.window, window.firstResponder === responder {
-            window.makeFirstResponder(nil)
-        } else {
-            select(nil)
-        }
-    }
+    /// Ends the selection. The page keeps the focus it held for it.
+    func end() { select(nil) }
 
     /// Takes `view` as the text view of the paragraph at `index`, for as long
     /// as it shows that paragraph.

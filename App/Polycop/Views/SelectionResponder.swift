@@ -27,13 +27,25 @@ struct SelectionHolder: NSViewRepresentable {
 /// All takes the whole transcript, Escape or an arrow key ends it, and so does
 /// the focus going anywhere else, a click in the text or Tab among them.
 /// Typing, Delete, Cut and Paste find nothing here to act on, so they change
-/// nothing: joining paragraphs would change their times.
+/// nothing: joining paragraphs would change their times. It also has the focus
+/// once the reader leaves the text, for undo alone, which the window would not
+/// answer: other keys then do what they do with the focus on the window.
 final class SelectionResponder: NSView, NSUserInterfaceValidations {
     var selection: PageSelection?
     var cursor: ParagraphCursor?
     private var monitor: Any?
+    private var isRelieving = false
 
-    override var acceptsFirstResponder: Bool { selection?.range != nil }
+    /// Takes the focus from a row being scrolled away. AppKit gives it to the
+    /// window once the row has hidden, where a press of undo would be lost:
+    /// refused, that once.
+    func relieveHiddenRow() {
+        window?.makeFirstResponder(self)
+        isRelieving = true
+        DispatchQueue.main.async { self.isRelieving = false }
+    }
+
+    override var acceptsFirstResponder: Bool { true }
 
     /// Never reached with Tab: nothing here is selected with the keyboard.
     override var canBecomeKeyView: Bool { false }
@@ -41,6 +53,10 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func resignFirstResponder() -> Bool {
+        if isRelieving {
+            isRelieving = false
+            return false
+        }
         selection?.select(nil)
         return super.resignFirstResponder()
     }
@@ -162,18 +178,22 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
 
     /// Escape comes as a cancel command, an arrow as a move, Tab as a tab;
     /// keys that would edit come as commands nothing here performs, or as text,
-    /// which is refused.
+    /// which is refused. With nothing selected the window has them, but for
+    /// Tab, which leaves this responder either way.
     override func keyDown(with event: NSEvent) {
-        interpretKeyEvents([event])
+        let tab: UInt16 = 48  // kVK_Tab
+        if selection?.range != nil || event.keyCode == tab {
+            interpretKeyEvents([event])
+        } else {
+            window?.keyDown(with: event)
+        }
     }
 
     override func insertText(_ insertString: Any) {
         NSSound.beep()
     }
 
-    override func cancelOperation(_ sender: Any?) {
-        window?.makeFirstResponder(nil)
-    }
+    override func cancelOperation(_ sender: Any?) { selection?.end() }
 
     /// Tab leaves the selection, as it leaves any view, then goes on along
     /// the window's key views: this responder is in none of them.

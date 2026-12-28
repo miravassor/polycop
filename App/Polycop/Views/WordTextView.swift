@@ -378,7 +378,9 @@ final class WordTextView: NSTextView {
             guard editing.selectedRange().length == 0, !editing.isBeingTypedIn else { return }
             if editing !== self { window.makeFirstResponder(self) }
         } else {
-            guard cursor?.isLost == true, window.firstResponder === window else { return }
+            guard cursor?.isLost == true,
+                window.firstResponder === pageSelection?.responder ?? window
+            else { return }
             window.makeFirstResponder(self)
         }
         setSelectedRange(NSRange(location: NSMaxRange(word), length: 0))
@@ -386,7 +388,12 @@ final class WordTextView: NSTextView {
     }
 
     /// Escape leaves the text, so that Space plays and pauses again.
-    override func cancelOperation(_ sender: Any?) {
-        window?.makeFirstResponder(nil)
+    override func cancelOperation(_ sender: Any?) { leaveFocusToPage() }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        if window?.firstResponder === self { pageSelection?.responder?.relieveHiddenRow() }
     }
+
+    private func leaveFocusToPage() { window?.makeFirstResponder(pageSelection?.responder) }
 }

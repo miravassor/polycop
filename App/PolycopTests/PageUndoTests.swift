@@ -9,7 +9,7 @@ import Testing
 
 /// A transcript of `count` paragraphs, each different.
 @MainActor
-private func lesson(of count: Int = 8) -> Entry {
+func lessonToUndo(of count: Int = 8) -> Entry {
     var entry = Entry(
         recording: HostedPage.clipFR, modelFile: ModelCatalog.recommended.id, glossary: nil,
         skipsSilence: false, subtitles: false)
@@ -23,14 +23,14 @@ private func lesson(of count: Int = 8) -> Entry {
     return entry
 }
 
-private let undo = #selector(WordTextView.undo(_:))
-private let redo = #selector(WordTextView.redo(_:))
+let undo = #selector(WordTextView.undo(_:))
+let redo = #selector(WordTextView.redo(_:))
 
 /// Presses Undo or Redo as its shortcut does: typing is handed over, then the
 /// first view from the focus up that answers the command enables it and runs
 /// it. Returns the title its item then has, nil when it is disabled.
 @MainActor
-private func press(_ action: Selector, on page: HostedPage) -> String? {
+func press(_ action: Selector, on page: HostedPage) -> String? {
     page.handOver()
     var responder: NSResponder? = page.window.firstResponder
     while let next = responder, !next.responds(to: action) { responder = next.nextResponder }
@@ -46,7 +46,7 @@ private func press(_ action: Selector, on page: HostedPage) -> String? {
 
 /// Waits, with a bound, for what the page does after a change.
 @MainActor
-private func waited(for condition: () -> Bool) async throws -> Bool {
+func waited(for condition: () -> Bool) async throws -> Bool {
     let deadline = ContinuousClock.now + .seconds(5)
     while !condition(), ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(50))
@@ -58,7 +58,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
 /// made again.
 @MainActor
 @Test func undoInTheTextTakesBackTheLastCorrectionWhereverItWas() async throws {
-    try await withHostedPage(lesson()) { page in
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
         let before = try #require(page.held)
         page.window.makeFirstResponder(try page.textView(of: 0))
@@ -94,7 +94,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
 /// a paragraph.
 @MainActor
 @Test func undoWorksWithTextSelectedAcrossParagraphs() async throws {
-    try await withHostedPage(lesson()) { page in
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
         let before = try #require(page.held)
         page.model.edit(page.id, paragraphAt: 1, text: "Corrigé.")
@@ -113,7 +113,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
 /// back from both.
 @MainActor
 @Test func aMoveBetweenParagraphsIsOneStep() async throws {
-    try await withHostedPage(lesson()) { page in
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
         let before = try #require(page.held)
         let (from, to) = (try page.textView(of: 1), try page.textView(of: 4))
@@ -138,7 +138,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
 /// page that has it in sight stays where it is.
 @MainActor
 @Test func theCursorGoesToWhatWasUndoneInSight() async throws {
-    try await withHostedPage(lesson()) { page in
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
         let view = try page.textView(of: 1)
         page.window.makeFirstResponder(view)
@@ -166,7 +166,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
 /// goes to what was undone, where the letter typed next lands.
 @MainActor
 @Test func anUndoEndsAnAccentWaitingForItsLetter() async throws {
-    try await withHostedPage(lesson()) { page in
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
         let before = try #require(page.held?[0])
         page.model.edit(page.id, paragraphAt: 0, text: before + " Fin.")
@@ -185,20 +185,22 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
     }
 }
 
-/// Beside the text, the original's column has the same undo.
+/// Playback reaching another word, which moves the cursor along, leaves it to
+/// an undo whose paragraph is still to be drawn.
 @MainActor
-@Test func undoWorksFromTheOriginalBesideTheText() async throws {
-    try await withHostedPage(lesson()) { page in
+@Test func playbackLeavesTheCursorToAnUndoInSight() async throws {
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
-        let before = try #require(page.held)
-        page.model.edit(page.id, paragraphAt: 1, text: "Corrigé.")
-        page.model.reading.isComparing = true
-        #expect(try await waited { page.textViews.contains { !$0.isEditable } })
-        let original = try #require(page.textViews.first { !$0.isEditable })
-        page.window.makeFirstResponder(original)
+        page.model.edit(page.id, paragraphAt: 3, text: "Corrigé.")
+        #expect(try await waited { page.shown == page.held })
+        let (heard, changed) = (try page.textView(of: 1), try page.textView(of: 3))
+        page.window.makeFirstResponder(try page.textView(of: 0))
 
         #expect(press(undo, on: page) == "Undo Typing")
-        #expect(page.held == before)
+        heard.follow(NSRange(location: 0, length: 10))
+        #expect(try await waited { page.window.firstResponder === changed })
+        let end = Edits.endOfChange(from: "Corrigé.", to: changed.string)
+        #expect(changed.selectedRange() == NSRange(location: end, length: 0))
     }
 }
 
@@ -206,7 +208,7 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
 /// typing: it goes, and what was undone can be made again.
 @MainActor
 @Test func anAccentWaitingElsewhereIsNotRecordedByAnUndo() async throws {
-    try await withHostedPage(lesson()) { page in
+    try await withHostedPage(lessonToUndo()) { page in
         try await page.open()
         let before = try #require(page.held)
         page.model.edit(page.id, paragraphAt: 3, text: "Corrigé.")
@@ -227,35 +229,62 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
     }
 }
 
-// What it asks of the page exists in Debug builds alone (`Redraws`).
-#if DEBUG
-    /// An undo far from what the page shows brings its paragraph into view, with
-    /// the cursor, whose row was gone from the page.
-    @MainActor
-    @Test func anUndoOutOfSightBringsItsParagraphIntoView() async throws {
-        try await withHostedPage(lesson(of: 150)) { page in
-            try await page.open()
-            try page.type(" fin", inParagraph: 0)
-            page.handOver()
-            #expect(try await waited { page.shown.first == page.held?.first })
-            let navigation = try #require(Redraws.navigation(of: page.model))
-            navigation.jump(120, false)
-            let far = try #require(page.held?[120])
-            #expect(try await waited { page.shown.contains(far) })
-            try await Task.sleep(for: .milliseconds(400))
-            page.window.makeFirstResponder(try page.textView(of: 120))
-
-            #expect(press(undo, on: page) == "Undo Typing")
-            let first = try #require(page.held?[0])
-            let arrived = try await waited {
-                (page.window.firstResponder as? WordTextView)?.string == first
-            }
-            #expect(arrived)
-            try await Task.sleep(for: .milliseconds(400))
-            let view = try #require(page.window.firstResponder as? WordTextView)
-            #expect(!view.visibleRect.isEmpty && page.shown.first == first)
-            #expect(
-                view.selectedRange() == NSRange(location: (first as NSString).length, length: 0))
+/// Undo Last Correction, from a menu, while the reader listens or searches
+/// shows the change and leaves the focus where it is: Space goes on playing.
+@MainActor
+@Test func anUndoFromOutsideTheTextLeavesTheFocusThere() async throws {
+    try await withHostedPage(lessonToUndo()) { page in
+        try await page.open()
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 80, height: 20))
+        page.window.contentView?.addSubview(field)
+        for focus in [nil, field] {
+            page.model.edit(page.id, paragraphAt: 1, text: "Corrigé.")
+            #expect(try await waited { page.shown == page.held })
+            page.window.makeFirstResponder(focus)
+            let holder = page.window.firstResponder
+            page.model.undo(page.id)
+            #expect(try await waited { page.shown == page.held })
+            await turns(4)
+            #expect(page.window.firstResponder === holder)
         }
     }
-#endif
+}
+
+/// Escape leaves the text, for Space to play: undo still answers its shortcut,
+/// and does not bring the cursor back.
+@MainActor
+@Test func undoAfterEscapeLeavesTheReaderOutOfTheText() async throws {
+    try await withHostedPage(lessonToUndo()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        try page.type(" fin", inParagraph: 1)
+        page.handOver()
+        page.window.firstResponder?.tryToPerform(
+            #selector(NSResponder.cancelOperation(_:)), with: nil)
+        let holder = try #require(page.window.firstResponder as? SelectionResponder)
+
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(page.held == before)
+        #expect(try await waited { page.shown == page.held })
+        await turns(4)
+        #expect(page.window.firstResponder === holder)
+        #expect(press(redo, on: page) == "Redo Typing")
+    }
+}
+
+/// Beside the text, the original's column has the same undo.
+@MainActor
+@Test func undoWorksFromTheOriginalBesideTheText() async throws {
+    try await withHostedPage(lessonToUndo()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        page.model.edit(page.id, paragraphAt: 1, text: "Corrigé.")
+        page.model.reading.isComparing = true
+        #expect(try await waited { page.textViews.contains { !$0.isEditable } })
+        let original = try #require(page.textViews.first { !$0.isEditable })
+        page.window.makeFirstResponder(original)
+
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(page.held == before)
+    }
+}

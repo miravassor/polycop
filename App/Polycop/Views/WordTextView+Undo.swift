@@ -8,16 +8,16 @@ extension WordTextView {
     @objc func undo(_ sender: Any?) { cursor?.undo?.undo() }
     @objc func redo(_ sender: Any?) { cursor?.undo?.redo() }
 
-    /// Takes the cursor where an undo changed the text, if that is here, in
-    /// sight, and this view shows the text by now. Tried at each event that can
-    /// make it so.
+    /// Shows where an undo changed the text, with the cursor if the reader was
+    /// in it, once that is here, in sight, and this view shows the text. Tried
+    /// at each event that can make it so.
     func takeCursorToChange() {
         guard let destination = cursor?.destination, destination.position.paragraph == paragraph,
             string == destination.text, window != nil, !isHiddenOrHasHiddenAncestor
         else { return }
         cursor?.destination = nil
         let place = NSRange(location: destination.position.offset, length: 0)
-        takeFocus(selecting: place)
+        if destination.takesFocus { takeFocus(selecting: place) }
         scrollRangeToVisible(place)
     }
 

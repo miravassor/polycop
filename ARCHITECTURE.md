@@ -188,12 +188,14 @@ one decision it makes for a recording.
   typing up to a pause, text dragged from a paragraph to another, a Replace All,
   a revert. Undo Last Correction and Edit > Undo and Redo step through it. The
   text views keep none (`allowsUndo` is off): they answer the menu's `undo:` and
-  `redo:` themselves, as the responder of a selection across paragraphs does,
-  through `TranscriptUndo`, which the page's `ParagraphCursor` hands them. With the
-  focus elsewhere, those commands are the window's or a field's own. A step
-  leaves in `AppModel.steppedOver` where it changed the text; `EntryText`
-  takes the cursor there (`ParagraphCursor.destination`), and scrolls only when
-  none of it is in sight. Paragraphs laid out again, by the engine or around
+  `redo:` themselves, as `SelectionResponder` does, through `TranscriptUndo`,
+  which the page's `ParagraphCursor` hands them. The window would answer them
+  with nothing, so that responder also has the focus, with nothing selected,
+  after Escape and once the row being edited is hidden. In a field, those
+  commands are the field's own. A step tells the page where it changed the text
+  (`AppModel.showStep`): `EntryText` shows it, scrolling only when none of it is
+  in sight, and takes the cursor there (`ParagraphCursor.destination`) only for
+  a reader in the text, or the next Space would type rather than play. Paragraphs laid out again, by the engine or around
   credits put back, drop the history in `updateEntry`: it was made on others.
 * A row is drawn again when its paragraph differs from what it last drew. A
   correction taken back in the turn that handed it over does not, so the page
