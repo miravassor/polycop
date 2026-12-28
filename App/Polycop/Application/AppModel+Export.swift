@@ -84,13 +84,7 @@ extension AppModel {
     }
 
     private func exportParagraphs(of entry: Entry) -> [Transcript.Paragraph] {
-        var paragraphs = entry.paragraphs
-        guard entry.removesHesitations == true, Hesitations.cover(entry) else { return paragraphs }
-        for index in paragraphs.indices {
-            paragraphs[index].text = Hesitations.removed(from: paragraphs[index].text)
-        }
-        // A paragraph that was only "Euh." would export as a bare time.
-        paragraphs.removeAll { $0.text.isEmpty }
-        return paragraphs
+        guard entry.removesHesitations == true else { return entry.paragraphs }
+        return Hesitations.removed(from: entry.paragraphs, language: entry.toldLanguage)
     }
 }
