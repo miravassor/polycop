@@ -194,6 +194,7 @@ private struct EntryText: View {
             .onAppear {
                 let (model, id) = (model, steps.id)
                 selection.transcript = { model.entry(id)?.paragraphs ?? [] }
+                selection.undo = TranscriptUndo(model: model, id: id)
             }
             .onChange(of: entry.paragraphs) {
                 // Nothing to find: no search to run again at each edit.

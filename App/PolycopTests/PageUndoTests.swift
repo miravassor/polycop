@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AppKit
+import Testing
+
+@testable import Polycop
+
+// Edit > Undo and Redo on the page hosted as the app shows it.
+
+/// A transcript of `count` paragraphs, each different.
+@MainActor
+private func lesson(of count: Int = 8) -> Entry {
+    var entry = Entry(
+        recording: HostedPage.clipFR, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    entry.publish(
+        (0..<count).map {
+            Segment(
+                start: Double($0) * 3, end: Double($0) * 3 + 1.2,
+                text: " Paragraphe \($0 + 1), le concept et ses causes.")
+        }, partial: false)
+    entry.state = .finished
+    return entry
+}
+
+private let undo = #selector(WordTextView.undo(_:))
+private let redo = #selector(WordTextView.redo(_:))
+
+/// Presses Undo or Redo as its shortcut does: typing is handed over, then the
+/// first view from the focus up that answers the command enables it and runs
+/// it. Returns the title its item then has, nil when it is disabled.
+@MainActor
+private func press(_ action: Selector, on page: HostedPage) -> String? {
+    page.handOver()
+    var responder: NSResponder? = page.window.firstResponder
+    while let next = responder, !next.responds(to: action) { responder = next.nextResponder }
+    guard let responder else { return nil }
+    let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
+    let isEnabled =
+        (responder as? NSMenuItemValidation)?.validateMenuItem(item)
+        ?? (responder as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item) ?? true
+    guard isEnabled else { return nil }
+    _ = responder.perform(action, with: nil)
+    return item.title
+}
+
+/// Waits, with a bound, for what the page does after a change.
+@MainActor
+private func waited(for condition: () -> Bool) async throws -> Bool {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !condition(), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    return condition()
+}
+
+/// From the text, the last correction is taken back wherever it was made, and
+/// made again.
+@MainActor
+@Test func undoInTheTextTakesBackTheLastCorrectionWhereverItWas() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        page.window.makeFirstResponder(try page.textView(of: 0))
+        #expect(press(undo, on: page) == nil)
+
+        try page.type(" fin", inParagraph: 2)
+        page.handOver()
+        let typed = try #require(page.held)
+        page.model.replace(
+            page.id,
+            matches: TranscriptSearch.matches(
+                in: page.entry?.paragraphs ?? [], query: "concept"),
+            with: "principe")
+        let replaced = try #require(page.held)
+        #expect(try await waited { page.shown == replaced })
+        page.window.makeFirstResponder(try page.textView(of: 5))
+
+        #expect(press(redo, on: page) == nil)
+        #expect(press(undo, on: page) == "Undo Replace")
+        #expect(page.held == typed)
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(page.held == before)
+        #expect(press(undo, on: page) == nil)
+        #expect(press(redo, on: page) == "Redo Typing")
+        #expect(page.held == typed)
+        #expect(press(redo, on: page) == "Redo Replace")
+        #expect(page.held == replaced)
+        #expect(try await waited { page.shown == replaced })
+    }
+}
+
+/// Undo with text selected across paragraphs, which holds the focus instead of
+/// a paragraph.
+@MainActor
+@Test func undoWorksWithTextSelectedAcrossParagraphs() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        page.model.edit(page.id, paragraphAt: 1, text: "Corrigé.")
+        #expect(try await waited { page.shown == page.held })
+        let view = try page.textView(of: 0)
+        page.window.makeFirstResponder(view)
+        try #require(view.pageSelection?.selectAll() == true)
+        try #require(page.window.firstResponder is SelectionResponder)
+
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(page.held == before)
+    }
+}

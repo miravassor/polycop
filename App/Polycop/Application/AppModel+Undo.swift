@@ -13,6 +13,14 @@ extension AppModel {
 
     func canUndo(_ id: Entry.ID) -> Bool { undoable.contains(id) }
 
+    /// The correction undo or redo would step over now: none while the text is
+    /// being written.
+    func nextCorrection(
+        of id: Entry.ID, _ kind: KeyPath<CorrectionHistory, CorrectionHistory.Kind?>
+    ) -> CorrectionHistory.Kind? {
+        id == busyEntry || isShuttingDown ? nil : corrections[id]?[keyPath: kind]
+    }
+
     /// Steps one correction back, as far as the text the engine wrote. A
     /// revert stepped back brings back the course corrections it cleared.
     func undo(_ id: Entry.ID) {

@@ -155,7 +155,7 @@ private func compose(_ accent: String, in view: WordTextView) {
         #expect(view.hasMarkedText())
         #expect(view.string == before + "r^")
         #expect(view.selectedRange().location == (view.string as NSString).length)
-        #expect(view.undoManager?.canUndo == true)
+        #expect(page.model.canUndo(page.id))
 
         view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
         #expect(view.string == before + "rê")

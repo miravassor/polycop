@@ -219,9 +219,17 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
     }
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        [#selector(copy(_:)), #selector(selectAll(_:))].contains(item.action)
+        if [#selector(undo(_:)), #selector(redo(_:))].contains(item.action) {
+            return selection?.undo?.validate(item) == true
+        }
+        return [#selector(copy(_:)), #selector(selectAll(_:))].contains(item.action)
             && selection?.range != nil
     }
+
+    // MARK: Undo
+
+    @objc func undo(_ sender: Any?) { selection?.undo?.undo() }
+    @objc func redo(_ sender: Any?) { selection?.undo?.redo() }
 
     // MARK: Accessibility
 
