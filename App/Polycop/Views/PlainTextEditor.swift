@@ -3,9 +3,9 @@
 import AppKit
 import SwiftUI
 
-/// A plain text editor whose binding follows undo and redo. `TextEditor` runs on
-/// TextKit 2, which posts no change after either, so SwiftUI keeps the text from
-/// before them.
+/// A plain text editor whose binding follows undo and redo, which it hears from
+/// its undo manager. Not `TextEditor`: what is undone or redone there posts no
+/// change of the text, so SwiftUI keeps the text from before.
 struct PlainTextEditor: NSViewRepresentable {
     @Binding var text: String
     /// What VoiceOver calls it.
@@ -16,7 +16,7 @@ struct PlainTextEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        // TextKit 1 on purpose: it posts a change after an undo or a redo.
+        // TextKit 1, whose layout manager gives the height of the text.
         let view = NSTextView(usingTextLayoutManager: false)
         view.delegate = context.coordinator
         context.coordinator.view = view
