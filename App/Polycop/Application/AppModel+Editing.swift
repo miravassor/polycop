@@ -2,7 +2,7 @@
 
 import Foundation
 
-// MARK: Editing and undo
+// MARK: Editing
 
 extension AppModel {
     /// Connects the system's media commands that act on the open transcript.
@@ -91,7 +91,7 @@ extension AppModel {
         guard id != busyEntry, !isShuttingDown, let entry = entry(id),
             entry.paragraphs.indices.contains(index), entry.paragraphs[index].text != text
         else { return }
-        rememberCorrection(entry)
+        remember(entry, before: .typing)
         updateEntry(id, whileTyping: true) { $0.edit(paragraphAt: index, text: text) }
     }
 
@@ -102,16 +102,8 @@ extension AppModel {
         guard id != busyEntry, !isShuttingDown, let entry = entry(id) else { return }
         var replaced = entry
         guard replaced.replace(matches, with: replacement) else { return }
-        rememberCorrection(entry)
+        remember(entry, before: .replacement)
         updateEntry(id) { $0 = replaced }
-    }
-
-    private func rememberCorrection(_ entry: Entry) {
-        var steps = undoSteps[entry.id] ?? []
-        steps.append(entry.revision)
-        // Bound undo snapshots; unchanged strings share their storage.
-        undoSteps[entry.id] = steps.suffix(200)
-        if !undoable.contains(entry.id) { undoable.insert(entry.id) }
     }
 
     func toggleReview(_ id: Entry.ID, paragraphAt index: Int) {
@@ -121,25 +113,6 @@ extension AppModel {
         updateEntry(id) { $0.toggleReview(paragraphAt: index) }
     }
 
-    func canUndo(_ id: Entry.ID) -> Bool { undoable.contains(id) }
-
-    /// Steps one correction back, as far as the text the engine wrote. A
-    /// revert stepped back brings back the course corrections it cleared.
-    func undo(_ id: Entry.ID) {
-        TypingBuffer.flush()
-        guard id != busyEntry, !isShuttingDown, var steps = undoSteps[id],
-            let previous = steps.popLast()
-        else { return }
-        undoSteps[id] = steps.isEmpty ? nil : steps
-        if steps.isEmpty, undoable.contains(id) { undoable.remove(id) }
-        updateEntry(id) { $0.restore(previous) }
-    }
-
-    func clearUndo(_ id: Entry.ID) {
-        undoSteps[id] = nil
-        if undoable.contains(id) { undoable.remove(id) }
-    }
-
     /// Throws every correction away and shows the transcript as it came out of
     /// the engine. The recording and the exports already written are untouched.
     func revert(_ id: Entry.ID) {
@@ -147,7 +120,7 @@ extension AppModel {
         guard id != busyEntry, !isShuttingDown, let entry = entry(id), entry.isEdited else {
             return
         }
-        rememberCorrection(entry)
+        remember(entry, before: .revert)
         updateEntry(id) { entry in
             entry.paragraphs = entry.original
             entry.isEdited = false
@@ -209,12 +182,7 @@ extension AppModel {
         guard !isShuttingDown, let entry = entry(id), canRebuildParagraphs(of: entry) else {
             return
         }
-        var restored = false
-        updateEntry(id) { restored = $0.putBackCredits() }
-        // The paragraphs are rebuilt around the lines that came back, so the
-        // corrections recorded against the old ones no longer fit. A refusal
-        // changes nothing and keeps them.
-        if restored { clearUndo(id) }
+        updateEntry(id) { $0.putBackCredits() }
     }
 
     /// The export's format and whether it times its paragraphs, remembered

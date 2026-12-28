@@ -19,6 +19,11 @@ extension AppModel {
         var updated = before
         update(&updated)
         guard updated != before else { return }
+        // Written again by the engine, or laid out around lines put back, the
+        // text no longer has the paragraphs its corrections were made on.
+        if corrections[id] != nil, updated.original != before.original {
+            forgetCorrections(of: id)
+        }
         library.update(at: index, to: updated, entries: { entries }, folders: { folders }) {
             entries[index] = updated
         }
