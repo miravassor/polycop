@@ -5,8 +5,8 @@ import AppKit
 extension WordTextView {
     /// Edit > Undo and Redo, which the text view answers before its window,
     /// where they would look for an undo manager.
-    @objc func undo(_ sender: Any?) { pageSelection?.undo?.undo() }
-    @objc func redo(_ sender: Any?) { pageSelection?.undo?.redo() }
+    @objc func undo(_ sender: Any?) { cursor?.undo?.undo() }
+    @objc func redo(_ sender: Any?) { cursor?.undo?.redo() }
 
     /// Takes the cursor where an undo changed the text, if that is here, in
     /// sight, and this view shows the text by now. Tried at each event that can

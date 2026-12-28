@@ -189,7 +189,7 @@ one decision it makes for a recording.
   a revert. Undo Last Correction and Edit > Undo and Redo step through it. The
   text views keep none (`allowsUndo` is off): they answer the menu's `undo:` and
   `redo:` themselves, as the responder of a selection across paragraphs does,
-  through `TranscriptUndo`, which the page's `PageSelection` hands them. With the
+  through `TranscriptUndo`, which the page's `ParagraphCursor` hands them. With the
   focus elsewhere, those commands are the window's or a field's own. A step
   leaves in `AppModel.steppedOver` where it changed the text; `EntryText`
   takes the cursor there (`ParagraphCursor.destination`), and scrolls only when

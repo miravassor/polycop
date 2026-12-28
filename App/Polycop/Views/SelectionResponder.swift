@@ -6,6 +6,7 @@ import SwiftUI
 /// Places the page's responder for a selection across paragraphs.
 struct SelectionHolder: NSViewRepresentable {
     let selection: PageSelection
+    let cursor: ParagraphCursor
 
     func makeNSView(context: Context) -> SelectionResponder {
         SelectionResponder()
@@ -13,6 +14,7 @@ struct SelectionHolder: NSViewRepresentable {
 
     func updateNSView(_ view: SelectionResponder, context: Context) {
         view.selection = selection
+        view.cursor = cursor
         selection.responder = view
     }
 
@@ -28,6 +30,7 @@ struct SelectionHolder: NSViewRepresentable {
 /// nothing: joining paragraphs would change their times.
 final class SelectionResponder: NSView, NSUserInterfaceValidations {
     var selection: PageSelection?
+    var cursor: ParagraphCursor?
     private var monitor: Any?
 
     override var acceptsFirstResponder: Bool { selection?.range != nil }
@@ -220,7 +223,7 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if [#selector(undo(_:)), #selector(redo(_:))].contains(item.action) {
-            return selection?.undo?.validate(item) == true
+            return cursor?.undo?.validate(item) == true
         }
         return [#selector(copy(_:)), #selector(selectAll(_:))].contains(item.action)
             && selection?.range != nil
@@ -228,8 +231,8 @@ final class SelectionResponder: NSView, NSUserInterfaceValidations {
 
     // MARK: Undo
 
-    @objc func undo(_ sender: Any?) { selection?.undo?.undo() }
-    @objc func redo(_ sender: Any?) { selection?.undo?.redo() }
+    @objc func undo(_ sender: Any?) { cursor?.undo?.undo() }
+    @objc func redo(_ sender: Any?) { cursor?.undo?.redo() }
 
     // MARK: Accessibility
 

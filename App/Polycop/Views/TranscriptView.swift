@@ -92,7 +92,7 @@ struct TranscriptView: View {
                             }
                         }
                         .background(ManualScroll(action: suspendFollowing))
-                        .background(SelectionHolder(selection: selection))
+                        .background(SelectionHolder(selection: selection, cursor: cursor))
                     }
                     .coordinateSpace(name: "transcript")
                     // Keep timer updates away from the paragraph layout.

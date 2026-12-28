@@ -28,7 +28,7 @@ extension WordTextView {
             return false
         }
         if [#selector(undo(_:)), #selector(redo(_:))].contains(item.action) {
-            return pageSelection?.undo?.validate(item) == true
+            return cursor?.undo?.validate(item) == true
         }
         return super.validateMenuItem(item)
     }

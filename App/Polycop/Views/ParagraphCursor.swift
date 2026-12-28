@@ -28,6 +28,10 @@ final class ParagraphCursor {
     /// paragraph heard may take the cursor.
     @ObservationIgnored var isLost = false
 
+    /// Undo and redo of the open transcript, which Edit's commands reach from
+    /// the views given the cursor. Given once by `EntryText`.
+    @ObservationIgnored var undo: TranscriptUndo?
+
     /// Where an undo takes the cursor, with the text its paragraph then has:
     /// the paragraph's text view goes there once it shows that text in sight,
     /// which may be after the page has scrolled.

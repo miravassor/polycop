@@ -35,11 +35,6 @@ final class PageSelection {
     /// default value.
     @ObservationIgnored var transcript: () -> [Transcript.Paragraph]
 
-    /// Undo and redo of the open transcript, which Edit's commands reach from
-    /// the text and from a selection across paragraphs. Given with
-    /// `transcript`.
-    @ObservationIgnored var undo: TranscriptUndo?
-
     /// The paragraphs the selection was made on, or that a change last left
     /// it standing on. They cannot be done without: the model keeps only the
     /// present text, and the page's previous paragraphs, which SwiftUI gives

@@ -185,6 +185,23 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
     }
 }
 
+/// Beside the text, the original's column has the same undo.
+@MainActor
+@Test func undoWorksFromTheOriginalBesideTheText() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        page.model.edit(page.id, paragraphAt: 1, text: "Corrigé.")
+        page.model.reading.isComparing = true
+        #expect(try await waited { page.textViews.contains { !$0.isEditable } })
+        let original = try #require(page.textViews.first { !$0.isEditable })
+        page.window.makeFirstResponder(original)
+
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(page.held == before)
+    }
+}
+
 // What it asks of the page exists in Debug builds alone (`Redraws`).
 #if DEBUG
     /// An undo far from what the page shows brings its paragraph into view, with
