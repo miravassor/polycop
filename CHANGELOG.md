@@ -103,6 +103,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The last keys of a fast burst in the Glossaries window are saved at once, rather than with the next key or Done.
 * Undo and redo in the Glossaries window and in Find Terms in Documents now count: what was undone is no longer saved in the glossary or added to it.
 * Retry starts the new transcript at its beginning, for reading and for playback, rather than where the previous attempt was left.
+* Polycop reads recordings with ffmpeg 9.0.3, which brings its fixes for damaged and unusual audio and video files.
 * With the cursor following playback, it no longer leaves a paragraph in the middle of your typing, where the rest of your words landed in another paragraph.
 * A button pressed with VoiceOver or Voice Control just after typing acts on the text with what you typed. It could leave the last words out of a copy or an export, drop them, or take back a Replace All in that paragraph.
 * Replace and Replace All, clicked just after typing, replace in the text as typed, rather than at places found before the last words.

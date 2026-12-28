@@ -56,7 +56,7 @@ nonisolated enum AudioDecoder {
     static let logTail = 8 << 10
 
     /// The only ffmpeg diagnostic text the app reads directly: when a file has
-    /// a video track or metadata and no audio stream, ffmpeg 9.0.2 exits with
+    /// a video track or metadata and no audio stream, ffmpeg 9.0.3 exits with
     /// status 234 and prints `"Output file does not contain any stream"`.
     /// Guarded by `aRecordingWithNoSoundSaysSoRatherThanReadingAsDamaged` in
     /// `RecoveryTests` and `reportsAVideoOnlyRecordingAsHavingNoAudioTrack` in
