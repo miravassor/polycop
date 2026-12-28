@@ -54,7 +54,9 @@ struct PlainTextEditor: NSViewRepresentable {
             let view = scroll.documentView as? NSTextView,
             let container = view.textContainer, let manager = view.layoutManager
         else { return nil }
-        container.containerSize = CGSize(width: width, height: .greatestFiniteMagnitude)
+        // At the view's own width, which the container follows: a scroll bar may
+        // take some of the proposed one, and a width set here would be undone as
+        // the layout resizes the view, leaving no text measured.
         manager.ensureLayout(for: container)
         return CGSize(width: width, height: manager.usedRect(for: container).height)
     }

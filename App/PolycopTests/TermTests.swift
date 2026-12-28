@@ -235,9 +235,12 @@ private func write(_ pages: [String], to file: URL) throws {
     #expect(pasted.string.isEmpty)
 }
 
-/// The list of found terms is as tall as its lines, and the form scrolls.
+/// Hosts `TermFinder` in a transparent window of its own size, with the text
+/// views of the pasted text and of the found terms.
 @MainActor
-@Test func theFoundTermsListGrowsWithItsLines() async throws {
+private func withTermFinder(
+    _ body: (NSWindow, _ pasted: NSTextView, _ found: NSTextView) async throws -> Void
+) async throws {
     func textViews(in view: NSView) -> [NSTextView] {
         (view as? NSTextView).map { [$0] } ?? view.subviews.flatMap(textViews)
     }
@@ -245,23 +248,63 @@ private func write(_ pages: [String], to file: URL) throws {
         contentRect: NSRect(x: 0, y: 0, width: 640, height: 550),
         styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    window.alphaValue = 0
+    window.ignoresMouseEvents = true
     defer { window.close() }
     let host = NSHostingView(rootView: TermFinder(attested: [], add: { _ in }))
     window.contentView = host
+    window.orderFront(nil)
     for _ in 0..<500 where textViews(in: host).count < 2 {
         try await Task.sleep(for: .milliseconds(10))
     }
-    let found = try #require(textViews(in: host).last)
-    let shown = try #require(found.enclosingScrollView)
-    let empty = shown.frame.height
+    let views = textViews(in: host)
+    try #require(views.count == 2)
+    await turns(3)
+    try await body(window, views[0], views[1])
+}
 
-    found.insertText(
-        String(repeating: "terme\n", count: 40), replacementRange: NSRange(location: 0, length: 0))
-
-    for _ in 0..<500 where shown.frame.height < 2 * empty {
-        try await Task.sleep(for: .milliseconds(10))
+/// A click where the finder draws a button, sent to its window alone: these
+/// buttons are no views of their own.
+@MainActor
+private func click(_ point: NSPoint, in window: NSWindow) async throws {
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1,
+            pressure: type == .leftMouseDown ? 1 : 0)
+        window.sendEvent(try #require(event))
+        await turns(2)
     }
-    #expect(shown.frame.height >= 2 * empty)
+}
+
+/// The button that starts a search, at the foot of the finder.
+private let findButton = NSPoint(x: 70, y: 36)
+
+/// The list of found terms is as tall as its lines once a search fills it, and
+/// the form scrolls, also beside a scroll bar that takes width.
+@MainActor
+@Test func theFoundTermsListGrowsWithItsLines() async throws {
+    let letters = "BDFGHJKLMN"
+    // With a digit, each is a term even on a page that is all capitals.
+    let acronyms = letters.flatMap { first in "QRSTV".map { "X\(first)\($0)-1" } }
+    try await withTermFinder { window, pasted, found in
+        let shown = try #require(found.enclosingScrollView)
+        shown.scrollerStyle = .legacy
+        let empty = shown.frame.height
+        pasted.insertText(
+            "On lit \(acronyms.joined(separator: ", ")) ensuite.",
+            replacementRange: NSRange(location: 0, length: 0))
+        await turns(3)
+
+        try await click(findButton, in: window)
+
+        for _ in 0..<500 where found.string.isEmpty || shown.frame.height < 2 * empty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(found.string.components(separatedBy: "\n").count > 20)
+        #expect(shown.frame.height >= 2 * empty)
+    }
 }
 
 /// Requested size leaves room for the toolbar and sheet margin inside a
