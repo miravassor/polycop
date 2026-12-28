@@ -31,6 +31,19 @@ extension WordTextView {
             replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
+    /// A row scrolled past between two frames leaves the window without having
+    /// been hidden (seen on macOS 27.0.1). AppKit then gives the focus to the
+    /// window, where a press of undo would be lost: the page takes it first,
+    /// as `viewDidHide` has it do.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard newWindow == nil, let window, window.firstResponder === self,
+            let responder = cursor?.responder, responder.window === window,
+            window.makeFirstResponder(responder)
+        else { return }
+        if isEditable { cursor?.isLost = true }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         takeCursorToChange()

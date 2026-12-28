@@ -23,9 +23,9 @@ final class ParagraphCursor {
     /// playback. Read by the text views alone, which observe nothing.
     @ObservationIgnored var isHeld = false
 
-    /// The paragraph being edited was hidden with the cursor in it, as rows far
-    /// from playback are after a jump: the reader is still editing, and the
-    /// paragraph heard may take the cursor.
+    /// The paragraph being edited was hidden, or left the window, with the
+    /// cursor in it, as rows far from playback are after a jump: the reader is
+    /// still editing, and the paragraph heard may take the cursor.
     @ObservationIgnored var isLost = false
 
     /// Undo and redo of the open transcript, which Edit's commands reach from
