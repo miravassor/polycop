@@ -96,15 +96,7 @@ struct ParagraphEditor: NSViewRepresentable {
         // put the model's older text back, or style the text by stale ranges.
         guard context.coordinator.pending == nil else { return }
         let replacesText = view.string != text
-        if replacesText {
-            // Native undo ranges belong to the previous text after an external revert.
-            view.breakUndoCoalescing()
-            context.coordinator.undo.removeAllActions()
-            let selected = view.selectedRange()
-            view.string = text
-            let end = (text as NSString).length
-            view.setSelectedRange(NSRange(location: min(selected.location, end), length: 0))
-        }
+        if replacesText { replaceText(of: view, forgetting: context.coordinator.undo) }
         highlight(view, replacesText: replacesText)
         guard !view.hasMarkedText() else { return }
         if context.coordinator.revealed != currentMatch {
@@ -152,6 +144,27 @@ struct ParagraphEditor: NSViewRepresentable {
         -> CGFloat
     {
         max(manager.usedRect(for: container).maxY, manager.extraLineFragmentRect.maxY)
+    }
+
+    /// Puts the model's text in place of what the view shows, the cursor where
+    /// it was.
+    private func replaceText(of view: NSTextView, forgetting undo: UndoManager) {
+        // An accent waiting for its letter ends first, taken out of the text,
+        // or the cursor keeps its width in the new one and the letter lands
+        // past its place.
+        if view.hasMarkedText() {
+            view.inputContext?.discardMarkedText()
+            view.setMarkedText(
+                "", selectedRange: NSRange(location: 0, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        // Native undo ranges belong to the previous text after an external revert.
+        view.breakUndoCoalescing()
+        undo.removeAllActions()
+        let selected = view.selectedRange()
+        view.string = text
+        let end = (text as NSString).length
+        view.setSelectedRange(NSRange(location: min(selected.location, end), length: 0))
     }
 
     /// Shows the word heard, with the selected part, and takes the cursor

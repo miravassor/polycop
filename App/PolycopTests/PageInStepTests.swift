@@ -127,6 +127,37 @@ private func expectInStep(
     }
 }
 
+/// An undo while an accent waits for its letter replaces the text under it: the
+/// letter typed next goes where the accent was, not one place further.
+@MainActor
+@Test func aLetterAfterAnUndoGoesWhereItsAccentWaited() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.entry?.paragraphs[0].text)
+        // A correction after the place the accent is typed, for undo to take back.
+        page.model.edit(page.id, paragraphAt: 0, text: before + " Fin.")
+        try await expectInStep(page)
+        let view = try page.textView(of: 0)
+        page.window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        view.setMarkedText(
+            "^", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        page.model.undo(page.id)
+        try await expectInStep(page)
+        // Ending the composition is not typing to hand over.
+        #expect((view.delegate as? ParagraphEditor.Coordinator)?.pending == nil)
+        view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        let expected = NSMutableString(string: before)
+        expected.insert("ê", at: 2)
+        #expect(view.string == expected as String)
+        page.handOver()
+        #expect(page.entry?.paragraphs[0].text == expected as String)
+    }
+}
+
 @MainActor
 @Test func creditsPutBackShowWhatTheRecordHolds() async throws {
     try await withHostedPage(lesson(after: true)) { page in
