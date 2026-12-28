@@ -116,14 +116,10 @@ struct TranscriptView: View {
                         }
                     }
                     .onChange(of: visibleHeight(viewport), initial: true) { _, height in
-                        navigation.jump = { paragraph, atOnce in
-                            if atOnce {
-                                view.scrollTo(paragraph, anchor: .top)
-                            } else {
-                                scroll(to: paragraph, in: view, height: height)
-                            }
-                        }
+                        takeJumps(in: view, height: height)
                     }
+                    // It holds this view, and so the navigation that holds it.
+                    .onDisappear { navigation.jump = { _, _ in } }
                     .onChange(of: showAtTop) { _, paragraph in
                         guard let paragraph else { return }
                         scrollToTop(paragraph, in: view)
@@ -147,6 +143,18 @@ struct TranscriptView: View {
     /// The height the text shows in, above the player floating over its foot.
     private func visibleHeight(_ viewport: GeometryProxy) -> CGFloat {
         viewport.size.height - viewport.safeAreaInsets.bottom
+    }
+
+    /// Answers the page's jumps, with what this view knows now: told again when
+    /// that changes.
+    private func takeJumps(in view: ScrollViewProxy, height: CGFloat) {
+        navigation.jump = { paragraph, atOnce in
+            if atOnce {
+                view.scrollTo(paragraph, anchor: .top)
+            } else {
+                scroll(to: paragraph, in: view, height: height)
+            }
+        }
     }
 
     private func scroll(to paragraph: Int, in view: ScrollViewProxy, height: CGFloat) {

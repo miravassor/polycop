@@ -8,15 +8,16 @@ import Testing
 // Edit > Undo while the page scrolls: to a change out of sight, away from the
 // paragraph edited, or with the shortcut held.
 
-/// Waits, with a bound, until the page no longer scrolls: two looks in a row
-/// find it at the same place.
+/// Waits, with a bound, until the page no longer scrolls: several looks in a
+/// row find it at the same place, since an animation may stall for one.
 @MainActor
 private func stillPage(_ page: HostedPage) async throws -> Bool {
     let clip = try #require(page.textViews.first?.enclosingScrollView?.contentView)
-    var last = CGFloat.nan
+    var (last, looks) = (CGFloat.nan, 0)
     return try await waited {
-        defer { last = clip.bounds.minY }
-        return clip.bounds.minY == last
+        looks = clip.bounds.minY == last ? looks + 1 : 0
+        last = clip.bounds.minY
+        return looks >= 4
     }
 }
 
@@ -98,6 +99,21 @@ private func stillPage(_ page: HostedPage) async throws -> Bool {
             #expect(press(undo, on: page) == "Undo Typing")
             let arrives = try await cursorArrives(atTheEndOf: 0, on: page)
             #expect(arrives)
+        }
+    }
+
+    /// A page the reader leaves is freed, with its paragraphs and words.
+    @MainActor
+    @Test func aPageLeftIsFreed() async throws {
+        try await withHostedPage(lessonToUndo()) { page in
+            try await page.open()
+            weak let navigation = Redraws.navigation(of: page.model)
+            weak let selection = try page.textView(of: 0).pageSelection
+            try #require(navigation != nil && selection != nil)
+            page.model.pane = .new
+            #expect(try await waited { page.textViews.isEmpty })
+            #expect(try await waited { navigation == nil && selection == nil })
+            #expect(page.model.showStep.isEmpty)
         }
     }
 
