@@ -28,9 +28,21 @@ final class ParagraphCursor {
     /// paragraph heard may take the cursor.
     @ObservationIgnored var isLost = false
 
+    /// Where an undo takes the cursor, with the text its paragraph then has:
+    /// the paragraph's text view goes there once it shows that text in sight,
+    /// which may be after the page has scrolled.
+    struct Destination {
+        let position: TranscriptSelection.Position
+        let text: String
+    }
+
+    /// Dropped once the reader works elsewhere.
+    @ObservationIgnored var destination: Destination?
+
     /// Makes `paragraph` the one the reader works in, or none. Observers hear
     /// of a change only.
     func activate(_ paragraph: Int?) {
+        destination = nil
         if self.paragraph != paragraph { self.paragraph = paragraph }
         if hasParagraph != (paragraph != nil) { hasParagraph = paragraph != nil }
     }

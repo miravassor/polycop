@@ -133,3 +133,87 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
         #expect(page.held?[4].hasPrefix("Paragraphe Paragraphe 5") == true)
     }
 }
+
+/// What was undone shows where it was: the cursor goes to the end of it, and a
+/// page that has it in sight stays where it is.
+@MainActor
+@Test func theCursorGoesToWhatWasUndoneInSight() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let view = try page.textView(of: 1)
+        page.window.makeFirstResponder(view)
+        // "Paragraphe 2, le" becomes "Paragraphe 2 bis, le".
+        view.insertText(" bis", replacementRange: NSRange(location: 12, length: 0))
+        page.handOver()
+        #expect(try await waited { page.shown == page.held })
+        page.window.makeFirstResponder(try page.textView(of: 6))
+        let clip = try #require(view.enclosingScrollView?.contentView)
+        let top = clip.bounds.minY
+
+        _ = press(undo, on: page)
+        #expect(try await waited { page.window.firstResponder === view })
+        #expect(view.selectedRange() == NSRange(location: 12, length: 0))
+        page.window.makeFirstResponder(try page.textView(of: 6))
+        _ = press(redo, on: page)
+        #expect(try await waited { page.window.firstResponder === view })
+        #expect(view.selectedRange() == NSRange(location: 16, length: 0))
+        #expect(page.shown == page.held)
+        #expect(clip.bounds.minY == top)
+    }
+}
+
+/// An undo while an accent waits for its letter ends the accent, and the cursor
+/// goes to what was undone, where the letter typed next lands.
+@MainActor
+@Test func anUndoEndsAnAccentWaitingForItsLetter() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.held?[0])
+        page.model.edit(page.id, paragraphAt: 0, text: before + " Fin.")
+        #expect(try await waited { page.shown == page.held })
+        let view = try page.textView(of: 0)
+        page.window.makeFirstResponder(view)
+        view.setMarkedText(
+            "^", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: 2, length: 0))
+
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(try await waited { page.shown == page.held })
+        #expect(!view.hasMarkedText())
+        view.insertText("e", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(view.string == before + "e")
+    }
+}
+
+// What it asks of the page exists in Debug builds alone (`Redraws`).
+#if DEBUG
+    /// An undo far from what the page shows brings its paragraph into view, with
+    /// the cursor, whose row was gone from the page.
+    @MainActor
+    @Test func anUndoOutOfSightBringsItsParagraphIntoView() async throws {
+        try await withHostedPage(lesson(of: 150)) { page in
+            try await page.open()
+            try page.type(" fin", inParagraph: 0)
+            page.handOver()
+            #expect(try await waited { page.shown.first == page.held?.first })
+            let navigation = try #require(Redraws.navigation(of: page.model))
+            navigation.jump = 120
+            let far = try #require(page.held?[120])
+            #expect(try await waited { page.shown.contains(far) })
+            try await Task.sleep(for: .milliseconds(400))
+            page.window.makeFirstResponder(try page.textView(of: 120))
+
+            #expect(press(undo, on: page) == "Undo Typing")
+            let first = try #require(page.held?[0])
+            let arrived = try await waited {
+                (page.window.firstResponder as? WordTextView)?.string == first
+            }
+            #expect(arrived)
+            try await Task.sleep(for: .milliseconds(400))
+            let view = try #require(page.window.firstResponder as? WordTextView)
+            #expect(!view.visibleRect.isEmpty && page.shown.first == first)
+            #expect(
+                view.selectedRange() == NSRange(location: (first as NSString).length, length: 0))
+        }
+    }
+#endif

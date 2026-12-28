@@ -219,12 +219,13 @@ final class AppModel {
     let engines: Engines
     var unsavedHistory: Set<Entry.ID> = []
     var unsavedGlossaries: [String: Glossary] = [:]
-    /// The corrections made to each transcript, to step back and forth through.
-    /// They live as long as the app does: what is on disk is what was last
-    /// seen. Unobserved so adding later steps does not notify views reading
-    /// `canUndo`, which observe `undoable` instead.
+    /// The corrections of each transcript to step through, for as long as the
+    /// app runs. Unobserved: views read `canUndo`, which observes `undoable`.
     @ObservationIgnored var corrections: [Entry.ID: CorrectionHistory] = [:]
     var undoable: Set<Entry.ID> = []
+    /// Where the last undo or redo changed the transcript shown, one place a
+    /// paragraph, for its page to show and clear.
+    var steppedOver: [TranscriptSelection.Position] = []
     /// Entries typed into and not written yet, and the write waiting for a
     /// pause in the typing.
     @ObservationIgnored var pendingSaves: Set<Entry.ID> = []

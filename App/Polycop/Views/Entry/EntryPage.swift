@@ -206,6 +206,7 @@ private struct EntryText: View {
                     cursor.activate(nil)
                 }
             }
+            .onChange(of: model.steppedOver) { showChange() }
             // Here, where Find is drawn, rather than on the page: a key in the
             // field then runs this view and not the toolbar or the inspector.
             .onChange(of: find.query) { refreshSearch() }
@@ -289,6 +290,28 @@ private struct EntryText: View {
                 model: model, entry: entry, isRunning: isRunning, find: find,
                 isFocused: isSearchFocused, navigate: { navigateMatch(forward: $0) })
         }
+    }
+
+    /// Takes the cursor to what an undo or a redo changed, and the page only if
+    /// none of it is in sight, so that a step is never mistaken for one that did
+    /// nothing (https://developer.apple.com/design/human-interface-guidelines/undo-and-redo).
+    private func showChange() {
+        let changes = model.steppedOver
+        model.steppedOver = []
+        let inSight = changes.first { selection.view(of: $0.paragraph) != nil }
+        guard let position = inSight ?? changes.first,
+            let paragraphs = model.entry(steps.id)?.paragraphs,
+            paragraphs.indices.contains(position.paragraph)
+        else { return }
+        if inSight == nil {
+            page.show(position.paragraph)
+        } else {
+            page.suspendForEditing()
+            cursor.activate(position.paragraph)
+        }
+        cursor.destination = .init(
+            position: position, text: paragraphs[position.paragraph].text)
+        selection.view(of: position.paragraph)?.takeCursorToChange()
     }
 
     private func refreshSearch() {

@@ -119,3 +119,16 @@ private func withTranscript(_ body: (AppModel, Entry.ID) throws -> Void) async t
     #expect(count == CorrectionHistory.limit)
     #expect(present == texts[5])
 }
+
+/// Where the cursor goes after an undo: the end of what changed, counted as a
+/// text view counts.
+@Test(arguments: [
+    ("Le concept.", "Le grand concept.", 9),
+    ("Le grand concept.", "Le concept.", 3),
+    ("Le moi, le moi.", "Le soi, le soi.", 12),
+    ("aa", "aaa", 3), ("aaa", "aa", 2), ("", "Oui", 3), ("Oui", "", 0),
+    ("🙂 fin", "🙃 fin", 2), ("e\u{301}t", "a\u{300}t", 2),
+])
+func aChangeEndsWhereItsLastCharacterDoes(before: String, after: String, end: Int) {
+    #expect(Edits.endOfChange(from: before, to: after) == end)
+}

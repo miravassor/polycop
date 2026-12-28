@@ -19,11 +19,6 @@ extension WordTextView {
         }
     }
 
-    /// Edit > Undo and Redo, which the text view answers before its window,
-    /// where they would look for an undo manager.
-    @objc func undo(_ sender: Any?) { pageSelection?.undo?.undo() }
-    @objc func redo(_ sender: Any?) { pageSelection?.undo?.redo() }
-
     /// AppKit adds Writing Tools to the Edit menu, and the view enables their
     /// commands whatever its `writingToolsBehavior`.
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {

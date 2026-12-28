@@ -17,6 +17,15 @@ nonisolated enum Edits {
         return Set(after.indices).subtracting(paired)
     }
 
+    /// Where what changed from `before` to `after` ends in `after`, counted as
+    /// `NSRange` counts.
+    static func endOfChange(from before: String, to after: String) -> Int {
+        let start = zip(before, after).prefix { $0 == $1 }.count
+        let sameEnd = zip(before.reversed(), after.reversed()).prefix { $0 == $1 }.count
+        let kept = min(sameEnd, min(before.count, after.count) - start)
+        return after.dropLast(kept).utf16.count
+    }
+
     /// The pairs of equal words a shortest edit from `before` to `after` keeps,
     /// in order. Shared ends are paired first; when the remaining middle passes
     /// `diffLimit` words combined, only those ends are paired.

@@ -217,14 +217,14 @@ private func spoken() -> Entry {
     }
 }
 
-/// An undo while an accent waits for its letter replaces the text under it: the
+/// A revert while an accent waits for its letter replaces the text under it: the
 /// letter typed next goes where the accent was, not one place further.
 @MainActor
-@Test func aLetterAfterAnUndoGoesWhereItsAccentWaited() async throws {
+@Test func aLetterAfterARevertGoesWhereItsAccentWaited() async throws {
     try await withHostedPage(lesson()) { page in
         try await page.open()
         let before = try #require(page.entry?.paragraphs[0].text)
-        // A correction after the place the accent is typed, for undo to take back.
+        // A correction after the place the accent is typed, for the revert.
         page.model.edit(page.id, paragraphAt: 0, text: before + " Fin.")
         try await expectInStep(page)
         let view = try page.textView(of: 0)
@@ -234,7 +234,7 @@ private func spoken() -> Entry {
             "^", selectedRange: NSRange(location: 1, length: 0),
             replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        page.model.undo(page.id)
+        page.model.revert(page.id)
         try await expectInStep(page)
         // Ending the composition is not typing to hand over.
         #expect((view.delegate as? ParagraphEditor.Coordinator)?.pending == nil)

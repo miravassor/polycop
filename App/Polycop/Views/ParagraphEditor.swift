@@ -105,6 +105,7 @@ struct ParagraphEditor: NSViewRepresentable {
             && (!view.hasMarkedText() || text != context.coordinator.modelText)
         context.coordinator.modelText = text
         if replacesText { replaceText(of: view) }
+        view.takeCursorToChange()
         highlight(view, replacesText: replacesText)
         guard !view.hasMarkedText() else { return }
         if context.coordinator.revealed != currentMatch {
