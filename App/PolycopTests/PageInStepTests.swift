@@ -127,6 +127,99 @@ private func expectInStep(
     }
 }
 
+/// Starts an accent as a dead key does, which posts no change of the text.
+@MainActor
+private func compose(_ accent: String, in view: WordTextView) {
+    view.setMarkedText(
+        accent, selectedRange: NSRange(location: 1, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+}
+
+/// The pause after the key before an accent hands that key over, and the page
+/// that draws it leaves the accent waiting, with the cursor and undo.
+@MainActor
+@Test func anAccentWaitingForItsLetterStaysThroughAHandOver() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.entry?.paragraphs[0].text)
+        let view = try page.textView(of: 0)
+        try page.type("r", inParagraph: 0)
+        compose("^", in: view)
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while page.entry?.paragraphs[0].text == before, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        await turns(4)
+        #expect(page.entry?.paragraphs[0].text == before + "r")
+        #expect(view.hasMarkedText())
+        #expect(view.string == before + "r^")
+        #expect(view.selectedRange().location == (view.string as NSString).length)
+        #expect(view.undoManager?.canUndo == true)
+
+        view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(view.string == before + "rê")
+        page.handOver()
+        #expect(page.entry?.paragraphs[0].text == before + "rê")
+    }
+}
+
+/// A transcript of one paragraph with the time of each word, one each 0.2 s.
+@MainActor
+private func spoken() -> Entry {
+    let words = "Le concept désigne l'étude des troubles et de leurs causes."
+        .split(separator: " ").enumerated().map { index, word in
+            Segment.Word(
+                text: String(word), start: Double(index) / 5, end: Double(index + 1) / 5,
+                confidence: 0.9)
+        }
+    var entry = Entry(
+        recording: HostedPage.clipFR, modelFile: ModelCatalog.recommended.id, glossary: nil,
+        skipsSilence: false, subtitles: false)
+    let text = words.map { " " + $0.text }.joined()
+    entry.publish([Segment(start: 0, end: 2.2, text: text, words: words)], partial: false)
+    entry.state = .finished
+    return entry
+}
+
+/// Playback reaching another word redraws a paragraph with nothing typed to
+/// hand over, where an accent may be waiting as the first key.
+@MainActor
+@Test func anAccentWaitingForItsLetterStaysAsPlaybackGoesOn() async throws {
+    try await withHostedPage(spoken()) { page in
+        try await page.open()
+        let player = page.model.player
+        defer { player.stop() }
+        page.model.replay(page.id, from: 0.3, leadIn: 0)
+        for _ in 0..<100 where !player.isOpen || player.isPreparing {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(player.isOpen)
+        if player.isPlaying { player.toggle() }
+        await turns(4)
+        let before = try #require(page.entry?.paragraphs[0].text)
+        let view = try page.textView(of: 0)
+        page.window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        compose("^", in: view)
+
+        let heard = view.heardWord
+        player.seek(to: 0.9)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while view.heardWord == heard, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(view.heardWord != heard, "playback reached no other word")
+        #expect(view.hasMarkedText())
+        #expect(view.selectedRange() == NSRange(location: 3, length: 0))
+
+        view.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let expected = NSMutableString(string: before)
+        expected.insert("ê", at: 2)
+        #expect(view.string == expected as String)
+    }
+}
+
 /// An undo while an accent waits for its letter replaces the text under it: the
 /// letter typed next goes where the accent was, not one place further.
 @MainActor

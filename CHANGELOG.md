@@ -103,6 +103,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * Replace and Replace All, clicked just after typing, replace in the text as typed, rather than at places found before the last words.
 * Typing that never pauses is saved too, every 10 seconds or so. Before, none of it reached the disk until you stopped, so a crash lost it all.
 * After Undo Last Correction with an accent waiting for its letter, the letter typed next goes where the accent was, rather than one character further.
+* An accent waiting for its letter stays when your typing is handed over or playback moves on. Before, it could disappear, and the letter typed next came without it.
 
 ## 0.4.0 (2026-10-03)
 

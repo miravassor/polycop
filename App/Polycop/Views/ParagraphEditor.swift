@@ -95,7 +95,12 @@ struct ParagraphEditor: NSViewRepresentable {
         // While typing, the text view is ahead of the model: nothing here may
         // put the model's older text back, or style the text by stale ranges.
         guard context.coordinator.pending == nil else { return }
-        let replacesText = view.string != text
+        // Composing changes the view alone, with nothing pending: an accent
+        // waiting for its letter stays unless the model's text changed.
+        let replacesText =
+            view.string != text
+            && (!view.hasMarkedText() || text != context.coordinator.modelText)
+        context.coordinator.modelText = text
         if replacesText { replaceText(of: view, forgetting: context.coordinator.undo) }
         highlight(view, replacesText: replacesText)
         guard !view.hasMarkedText() else { return }
@@ -253,6 +258,8 @@ struct ParagraphEditor: NSViewRepresentable {
         /// pause or before anything reads the transcript (`TypingBuffer`), and
         /// at `longestWait` if neither comes first.
         var pending: String?
+        /// The model's text as this view last had it from the model or gave it.
+        var modelText = ""
         /// Tests shorten this.
         var longestWait = TypingBuffer.longestWait
         /// When the text now pending has waited `longestWait`.
@@ -323,6 +330,7 @@ struct ParagraphEditor: NSViewRepresentable {
             TypingBuffer.release(self)
             guard let text = pending else { return }
             pending = nil
+            modelText = text
             parent.edit(text)
         }
 
