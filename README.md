@@ -34,8 +34,8 @@ unless they agree to more.
 ### Transcription
 
 * **On your Mac.** No account, no upload, no tracking. The network is only used
-  to download models and to check for a new version, when you ask or once a day
-  if you allow it.
+  to download models, to check for a new version, when you ask or once a day
+  if you allow it, and to download that version when you choose to install it.
 * **Several models**, each downloaded from inside the app and checked before
   use (see below).
 * **Course glossaries** for the models that use them: type the terms, import a
@@ -129,7 +129,8 @@ speaker, so trying two models on your own recordings is worth it.
 
 ## Requirements
 
-* A Mac with Apple Silicon (M1 or later) and macOS 14 Sonoma or later.
+* A Mac with Apple Silicon (M1 or later) and macOS 14 Sonoma or later. This
+  version has not been tried on macOS 14 and 15.
 * Enough free disk space for the models you choose, and enough memory for the
   one you run: the app checks the disk before a download and the memory before
   it loads a model, and says why it refuses.
@@ -161,8 +162,15 @@ every component it ships and the instructions to build it.
 Before a new version first opens your library, Polycop keeps a copy of your
 transcripts and glossaries, in the folder `Snapshots` beside them, for the last
 two versions. A transcript you delete for good, or a glossary, leaves these
-copies too. If a version damages your library, quit Polycop and replace the
-folders `History` and `Glossaries` with those of the copy made before it.
+copies too. If a version damages your library:
+
+1. Quit Polycop.
+2. Move the folders `History` and `Glossaries` somewhere else. Keep them: what you
+   added or corrected since the copy is only there.
+3. Put a duplicate of the copy's two folders in their place, then open Polycop.
+4. To bring back later work, quit, and add to the new folders the files of the old
+   ones changed since the copy. In `History` each transcript is a file of its own,
+   so one that is damaged can be left out.
 
 On its second launch, Polycop asks with a quiet notice whether to check for a new
 version once a day; you can change that in Settings, or choose **Check for
@@ -198,9 +206,9 @@ and moves the previous copy to the Trash when it installs on quit.
    transcript timed word by word, to hear it, and use Find
    and Replace for a name the model keeps mishearing. Corrections are saved in
    the library.
-4. Export the text in the format you want, with subtitles if you want them.
-   Subtitles keep the model's words and timings; your corrections go into the
-   text file.
+4. Export the text in the format you want: plain text, Markdown, Word, or
+   subtitles, which keep the model's words and timings. Your corrections go into
+   the other three.
 
 ## Good to know
 
