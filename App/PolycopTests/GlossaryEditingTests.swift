@@ -116,3 +116,30 @@ import Testing
     #expect(model.unsavedGlossaries.isEmpty)
     #expect(GlossaryStore.all(in: glossaries).glossaries.first?.text == "Freud")
 }
+
+/// A file changed in another application since the editor read it is refused
+/// rather than overwritten, one that can no longer be read included. One that
+/// is gone is written again: the editor holds the only copy.
+@MainActor
+@Test func aGlossaryChangedInAnotherApplicationIsNotOverwritten() throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let glossaries = root.appending(path: "Glossaries")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try GlossaryStore.save(Glossary(name: "Psychologie", text: "Freud"), in: glossaries)
+    let file = GlossaryStore.location(of: "Psychologie", in: glossaries)
+    let model = AppModel(history: root.appending(path: "History"), glossaries: glossaries)
+    let typed = Glossary(name: "Psychologie", text: "Freud\nJung")
+
+    let tooLarge = String(repeating: "a", count: GlossaryStore.largestImport + 1)
+    for changed in ["Freud\nLacan", tooLarge] {
+        try Data(changed.utf8).write(to: file)
+        #expect(throws: GlossaryStore.ChangedElsewhere.self) {
+            try model.saveGlossary(typed, loaded: "Freud")
+        }
+        #expect(try Data(contentsOf: file) == Data(changed.utf8))
+    }
+
+    try FileManager.default.removeItem(at: file)
+    try model.saveGlossary(typed, loaded: "Freud")
+    #expect(try Data(contentsOf: file) == Data(typed.text.utf8))
+}
