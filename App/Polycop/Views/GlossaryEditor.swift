@@ -12,7 +12,6 @@ struct GlossaryEditor: View {
 
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.undoManager) private var undoManager
     @State private var selection: String?
     @State private var corrections: [CourseCorrection] = []
     @State private var text = ""
@@ -167,11 +166,12 @@ struct GlossaryEditor: View {
                 Text("One term per line: authors, concepts, words to spell as they are taught.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextEditor(text: typedText)
-                    .font(.body)
+                PlainTextEditor(text: typedText, label: String(localized: "Glossary terms"))
                     .autocorrectionDisabled()
+                    // A new view for each glossary: its undo stays with it,
+                    // also between two that read the same.
+                    .id(selection)
                     .editorBorder()
-                    .accessibilityLabel("Glossary terms")
                 if count > 0 {
                     counter
                 }
@@ -247,15 +247,15 @@ struct GlossaryEditor: View {
         problem = nil
     }
 
-    /// Saves each key, once the text view is done with it, since a save can
-    /// replace its text. Not in an `onChange`: SwiftUI drops one that comes a
-    /// few times in one frame, and the end of a burst of keys would not be saved.
+    /// Saves each key as it comes. Not in an `onChange`: SwiftUI drops one that
+    /// comes a few times in one frame, and the end of a burst of keys would not
+    /// be saved.
     private var typedText: Binding<String> {
         Binding(
             get: { text },
             set: { typed in
                 text = typed
-                Task { save() }
+                save()
             })
     }
 
@@ -265,14 +265,7 @@ struct GlossaryEditor: View {
         let glossary = name.flatMap { model.glossary(named: $0) }
         selection = glossary?.name
         loaded = glossary?.text ?? ""
-        put(loaded)
-    }
-
-    /// Shows a text that was not typed in the editor. What there is to undo was
-    /// typed in the text shown until now, and does not fit this one.
-    private func put(_ new: String) {
-        text = new
-        undoManager?.removeAllActions()
+        text = loaded
     }
 
     @discardableResult
@@ -299,7 +292,7 @@ struct GlossaryEditor: View {
     /// where whisper.cpp reads them even when a glossary is too long.
     private func append(_ terms: [String]) {
         guard let merged = Self.appending(terms, to: text) else { return }
-        put(merged)
+        text = merged
         // Refused when the file has changed while the finder was open: the text
         // is then the file's, and the terms go in that one.
         if !save(), selection != nil { append(terms) }

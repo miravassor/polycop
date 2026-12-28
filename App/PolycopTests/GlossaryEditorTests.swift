@@ -33,6 +33,15 @@ private func waitForTextView(
     return editor
 }
 
+/// Polls until the glossaries' files hold these texts, in the order of their
+/// names.
+private func expectSaved(_ texts: [String], in folder: URL) async throws {
+    for _ in 0..<500 where GlossaryStore.all(in: folder).glossaries.map(\.text) != texts {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(GlossaryStore.all(in: folder).glossaries.map(\.text) == texts)
+}
+
 /// Hosts `GlossaryEditor` in a transparent, non-key window, or in a sheet over
 /// it as the app does, backed by an isolated temporary folder and in-memory
 /// settings, closing and shutting down whatever happens inside.
@@ -213,6 +222,121 @@ private func withGlossaryEditor(
         #expect(shown.string == "Descartes")
         let saved = GlossaryStore.all(in: glossaries).glossaries
         #expect(saved.map(\.text) == ["cortex\ncervelet", "Descartes"])
+    }
+}
+
+/// What undo and redo show is saved, with no other key: a term typed then
+/// undone does not come back.
+@MainActor
+@Test func whatUndoAndRedoShowIsSaved() async throws {
+    let course = Glossary(name: "Philosophie", text: "Descartes")
+    try await withGlossaryEditor(glossaries: [course], inSheet: true) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "Descartes")
+        editor.insertText("\nSpinoza", replacementRange: NSRange(location: 9, length: 0))
+        try await expectSaved(["Descartes\nSpinoza"], in: glossaries)
+        await turns(3)
+
+        // Sent from the text view being typed in on up, as Command-Z is.
+        #expect(try #require(editor.window).makeFirstResponder(editor))
+        #expect(editor.tryToPerform(Selector(("undo:")), with: nil))
+        #expect(editor.string == "Descartes")
+        try await expectSaved(["Descartes"], in: glossaries)
+
+        #expect(editor.tryToPerform(Selector(("redo:")), with: nil))
+        #expect(editor.string == "Descartes\nSpinoza")
+        try await expectSaved(["Descartes\nSpinoza"], in: glossaries)
+    }
+}
+
+/// Undo in a glossary changed in another application shows the file as it is
+/// and leaves it so. The two terms undone together: the file is shown once
+/// both steps have run.
+@MainActor
+@Test func undoLeavesAGlossaryChangedElsewhereAsItIs() async throws {
+    let course = Glossary(name: "Philosophie", text: "Descartes")
+    try await withGlossaryEditor(glossaries: [course], inSheet: true) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "Descartes")
+        editor.insertText("\nSpinoza", replacementRange: NSRange(location: 9, length: 0))
+        editor.insertText("Kant\n", replacementRange: NSRange(location: 0, length: 0))
+        try await expectSaved(["Kant\nDescartes\nSpinoza"], in: glossaries)
+        await turns(3)
+        let changed = "Pascal"
+        try GlossaryStore.save(Glossary(name: "Philosophie", text: changed), in: glossaries)
+
+        let undo = try #require(editor.undoManager)
+        undo.undo()
+        _ = try await waitForTextView(in: view, matching: changed)
+        await turns(10)
+        #expect(!undo.canUndo)
+        #expect(!undo.canRedo)
+        try await expectSaved([changed], in: glossaries)
+    }
+}
+
+/// A key typed right after one refused, before the screen is drawn again, goes
+/// into the file's text and does not put the old one back over it.
+@MainActor
+@Test func theKeyAfterARefusedOneKeepsTheOtherApplicationsText() async throws {
+    let course = Glossary(name: "Philosophie", text: "Descartes")
+    try await withGlossaryEditor(glossaries: [course], inSheet: true) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "Descartes")
+        let changed = "Pascal"
+        try GlossaryStore.save(Glossary(name: "Philosophie", text: changed), in: glossaries)
+
+        editor.insertText("X", replacementRange: NSRange(location: 0, length: 0))
+        #expect(editor.string == changed)
+        editor.insertText("s", replacementRange: NSRange(location: 0, length: 0))
+
+        try await expectSaved(["s" + changed], in: glossaries)
+    }
+}
+
+/// An accent typed with a dead key waits for its letter while the window is
+/// drawn again, as it is after the key before it.
+@MainActor
+@Test func anAccentBeingComposedOutlivesARedraw() async throws {
+    let course = Glossary(name: "Philosophie", text: "Descartes")
+    try await withGlossaryEditor(glossaries: [course], inSheet: true) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "Descartes")
+        editor.insertText("\nb", replacementRange: NSRange(location: 9, length: 0))
+        editor.setMarkedText(
+            "^", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: 11, length: 0))
+        await turns(10)
+
+        #expect(editor.hasMarkedText())
+        editor.insertText("ê", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await expectSaved(["Descartes\nbê"], in: glossaries)
+    }
+}
+
+/// Undo stays with its course when the next one reads the same, where the text
+/// on screen does not change.
+@MainActor
+@Test func undoStaysWithItsCourseWhenTwoReadTheSame() async throws {
+    let both = "cortex\ncervelet"
+    let courses = [
+        Glossary(name: "Anatomie", text: "cortex"),
+        Glossary(name: "Philosophie", text: both),
+    ]
+    try await withGlossaryEditor(glossaries: courses, inSheet: true) { glossaries, view in
+        let editor = try await waitForTextView(in: view, matching: "cortex")
+        editor.insertText("\ncervelet", replacementRange: NSRange(location: 6, length: 0))
+        try await expectSaved([both, both], in: glossaries)
+        await turns(3)
+
+        let list = try #require(tableView(in: view))
+        list.selectRowIndexes([1], byExtendingSelection: false)
+        // The text reads the same, so the new course shows as a new view.
+        for _ in 0..<500 where textViews(in: view).first === editor {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let shown = try await waitForTextView(in: view, matching: both)
+        shown.undoManager?.undo()
+        await turns(10)
+
+        #expect(shown.string == both)
+        try await expectSaved([both, both], in: glossaries)
     }
 }
 
