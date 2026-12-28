@@ -98,6 +98,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A transcript resumed twice from the same point, with no new text in between, lists that point once under "Resumed part way" rather than twice, as it now does a point an earlier version stored twice.
 * With a recording that needs a decoded copy, such as Ogg or WMA, a point chosen on the timeline while the copy is made stays under the playhead, with its time, rather than going back to where you left the transcript until the recording opens. Previous and Next Paragraph and the 5 second skips move from that point meanwhile, in the player as in the Playback menu, and leaving the transcript keeps it as where you left off.
 * A recording that needs a decoded copy, such as Ogg or WMA, no longer waits to open while another recording is prepared to be transcribed, or to have its repeats transcribed again.
+* Polycop reads recordings with ffmpeg 9.0.3, which brings its fixes for damaged and unusual audio and video files.
 
 ## 0.4.0 (2026-10-03)
 

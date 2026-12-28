@@ -44,12 +44,12 @@ Copyright (c) 2000-2026 the FFmpeg developers. GNU Lesser General Public
 License version 2.1 or later (`FFmpeg-LGPL-2.1.txt`).
 
 Audio decoding. The `ffmpeg` executable in `Contents/Helpers` is built by
-`Tools/build-ffmpeg.sh` from the unmodified, signature-checked 9.0.2 release,
+`Tools/build-ffmpeg.sh` from the unmodified, signature-checked 9.0.3 release,
 with a minimal set of demuxers and decoders, no GPL, nonfree or external
 library. The script lists every configuration option and checks that the
 result reports LGPL version 2.1 or later.
 
-Corresponding source: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz, also
+Corresponding source: https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz, also
 included with each release archive together with the build script.
 
 ## Silero VAD
