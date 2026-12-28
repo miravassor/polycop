@@ -155,8 +155,7 @@ func aChangeEndsWhereItsLastCharacterDoes(before: String, after: String, end: In
     await model.finishWrites()
 
     model.undo(entry.id)
-    await model.finishWrites()
-    #expect(written() == "Bonsoir.")
+    #expect(model.pendingSaves.contains(entry.id))
     for _ in 0..<200 where written() != "Bonjour." {
         try await Task.sleep(for: .milliseconds(50))
     }
