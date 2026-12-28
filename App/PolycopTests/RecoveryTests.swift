@@ -125,6 +125,49 @@ private func finished(_ recording: URL, in history: URL, model: String, language
     #expect(model.entry(entry.id)?.state == .failed("something went wrong"))
 }
 
+/// A retry keeps the settings it was given and its place in the library, and
+/// starts afresh in all else, where the reader left the previous attempt
+/// included. A property added to `Entry` fails here until it is in a list.
+@Test func aRetryStartsAfreshButForItsSettingsAndPlace() throws {
+    let kept: Set = [
+        "requires", "recording", "bookmark", "modelFile", "glossary", "prompt", "language",
+        "skipsSilence", "subtitles", "textLayout", "exportsWord", "includesTimes",
+        "exportsSubtitles", "removesHesitations", "keepsSettings", "folderID", "isPinned", "flairs",
+    ]
+    let afresh: Set = [
+        "title", "state", "courseCorrections", "decoded", "paragraphs", "originalParagraphs",
+        "reviewMarks", "showsCredits", "isPartial", "isEdited", "glossaryWarning",
+        "dismissedWarnings", "duration", "transcribedIn", "speech", "resumedAt", "sentenceTimes",
+        "importSource", "saved", "savedDigests", "isSaved", "removed", "readingParagraph",
+        "playbackPosition",
+    ]
+    func properties(of entry: Entry) -> [String: String] {
+        Dictionary(
+            uniqueKeysWithValues: Mirror(reflecting: entry).children.compactMap { child in
+                child.label.map { ($0, String(reflecting: child.value)) }
+            })
+    }
+    // A record that sets every optional property but `requires`, which 0.5.0
+    // never writes.
+    var entry = try JSONDecoder().decode(
+        Entry.self, from: Data(contentsOf: recordFixtures.appending(path: "entry-0.5.0.json")))
+    entry.showsCredits = true
+    entry.isPartial = true
+    let new = Entry(
+        recording: entry.recording, modelFile: "", glossary: nil, skipsSilence: false,
+        subtitles: false)
+
+    let again = entry.retrying()
+
+    #expect(again.id != entry.id)
+    #expect(again.added > entry.added)
+    let (before, after) = (properties(of: entry), properties(of: again))
+    let unused = properties(of: new)
+    #expect(Set(before.keys) == kept.union(afresh).union(["id", "added"]))
+    #expect(kept.filter { after[$0] != before[$0] } == [])
+    #expect(afresh.filter { after[$0] != unused[$0] } == [])
+}
+
 // MARK: What crosses the boundary of the window
 
 /// A folder dropped from the Finder is a file URL too, and must not become a

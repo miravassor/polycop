@@ -170,7 +170,8 @@ Every page speaks the same visual language. The shared pieces live in
   back as it reports the window folding one, so the reader's choice could not be told
   from a fold. The sidebars open and close without sliding, folds included: while the
   inspector slides, SwiftUI ignores the next change to it.
-* Text editors: `editorBorder()`, with the corners of a control.
+* Text editors: `PlainTextEditor`, with `editorBorder()`, the corners of a control. Not
+  `TextEditor`: what is undone there is not reported, so it stays saved.
 * Warnings and failures: a `Notice`, `.warning` or `.failure`, each with one symbol
   and colour; a notice with a symbol of its own is a `Label` with `notice(_:)`. Colour
   goes on the icon only. Text stays in the label colours, since orange, red or green

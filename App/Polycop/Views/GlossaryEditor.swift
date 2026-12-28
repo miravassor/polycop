@@ -73,7 +73,6 @@ struct GlossaryEditor: View {
         .sheet(isPresented: $findingTerms) {
             TermFinder(attested: Set(Glossary.terms(in: text)), add: append)
         }
-        .onChange(of: text) { save() }
         .task(id: text) { await recount() }
         .onAppear {
             model.refreshGlossaries()
@@ -167,11 +166,12 @@ struct GlossaryEditor: View {
                 Text("One term per line: authors, concepts, words to spell as they are taught.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextEditor(text: $text)
-                    .font(.body)
+                PlainTextEditor(text: typedText, label: String(localized: "Glossary terms"))
                     .autocorrectionDisabled()
+                    // A new view for each glossary: its undo stays with it,
+                    // also between two that read the same.
+                    .id(selection)
                     .editorBorder()
-                    .accessibilityLabel("Glossary terms")
                 if count > 0 {
                     counter
                 }
@@ -243,8 +243,28 @@ struct GlossaryEditor: View {
 
     private func select(_ name: String?) {
         guard save() else { return }
-        selection = name
-        loaded = name.flatMap { model.glossary(named: $0)?.text } ?? ""
+        show(name)
+        problem = nil
+    }
+
+    /// Saves each key as it comes. Not in an `onChange`: SwiftUI drops one that
+    /// comes a few times in one frame, and the end of a burst of keys would not
+    /// be saved.
+    private var typedText: Binding<String> {
+        Binding(
+            get: { text },
+            set: { typed in
+                text = typed
+                save()
+            })
+    }
+
+    /// Reads the glossary from its file, and closes the editor on one that
+    /// cannot be read: typing there would replace it.
+    private func show(_ name: String?) {
+        let glossary = name.flatMap { model.glossary(named: $0) }
+        selection = glossary?.name
+        loaded = glossary?.text ?? ""
         text = loaded
     }
 
@@ -252,10 +272,16 @@ struct GlossaryEditor: View {
     private func save() -> Bool {
         guard let selection else { return true }
         do {
-            try model.saveGlossary(Glossary(name: selection, text: text), loaded: loaded)
+            let glossary = Glossary(name: selection, text: text)
+            // With nothing to save, as when a changed file has just been shown
+            // again, the reason given for it stays on screen.
+            if try model.saveGlossary(glossary, loaded: loaded) { problem = nil }
             loaded = text
-            problem = nil
             return true
+        } catch let error as GlossaryStore.ChangedElsewhere {
+            show(selection)
+            problem = error.localizedDescription
+            return false
         } catch {
             problem = error.localizedDescription
             return false
@@ -267,7 +293,9 @@ struct GlossaryEditor: View {
     private func append(_ terms: [String]) {
         guard let merged = Self.appending(terms, to: text) else { return }
         text = merged
-        save()
+        // Refused when the file has changed while the finder was open: the text
+        // is then the file's, and the terms go in that one.
+        if !save(), selection != nil { append(terms) }
     }
 
     /// Adds terms not already present (ignoring case) in the order given,

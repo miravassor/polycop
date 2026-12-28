@@ -60,7 +60,12 @@ extension AppModel {
     func store(_ entry: Entry) {
         pendingSaves.remove(entry.id)
         var written = entry
-        if savedProgress.isAhead(of: entry) { written.decoded = savedProgress.segments }
+        if savedProgress.isAhead(of: entry) {
+            written.decoded = savedProgress.segments
+            // A stop is said once its text is laid out: until then the next
+            // launch must find a job cut short, and lay it out itself.
+            if written.state == .stopped { written.state = .running }
+        }
         historyWriter.write(written) { [weak self] result in
             self?.written(entry.id, result)
         }

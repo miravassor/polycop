@@ -160,42 +160,28 @@ nonisolated struct Entry: Identifiable, Equatable, Codable, Sendable {
         return copy
     }
 
-    /// Queues the same recording again with the same settings (model,
-    /// glossary, language, silence policy, folder, pin, and flairs). Discards
-    /// everything the previous attempt produced.
+    /// Queues the same recording again, with the settings it was given and its
+    /// place in the library. All else starts afresh: nothing the previous
+    /// attempt produced, nor where the reader left it, follows.
     func retrying() -> Entry {
-        var again = self
-        again.id = UUID()
-        again.added = .now
-        again.title = nil
-        again.state = .waiting
-        again.clearResult()
+        var again = Entry(
+            recording: recording, modelFile: modelFile, glossary: nil,
+            skipsSilence: skipsSilence, subtitles: subtitles)
+        again.requires = requires
+        again.bookmark = bookmark
+        again.glossary = glossary
+        again.prompt = prompt
+        again.language = language
+        again.textLayout = textLayout
+        again.exportsWord = exportsWord
+        again.includesTimes = includesTimes
+        again.exportsSubtitles = exportsSubtitles
+        again.removesHesitations = removesHesitations
         again.keepsSettings = true
+        again.folderID = folderID
+        again.isPinned = isPinned
+        again.flairs = flairs
         return again
-    }
-
-    /// Resets everything a transcription run produces, back to a fresh entry's
-    /// defaults.
-    private mutating func clearResult() {
-        decoded = []
-        paragraphs = []
-        originalParagraphs = nil
-        courseCorrections = nil
-        reviewMarks = nil
-        dismissedWarnings = nil
-        showsCredits = false
-        isPartial = false
-        isEdited = false
-        glossaryWarning = nil
-        duration = nil
-        transcribedIn = nil
-        speech = nil
-        resumedAt = nil
-        sentenceTimes = nil
-        importSource = nil
-        saved = []
-        savedDigests = []
-        isSaved = false
     }
 
     /// "Cours 12.wav" becomes "Cours 12 (2).wav", then "Cours 12 (3).wav". The

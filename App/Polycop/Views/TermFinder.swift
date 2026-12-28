@@ -33,18 +33,18 @@ struct TermFinder: View {
             Form {
                 documents
                 Section("Or Paste Text") {
-                    TextEditor(text: $pasted)
-                        .font(.body)
-                        .scrollContentBackground(.hidden)
-                        .frame(height: 44)
-                        .accessibilityLabel("Text to read")
-                        // Refused as it arrives: a text view holding this much
-                        // freezes the window as it draws.
-                        .onChange(of: pasted) { before, text in
-                            guard text.utf8.count > Documents.largestText else { return }
-                            pasted = before
-                            problem = DocumentError.pastedTextTooLarge.localizedDescription
-                        }
+                    PlainTextEditor(
+                        text: $pasted, label: String(localized: "Text to read"),
+                        drawsBackground: false
+                    )
+                    .frame(height: 44)
+                    // Refused as it arrives: a text view holding this much
+                    // freezes the window as it draws.
+                    .onChange(of: pasted) { before, text in
+                        guard text.utf8.count > Documents.largestText else { return }
+                        pasted = before
+                        problem = DocumentError.pastedTextTooLarge.localizedDescription
+                    }
                 }
                 results
             }
@@ -130,12 +130,11 @@ struct TermFinder: View {
 
     private var results: some View {
         Section {
-            TextEditor(text: $found)
-                .font(.body)
-                .autocorrectionDisabled()
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 100)
-                .accessibilityLabel("Terms found")
+            PlainTextEditor(
+                text: $found, label: String(localized: "Terms found"), drawsBackground: false
+            )
+            .autocorrectionDisabled()
+            .frame(minHeight: 100)
         } header: {
             HStack {
                 Text("Terms Found")

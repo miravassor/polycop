@@ -173,6 +173,39 @@ private func day(_ number: Int) -> Date {
             atPath: history.appending(path: "left.json").path(percentEncoded: false)))
 }
 
+/// Names a user could give what they put in `Snapshots`: before and after the
+/// dates, a renamed copy, what the Finder calls a duplicate or a compressed one,
+/// and a file under the very name of a copy.
+@Test(arguments: [
+    ("1 backup", false), ("My backup", false),
+    ("2001-01-02T000000 before 0.4.0 keep", false),
+    ("2001-01-03T000000 before 0.5.0 copy", false),
+    ("2001-01-03T000000 before 0.5.0.zip", true),
+    ("2030-01-01T000000 before 0.5.0", true),
+])
+func whatTheUserPutsBesideTheCopiesCostsNoneAndStays(name: String, isFile: Bool) throws {
+    let library = Library()
+    defer { library.clear() }
+    let entry = try library.write("A")
+    let theirs = library.snapshots.appending(path: name)
+    let content = isFile ? theirs : theirs.appending(path: "notes.txt")
+    try FileManager.default.createDirectory(
+        at: content.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("theirs".utf8).write(to: content)
+
+    LibrarySnapshots.take(before: "0.4.0", in: library.root, now: day(1))
+    LibrarySnapshots.take(before: "0.5.0", in: library.root, now: day(2))
+    LibrarySnapshots.take(before: "0.5.0", in: library.root, now: day(3))
+    LibrarySnapshots.take(before: "0.5.1", in: library.root, now: day(4))
+
+    #expect(
+        try library.copies().filter { $0 != name } == [
+            "2001-01-03T000000 before 0.5.0", "2001-01-05T000000 before 0.5.1",
+        ])
+    #expect(try Data(contentsOf: content) == Data("theirs".utf8))
+    try HistoryStore.delete(entry.id, in: library.history)
+}
+
 @Test func aTranscriptDeletedForGoodLeavesEveryCopy() throws {
     let library = Library()
     defer { library.clear() }
@@ -181,6 +214,11 @@ private func day(_ number: Int) -> Date {
     LibrarySnapshots.take(before: "0.4.0", in: library.root, now: day(1))
     LibrarySnapshots.take(before: "0.5.0", in: library.root, now: day(2))
     let added = try library.write("Added after the copies")
+    // A copy the user renamed still holds what they delete.
+    let oldest = try #require(try library.copies().first)
+    try FileManager.default.moveItem(
+        at: library.snapshots.appending(path: oldest),
+        to: library.snapshots.appending(path: "Before the exams"))
 
     try HistoryStore.delete(gone.id, in: library.history)
     try HistoryStore.delete(added.id, in: library.history)
@@ -189,6 +227,39 @@ private func day(_ number: Int) -> Date {
         let history = library.snapshots.appending(path: copy).appending(path: "History")
         #expect(HistoryStore.all(in: history).entries.map(\.id) == [staying.id])
     }
+}
+
+/// What the user keeps in `Snapshots` can be a file, or a link that leads out,
+/// and so can what is in a folder there: a library whose own folder is a link
+/// is copied with the link.
+@Test func deletingForGoodLooksIntoNoLinkAndNoFile() throws {
+    let library = Library()
+    let elsewhere = Library()
+    defer {
+        library.clear()
+        elsewhere.clear()
+    }
+    let entry = try library.write("Gone")
+    try HistoryStore.write(entry, in: elsewhere.history)
+    LibrarySnapshots.take(before: "0.5.0", in: library.root)
+    try Data().write(to: library.snapshots.appending(path: "Notes.txt"))
+    try FileManager.default.createSymbolicLink(
+        at: library.snapshots.appending(path: "Backup"), withDestinationURL: elsewhere.root)
+    for name in ["With a file", "With a link", "With nothing"] {
+        try FileManager.default.createDirectory(
+            at: library.snapshots.appending(path: name), withIntermediateDirectories: false)
+    }
+    try Data().write(to: library.snapshots.appending(path: "With a file/History"))
+    try FileManager.default.createSymbolicLink(
+        at: library.snapshots.appending(path: "With a link/History"),
+        withDestinationURL: elsewhere.history)
+
+    try HistoryStore.delete(entry.id, in: library.history)
+
+    #expect(HistoryStore.all(in: elsewhere.history).entries.map(\.id) == [entry.id])
+    let copy = try #require(try library.copies().first)
+    let kept = library.snapshots.appending(path: copy).appending(path: "History")
+    #expect(HistoryStore.all(in: kept).entries.isEmpty)
 }
 
 /// Deleting a glossary puts it in the Trash, which a test must leave alone, so
