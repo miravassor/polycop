@@ -202,6 +202,31 @@ private func waited(for condition: () -> Bool) async throws -> Bool {
     }
 }
 
+/// An accent waiting in one paragraph while an undo changes another is no
+/// typing: it goes, and what was undone can be made again.
+@MainActor
+@Test func anAccentWaitingElsewhereIsNotRecordedByAnUndo() async throws {
+    try await withHostedPage(lesson()) { page in
+        try await page.open()
+        let before = try #require(page.held)
+        page.model.edit(page.id, paragraphAt: 3, text: "Corrigé.")
+        #expect(try await waited { page.shown == page.held })
+        let view = try page.textView(of: 0)
+        let changed = try page.textView(of: 3)
+        page.window.makeFirstResponder(view)
+        view.setMarkedText(
+            "^", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: 2, length: 0))
+
+        #expect(press(undo, on: page) == "Undo Typing")
+        #expect(try await waited { page.window.firstResponder === changed })
+        page.handOver()
+        #expect(page.held == before)
+        #expect(page.shown == before)
+        #expect(press(redo, on: page) == "Redo Typing")
+    }
+}
+
 // What it asks of the page exists in Debug builds alone (`Redraws`).
 #if DEBUG
     /// An undo far from what the page shows brings its paragraph into view, with

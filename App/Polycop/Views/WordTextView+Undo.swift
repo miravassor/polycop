@@ -21,6 +21,16 @@ extension WordTextView {
         scrollRangeToVisible(place)
     }
 
+    /// Takes an accent waiting for its letter out of the text, where moving the
+    /// focus or replacing the text would leave it or its width.
+    func discardComposition() {
+        guard hasMarkedText() else { return }
+        inputContext?.discardMarkedText()
+        setMarkedText(
+            "", selectedRange: NSRange(location: 0, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         takeCursorToChange()

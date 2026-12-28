@@ -157,16 +157,11 @@ struct ParagraphEditor: NSViewRepresentable {
 
     /// Puts the model's text in place of what the view shows, the cursor where
     /// it was.
-    private func replaceText(of view: NSTextView) {
+    private func replaceText(of view: WordTextView) {
         // An accent waiting for its letter ends first, taken out of the text,
         // or the cursor keeps its width in the new one and the letter lands
         // past its place.
-        if view.hasMarkedText() {
-            view.inputContext?.discardMarkedText()
-            view.setMarkedText(
-                "", selectedRange: NSRange(location: 0, length: 0),
-                replacementRange: NSRange(location: NSNotFound, length: 0))
-        }
+        view.discardComposition()
         let selected = view.selectedRange()
         view.string = text
         let end = (text as NSString).length

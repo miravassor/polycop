@@ -298,6 +298,7 @@ private struct EntryText: View {
     private func showChange() {
         let changes = model.steppedOver
         model.steppedOver = []
+        (selection.responder?.window?.firstResponder as? WordTextView)?.discardComposition()
         let inSight = changes.first { selection.view(of: $0.paragraph) != nil }
         guard let position = inSight ?? changes.first,
             let paragraphs = model.entry(steps.id)?.paragraphs,
