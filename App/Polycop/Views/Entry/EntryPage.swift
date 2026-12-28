@@ -68,7 +68,7 @@ struct EntryPage: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Spacing.page)
         .padding(.top, Spacing.block)
-        .libraryWarnings(model)
+        .libraryWarnings(model, showsUpdateBanner: false)
         .navigationTitle(facts.name)
         .toolbar { pageTools }
         .modifier(InspectorToggle(layout: model.layout))
@@ -184,6 +184,7 @@ private struct EntryText: View {
                 Group {
                     EntryProgress(model: model, entry: entry, isRunning: isRunning)
                     EntryNotices(checks: checks, hasRecording: steps.hasRecording, model: model)
+                    UpdateNoticeCapsule()
                     unsaved(for: entry, isRunning: isRunning)
                 }
                 .frame(maxWidth: .infinity)

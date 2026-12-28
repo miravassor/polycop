@@ -58,6 +58,7 @@ struct ContentView: View {
         // For RedrawTests, in the test host only.
         let _ = Redraws.count(.window, in: model)
         applyingSheets(to: applyingDialogs(to: splitContent))
+            .modifier(UpdateSheetPresenter())
             .minimumSize(width: Self.pageMinimumWidth, height: 600)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width

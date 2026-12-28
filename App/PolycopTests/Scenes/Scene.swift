@@ -23,6 +23,7 @@ struct AppScene {
     @MainActor
     struct Stage {
         let model: AppModel
+        let updater: Updater
         let engines: Opener
         let first: Entry.ID
         let second: Entry.ID
