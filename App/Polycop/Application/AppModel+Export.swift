@@ -25,6 +25,7 @@ extension AppModel {
     /// Writes the transcript where the user chose. The save panel is what
     /// asks before replacing a file, so what it returns is written as it is.
     func export(_ id: Entry.ID, to destination: URL) {
+        TypingBuffer.flush()
         guard !isShuttingDown, let entry = entry(id), !entry.paragraphs.isEmpty else { return }
         failure = nil
         if entryFailure?.id == id { entryFailure = nil }

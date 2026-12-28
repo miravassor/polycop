@@ -95,16 +95,13 @@ struct ParagraphEditor: NSViewRepresentable {
         // While typing, the text view is ahead of the model: nothing here may
         // put the model's older text back, or style the text by stale ranges.
         guard context.coordinator.pending == nil else { return }
-        let replacesText = view.string != text
-        if replacesText {
-            // Native undo ranges belong to the previous text after an external revert.
-            view.breakUndoCoalescing()
-            context.coordinator.undo.removeAllActions()
-            let selected = view.selectedRange()
-            view.string = text
-            let end = (text as NSString).length
-            view.setSelectedRange(NSRange(location: min(selected.location, end), length: 0))
-        }
+        // Composing changes the view alone, with nothing pending: an accent
+        // waiting for its letter stays unless the model's text changed.
+        let replacesText =
+            view.string != text
+            && (!view.hasMarkedText() || text != context.coordinator.modelText)
+        context.coordinator.modelText = text
+        if replacesText { replaceText(of: view, forgetting: context.coordinator.undo) }
         highlight(view, replacesText: replacesText)
         guard !view.hasMarkedText() else { return }
         if context.coordinator.revealed != currentMatch {
@@ -152,6 +149,27 @@ struct ParagraphEditor: NSViewRepresentable {
         -> CGFloat
     {
         max(manager.usedRect(for: container).maxY, manager.extraLineFragmentRect.maxY)
+    }
+
+    /// Puts the model's text in place of what the view shows, the cursor where
+    /// it was.
+    private func replaceText(of view: NSTextView, forgetting undo: UndoManager) {
+        // An accent waiting for its letter ends first, taken out of the text,
+        // or the cursor keeps its width in the new one and the letter lands
+        // past its place.
+        if view.hasMarkedText() {
+            view.inputContext?.discardMarkedText()
+            view.setMarkedText(
+                "", selectedRange: NSRange(location: 0, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        // Native undo ranges belong to the previous text after an external revert.
+        view.breakUndoCoalescing()
+        undo.removeAllActions()
+        let selected = view.selectedRange()
+        view.string = text
+        let end = (text as NSString).length
+        view.setSelectedRange(NSRange(location: min(selected.location, end), length: 0))
     }
 
     /// Shows the word heard, with the selected part, and takes the cursor
@@ -237,8 +255,23 @@ struct ParagraphEditor: NSViewRepresentable {
         let undo = UndoManager()
         /// Typed text the model has not received yet. A key then redraws this
         /// paragraph alone; the model, and the page with it, follow after a
-        /// pause or before anything reads the transcript (`TypingBuffer`).
+        /// pause or before anything reads the transcript (`TypingBuffer`), and
+        /// at `longestWait` if neither comes first.
         var pending: String?
+        /// The model's text as this view last had it from the model or gave it.
+        var modelText = ""
+        /// Tests shorten this.
+        var longestWait = TypingBuffer.longestWait
+        /// When the text now pending has waited `longestWait`.
+        private var handOverBy = ContinuousClock.now
+        /// When the pause after the last key ends.
+        private var pauseEnds = ContinuousClock.now
+        /// Whether the reader is typing here: no pause has followed the last
+        /// key, even where the model has the text already, as after
+        /// `longestWait` or a shortcut.
+        var isBeingTypedIn: Bool {
+            pending != nil || ContinuousClock.now < pauseEnds
+        }
         /// The height of the laid out text, last given to SwiftUI.
         var height: CGFloat = 0
         private(set) var commitAfterPause: Task<Void, Never>?
@@ -267,7 +300,9 @@ struct ParagraphEditor: NSViewRepresentable {
             guard let view = notification.object as? NSTextView else { return }
             parent.cursor?.isHeld = false
             styled = nil
+            if pending == nil { handOverBy = .now + longestWait }
             pending = view.string
+            pauseEnds = .now + TypingBuffer.pause
             parent.typing()
             fitHeight(of: view)
             TypingBuffer.hold(self)
@@ -276,8 +311,9 @@ struct ParagraphEditor: NSViewRepresentable {
             // An accent typed with a dead key waits for its letter: "pr^" is
             // not a correction. The next key, or a hand over, commits it.
             guard !view.hasMarkedText() else { return }
+            let deadline = min(pauseEnds, handOverBy)
             commitAfterPause = Task { [weak self] in
-                try? await Task.sleep(for: TypingBuffer.pause)
+                try? await Task.sleep(until: deadline, clock: .continuous)
                 guard !Task.isCancelled else { return }
                 self?.commit()
             }
@@ -294,6 +330,7 @@ struct ParagraphEditor: NSViewRepresentable {
             TypingBuffer.release(self)
             guard let text = pending else { return }
             pending = nil
+            modelText = text
             parent.edit(text)
         }
 

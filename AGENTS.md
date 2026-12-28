@@ -275,8 +275,10 @@ Every page speaks the same visual language. The shared pieces live in
 * Model files are identified by catalog id and verified by size and SHA-256. Changing
   a catalog entry means a new pinned file, never an edited hash.
 * Typed text stays in the paragraph's text view and reaches the model after a pause,
-  or before any click, shortcut, menu or quit (`TypingBuffer`). Code that reads a
-  transcript outside those, such as a timer, calls `TypingBuffer.flush()` first.
+  after `TypingBuffer.longestWait` without one, or before any click, shortcut, menu or
+  quit (`TypingBuffer`). The actions of `AppModel` on the text call
+  `TypingBuffer.flush()` first; so does other code that reads a transcript outside
+  those, such as a timer.
 * A drag across paragraphs is followed in `WordTextView.setSelectedRanges`, among
   the text views registered with the page's `PageSelection` (`ParagraphEditor`
   registers a paragraph's when given its index). A new text view on the transcript

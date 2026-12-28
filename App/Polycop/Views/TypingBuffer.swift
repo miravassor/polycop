@@ -4,10 +4,17 @@ import AppKit
 
 /// Typing held in paragraph editors before the model has it. A click, a
 /// shortcut, a menu or quitting hands it over first, so whatever reads a
-/// transcript reads what was typed.
+/// transcript reads what was typed. VoiceOver and Voice Control can press a
+/// button with none of these, so each action of `AppModel` that reads or
+/// rewrites the text calls `flush()` first, those a menu has handed over for
+/// included.
 enum TypingBuffer {
     /// How long typing waits before reaching the model on its own.
     static let pause: Duration = .milliseconds(500)
+    /// The longest typed text waits to reach the model, and then the disk,
+    /// while the typing goes on without the pause either waits for: a crash
+    /// loses what waits.
+    static let longestWait: Duration = .seconds(10)
     private static var editors: [ObjectIdentifier: ParagraphEditor.Coordinator] = [:]
     private static var isWatching = false
 

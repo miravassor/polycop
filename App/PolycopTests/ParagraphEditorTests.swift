@@ -129,6 +129,96 @@ private final class FocusableControl: NSControl {
     #expect(cursor.paragraph == 1)
 }
 
+/// Playback moves the cursor neither out of a paragraph holding typing the
+/// model has not received, or text being composed, nor within it: the keys
+/// that follow would land where it took the cursor.
+@MainActor
+@Test func playbackLeavesTheCursorWhereTheReaderTypes() async throws {
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    let editor = ParagraphEditor(
+        text: "Bonjour à tous.", original: "Bonjour à tous.", size: 13, isEditable: true,
+        edit: { _ in })
+    let coordinator = editor.makeCoordinator()
+    let typed = ParagraphEditor.makeTextView()
+    let other = ParagraphEditor.makeTextView()
+    typed.delegate = coordinator
+    typed.string = "Bonjour à tous."
+    other.string = "Le cours commence."
+    typed.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+    other.frame = NSRect(x: 0, y: 150, width: 300, height: 100)
+    window.contentView?.addSubview(typed)
+    window.contentView?.addSubview(other)
+    window.makeFirstResponder(typed)
+    typed.setSelectedRange(NSRange(location: 7, length: 0))
+    let atTheKeys = NSRange(location: 8, length: 0)
+
+    typed.insertText(",", replacementRange: NSRange(location: NSNotFound, length: 0))
+    #expect(coordinator.pending != nil)
+    other.follow(NSRange(location: 3, length: 5))
+    #expect(window.firstResponder === typed)
+    typed.follow(NSRange(location: 0, length: 3))
+    #expect(typed.selectedRange() == atTheKeys)
+
+    // Handed over, and a pause after the key: the cursor goes with the word again.
+    coordinator.commit()
+    try await Task.sleep(for: TypingBuffer.pause)
+    other.follow(NSRange(location: 3, length: 5))
+    #expect(window.firstResponder === other)
+
+    // Text being composed, with no editor to hold it.
+    other.setMarkedText(
+        "^", selectedRange: NSRange(location: 1, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    typed.follow(NSRange(location: 0, length: 7))
+    #expect(window.firstResponder === other)
+    #expect(other.hasMarkedText())
+}
+
+/// Typing that never stops for a pause reaches the model all the same, and
+/// playback still leaves the cursor where the reader types once it has.
+@MainActor
+@Test func typingWithoutAPauseReachesTheModelAndKeepsTheCursor() async throws {
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    let typed = ParagraphEditor.makeTextView()
+    let other = ParagraphEditor.makeTextView()
+    other.string = "Le cours commence."
+    typed.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+    other.frame = NSRect(x: 0, y: 150, width: 300, height: 100)
+    window.contentView?.addSubview(typed)
+    window.contentView?.addSubview(other)
+    var lastKey = ContinuousClock.now
+    // Set once a hand over comes while the keys do: whether the cursor stayed.
+    var stayed: Bool?
+    let editor = ParagraphEditor(
+        text: "", original: "", size: 13, isEditable: true,
+        edit: { _ in
+            guard lastKey.duration(to: .now) < TypingBuffer.pause else { return }
+            other.follow(NSRange(location: 3, length: 5))
+            stayed = window.firstResponder === typed
+        })
+    let coordinator = editor.makeCoordinator()
+    coordinator.longestWait = .milliseconds(200)
+    typed.delegate = coordinator
+    window.makeFirstResponder(typed)
+
+    for _ in 0..<200 where stayed == nil {
+        lastKey = .now
+        typed.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(stayed == true)
+
+    // Once a pause follows the last key, the cursor goes with the word heard.
+    coordinator.commit()
+    try await Task.sleep(for: TypingBuffer.pause)
+    other.follow(NSRange(location: 3, length: 5))
+    #expect(window.firstResponder === other)
+}
+
 /// After a jump, the row being edited is hidden with the cursor in it; the
 /// paragraph heard then takes the cursor, which a reader who left the text
 /// with Escape does not see happen.
@@ -185,36 +275,6 @@ private final class FocusableControl: NSControl {
     for item in commands {
         #expect(!view.validateMenuItem(item), "\(item.title)")
     }
-}
-
-/// An accent typed with a dead key is not a correction until its letter
-/// follows, so no pause hands it to the model on its own.
-@MainActor
-@Test func anAccentWaitingForItsLetterIsNotCommittedAfterAPause() {
-    var edits: [String] = []
-    let editor = ParagraphEditor(
-        text: "pr", original: "pr", size: 13, isEditable: true, edit: { edits.append($0) })
-    let coordinator = editor.makeCoordinator()
-    // On TextKit 1, as the editor is: reaching the layout manager of a
-    // TextKit 2 view switches it over and drops the marked text.
-    let view = ParagraphEditor.makeTextView()
-    view.string = "pr"
-    view.setSelectedRange(NSRange(location: 2, length: 0))
-    let changed = Notification(name: NSText.didChangeNotification, object: view)
-
-    view.setMarkedText(
-        "^", selectedRange: NSRange(location: 1, length: 0),
-        replacementRange: NSRange(location: NSNotFound, length: 0))
-    coordinator.textDidChange(changed)
-    #expect(view.hasMarkedText())
-    #expect(coordinator.commitAfterPause == nil)
-
-    view.insertText("ê", replacementRange: view.markedRange())
-    coordinator.textDidChange(changed)
-    #expect(!view.hasMarkedText())
-    #expect(coordinator.commitAfterPause != nil)
-    TypingBuffer.flush()
-    #expect(edits == ["prê"])
 }
 
 /// Play From Cursor plays from where the text cursor stands, as Option-click

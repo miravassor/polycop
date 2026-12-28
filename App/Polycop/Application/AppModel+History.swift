@@ -8,8 +8,9 @@ extension AppModel {
     /// Every change is written at once, off the main actor, so nothing waits
     /// on a save to survive quitting. Typing is the exception: encoding a
     /// whole transcript at each key made typing stutter, so it is written
-    /// after a pause, and quitting writes what is left. A write that fails is kept in memory
-    /// instead, and the queue waits until it can be retried.
+    /// after a pause, or at `longestSaveWait` without one, and quitting writes
+    /// what is left. A write that fails is kept in memory instead, and the queue
+    /// waits until it can be retried.
     func updateEntry(
         _ id: Entry.ID, whileTyping: Bool = false, _ update: (inout Entry) -> Void
     ) {
@@ -29,10 +30,12 @@ extension AppModel {
     }
 
     private func saveAfterPause(_ id: Entry.ID) {
+        if pendingSaves.isEmpty { saveBy = .now + longestSaveWait }
         pendingSaves.insert(id)
         pendingSave?.cancel()
+        let deadline = min(ContinuousClock.now + .seconds(1), saveBy)
         pendingSave = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(until: deadline, clock: .continuous)
             guard !Task.isCancelled else { return }
             self?.savePending()
         }
@@ -93,6 +96,7 @@ extension AppModel {
 
     @discardableResult
     func retrySavingHistory() async -> Bool {
+        TypingBuffer.flush()
         savePending()
         for glossary in Array(unsavedGlossaries.values) {
             try? saveGlossary(glossary)

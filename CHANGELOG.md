@@ -103,6 +103,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * The last keys of a fast burst in the Glossaries window are saved at once, rather than with the next key or Done.
 * Undo and redo in the Glossaries window and in Find Terms in Documents now count: what was undone is no longer saved in the glossary or added to it.
 * Retry starts the new transcript at its beginning, for reading and for playback, rather than where the previous attempt was left.
+* With the cursor following playback, it no longer leaves a paragraph in the middle of your typing, where the rest of your words landed in another paragraph.
+* A button pressed with VoiceOver or Voice Control just after typing acts on the text with what you typed. It could leave the last words out of a copy or an export, drop them, or take back a Replace All in that paragraph.
+* Replace and Replace All, clicked just after typing, replace in the text as typed, rather than at places found before the last words.
+* Typing that never pauses is saved too, every 10 seconds or so. Before, none of it reached the disk until you stopped, so a crash lost it all.
+* After Undo Last Correction with an accent waiting for its letter, the letter typed next goes where the accent was, rather than one character further.
+* An accent waiting for its letter stays when your typing is handed over or playback moves on. Before, it could disappear, and the letter typed next came without it.
 
 ## 0.4.0 (2026-10-03)
 

@@ -229,6 +229,9 @@ final class AppModel {
     /// pause in the typing.
     @ObservationIgnored var pendingSaves: Set<Entry.ID> = []
     @ObservationIgnored var pendingSave: Task<Void, Never>?
+    /// When the write goes at the latest, and the wait that sets it, which tests shorten.
+    @ObservationIgnored var saveBy = ContinuousClock.now
+    @ObservationIgnored var longestSaveWait = TypingBuffer.longestWait
 
     /// What a transcription needs to continue after a pause. It lives as long
     /// as the app does: quitting loses a paused job, by decision, and its entry

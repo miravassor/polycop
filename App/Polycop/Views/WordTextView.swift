@@ -357,17 +357,25 @@ final class WordTextView: NSTextView {
         super.selectAll(sender)
     }
 
+    /// Whether the reader is typing here, text being composed, such as an
+    /// accent waiting for its letter, included.
+    private var isBeingTypedIn: Bool {
+        hasMarkedText() || (delegate as? ParagraphEditor.Coordinator)?.isBeingTypedIn == true
+    }
+
     /// Takes the cursor to the end of `word`, the one being heard, while the
     /// reader is editing the transcript with nothing selected, into this
     /// paragraph if the word is here, which becomes the one the reader works
     /// in: Replay Passage then replays what was just heard. Playback moving
-    /// the cursor is not the reader at work, so following goes on.
+    /// the cursor is not the reader at work, so following goes on. It never
+    /// takes the cursor from where the reader is typing, or the rest of what
+    /// they type would land elsewhere.
     func follow(_ word: NSRange) {
         guard word.length > 0, cursor?.isHeld != true, let window,
             NSMaxRange(word) <= (string as NSString).length
         else { return }
         if let editing = window.firstResponder as? WordTextView {
-            guard editing.selectedRange().length == 0 else { return }
+            guard editing.selectedRange().length == 0, !editing.isBeingTypedIn else { return }
             if editing !== self { window.makeFirstResponder(self) }
         } else {
             guard cursor?.isLost == true, window.firstResponder === window else { return }
