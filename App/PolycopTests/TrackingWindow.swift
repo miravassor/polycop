@@ -9,7 +9,7 @@ import AppKit
 /// by another test would otherwise end another window's drag early.
 @MainActor
 class TrackingWindow: NSWindow {
-    private var eventSource: ((NSEvent.EventTypeMask, Date?, RunLoop.Mode, Bool) -> NSEvent?)?
+    private var eventSource: (() -> NSEvent?)?
 
     override required init(
         contentRect: NSRect,
@@ -25,24 +25,12 @@ class TrackingWindow: NSWindow {
     /// `next` instead of `NSApp`'s shared queue. The handler clears on return
     /// so nothing outlives the drag.
     func track(
-        supplying next: @escaping (NSEvent.EventTypeMask, Date?, RunLoop.Mode, Bool) -> NSEvent?,
+        supplying next: @escaping () -> NSEvent?,
         _ body: () -> Void
     ) {
         eventSource = next
         defer { eventSource = nil }
         body()
-    }
-
-    /// Reads the next event matching `mask` from `NSApp`'s queue as a plain
-    /// window does, for tests that need AppKit's own periodic events without
-    /// taking mouse events from the shared queue.
-    func nextSystemEvent(
-        matching mask: NSEvent.EventTypeMask,
-        until expiration: Date?,
-        inMode mode: RunLoop.Mode,
-        dequeue deqFlag: Bool
-    ) -> NSEvent? {
-        super.nextEvent(matching: mask, until: expiration, inMode: mode, dequeue: deqFlag)
     }
 
     override func nextEvent(
@@ -52,7 +40,7 @@ class TrackingWindow: NSWindow {
         dequeue deqFlag: Bool
     ) -> NSEvent? {
         if deqFlag, mode == .eventTracking, let eventSource {
-            return eventSource(mask, expiration, mode, deqFlag)
+            return eventSource()
         }
         return super.nextEvent(matching: mask, until: expiration, inMode: mode, dequeue: deqFlag)
     }
