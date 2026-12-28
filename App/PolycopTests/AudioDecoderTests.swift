@@ -273,32 +273,43 @@ func decodesEveryFormat(_ name: String) async throws {
 /// instead of letting it finish decoding a multi-hour recording.
 @Test func cancellingAnActiveDecodeStopsFfmpeg() async throws {
     let recording = URL.temporaryDirectory.appending(path: "sparse-\(UUID().uuidString).wav")
-    let copy = URL.temporaryDirectory.appending(path: "copy-\(UUID().uuidString).wav")
+    let pipe = URL.temporaryDirectory.appending(path: "copy-\(UUID().uuidString).wav")
     defer {
         try? FileManager.default.removeItem(at: recording)
-        try? FileManager.default.removeItem(at: copy)
+        try? FileManager.default.removeItem(at: pipe)
     }
     try writeSparseLongWave(to: recording)
+    // Written into a pipe, the copy cannot be finished before it is read: on a
+    // busy machine ffmpeg would otherwise end before the test asks it to stop.
+    let reader = try openPipe(at: pipe)
+    defer { close(reader) }
 
     let finished = OSAllocatedUnfairLock(initialState: false)
     let task = Task {
         defer { finished.withLock { $0 = true } }
-        try await AudioDecoder.writePlayableCopy(of: recording, to: copy)
+        try await AudioDecoder.writePlayableCopy(of: recording, to: pipe)
     }
-
-    let copyPath = copy.path(percentEncoded: false)
-    let deadline = ContinuousClock.now + .seconds(30)
-    var started = false
-    while ContinuousClock.now < deadline, !finished.withLock({ $0 }) {
-        let size = (try? FileManager.default.attributesOfItem(atPath: copyPath)[.size] as? Int) ?? 0
-        if size > 0 {
-            started = true
-            break
-        }
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    defer { task.cancel() }
+    let started = try await firstByte(from: reader, unless: finished)
     #expect(started)
     task.cancel()
+
+    // Read until ffmpeg stops, since the full pipe would hold it. One that
+    // nothing stopped is still writing at the bound, or has written it all.
+    var written = started ? 1 : 0
+    var bytes = [UInt8](repeating: 0, count: 1 << 16)
+    let bound = ContinuousClock.now + .seconds(60)
+    while ContinuousClock.now < bound {
+        let count = read(reader, &bytes, bytes.count)
+        if count > 0 {
+            written += count
+        } else if finished.withLock({ $0 }) {
+            break
+        } else {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+    try #require(finished.withLock { $0 })
 
     do {
         try await task.value
@@ -309,10 +320,34 @@ func decodesEveryFormat(_ name: String) async throws {
         Issue.record("Expected CancellationError, got \(error)")
     }
 
-    let written =
-        (try? FileManager.default.attributesOfItem(atPath: copyPath)[.size] as? Int) ?? 0
     let fullSize = 3 * 3600 * AudioDecoder.sampleRate * MemoryLayout<Int16>.size
     #expect(written < fullSize)
+}
+
+/// A pipe at `file` and its reading end, which never waits. Opened before the
+/// writer, so that the writer's open does not wait for a reader.
+private func openPipe(at file: URL) throws -> Int32 {
+    let path = file.path(percentEncoded: false)
+    try #require(mkfifo(path, 0o600) == 0)
+    let reader = open(path, O_RDONLY | O_NONBLOCK)
+    try #require(reader >= 0)
+    return reader
+}
+
+/// Whether a byte came through `reader` before the writing task ended.
+private func firstByte(
+    from reader: Int32, unless finished: OSAllocatedUnfairLock<Bool>
+) async throws -> Bool {
+    var byte: UInt8 = 0
+    let deadline = ContinuousClock.now + .seconds(30)
+    while !finished.withLock({ $0 }) {
+        // Read before the time is looked at: on a busy machine the wait below
+        // can end past the deadline with a byte there.
+        if read(reader, &byte, 1) == 1 { return true }
+        if ContinuousClock.now >= deadline { return false }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    return false
 }
 
 /// One recording's decoding never waits for another's to end: a recording
@@ -320,18 +355,14 @@ func decodesEveryFormat(_ name: String) async throws {
 @Test func aDecodeDoesNotWaitForAnotherToEnd() async throws {
     let recording = URL.temporaryDirectory.appending(path: "sparse-\(UUID().uuidString).wav")
     let pipe = URL.temporaryDirectory.appending(path: "held-\(UUID().uuidString).wav")
-    let pipePath = pipe.path(percentEncoded: false)
     defer {
         try? FileManager.default.removeItem(at: recording)
         try? FileManager.default.removeItem(at: pipe)
     }
     try writeSparseLongWave(to: recording)
     // A copy written into a pipe nobody reads keeps its ffmpeg running, blocked
-    // on the full pipe, until it is stopped. The reader is opened first, so
-    // that ffmpeg's open of the pipe does not wait for one.
-    try #require(mkfifo(pipePath, 0o600) == 0)
-    let reader = open(pipePath, O_RDONLY | O_NONBLOCK)
-    try #require(reader >= 0)
+    // on the full pipe, until it is stopped.
+    let reader = try openPipe(at: pipe)
     defer { close(reader) }
     let heldFinished = OSAllocatedUnfairLock(initialState: false)
     let held = Task {
@@ -347,16 +378,7 @@ func decodesEveryFormat(_ name: String) async throws {
     // than failed.
     defer { held.cancel() }
 
-    var byte: UInt8 = 0
-    let deadline = ContinuousClock.now + .seconds(30)
-    var isWriting = false
-    while ContinuousClock.now < deadline, !heldFinished.withLock({ $0 }) {
-        if read(reader, &byte, 1) == 1 {
-            isWriting = true
-            break
-        }
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    let isWriting = try await firstByte(from: reader, unless: heldFinished)
     if !isWriting, heldFinished.withLock({ $0 }) {
         try await held.value
     }
