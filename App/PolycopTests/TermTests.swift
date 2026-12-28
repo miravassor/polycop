@@ -239,6 +239,7 @@ private func write(_ pages: [String], to file: URL) throws {
 /// views of the pasted text and of the found terms.
 @MainActor
 private func withTermFinder(
+    add: @escaping ([String]) -> Void = { _ in },
     _ body: (NSWindow, _ pasted: NSTextView, _ found: NSTextView) async throws -> Void
 ) async throws {
     func textViews(in view: NSView) -> [NSTextView] {
@@ -251,7 +252,7 @@ private func withTermFinder(
     window.alphaValue = 0
     window.ignoresMouseEvents = true
     defer { window.close() }
-    let host = NSHostingView(rootView: TermFinder(attested: [], add: { _ in }))
+    let host = NSHostingView(rootView: TermFinder(attested: [], add: add))
     window.contentView = host
     window.orderFront(nil)
     for _ in 0..<500 where textViews(in: host).count < 2 {
@@ -278,8 +279,34 @@ private func click(_ point: NSPoint, in window: NSWindow) async throws {
     }
 }
 
-/// The button that starts a search, at the foot of the finder.
+/// The two buttons at the foot of the finder.
 private let findButton = NSPoint(x: 70, y: 36)
+private let addButton = NSPoint(x: 556, y: 36)
+
+/// A term typed in Terms Found then undone is not added to the glossary.
+@MainActor
+@Test func whatIsUndoneInTermsFoundIsNotAdded() async throws {
+    var added: [String] = []
+    try await withTermFinder(add: { added = $0 }) { window, _, found in
+        found.insertText("Descartes", replacementRange: NSRange(location: 0, length: 0))
+        await turns(3)
+        // What follows is the one thing to undo: keys sent by a test share a group.
+        found.breakUndoCoalescing()
+        found.undoManager?.removeAllActions()
+        found.insertText("\nSpinoza", replacementRange: NSRange(location: 9, length: 0))
+        await turns(3)
+        try #require(found.undoManager).undo()
+        try #require(found.string == "Descartes")
+        await turns(3)
+
+        try await click(addButton, in: window)
+
+        for _ in 0..<500 where added.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(added == ["Descartes"])
+    }
+}
 
 /// The list of found terms is as tall as its lines once a search fills it, and
 /// the form scrolls, also beside a scroll bar that takes width.
