@@ -10,6 +10,8 @@ import SwiftUI
 /// engine's own words can be shown beside it.
 struct TranscriptView: View {
     let paragraphs: [Transcript.Paragraph]
+    /// How many times the typing of each was handed over.
+    let handOvers: [Int: Int]
     /// Paragraphs where transcription resumed.
     let resumed: Set<Int>
     let player: Player
@@ -178,7 +180,8 @@ struct TranscriptView: View {
 
     private func row(_ index: Int) -> TranscriptRow {
         TranscriptRow(
-            index: index, paragraph: paragraphs[index], written: written(at: index),
+            index: index, paragraph: paragraphs[index], handOvers: handOvers[index, default: 0],
+            written: written(at: index),
             player: player, isEditable: isEditable, isComparing: isComparing, size: size,
             isPlaying: playing == index, pointer: pointer, cursor: cursor,
             isFlagged: review.contains(index), isResumed: resumed.contains(index),

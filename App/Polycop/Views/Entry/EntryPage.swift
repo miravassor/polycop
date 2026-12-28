@@ -160,6 +160,7 @@ private struct EntryText: View {
     /// only the views that draw it, plus `EntryText`, the player bar and the
     /// Playback menu when stopping following lights Return to Playback.
     @State private var selection = PageSelection()
+    @State private var handOvers = HandOvers()
 
     private var reading: ReadingSettings { model.reading }
     private var following: Following {
@@ -221,10 +222,14 @@ private struct EntryText: View {
             playerBar(for: entry).padding(.bottom, PlayerBar.foot)
         } else {
             TranscriptView(
-                paragraphs: entry.paragraphs, resumed: entry.resumedParagraphs,
+                paragraphs: entry.paragraphs, handOvers: handOvers.counts,
+                resumed: entry.resumedParagraphs,
                 player: model.player, isEditable: !isRunning,
                 play: { model.replay(entry.id, from: $0) },
-                edit: { model.edit(entry.id, paragraphAt: $0, text: $1) },
+                edit: {
+                    handOvers.counts[$0, default: 0] += 1
+                    model.edit(entry.id, paragraphAt: $0, text: $1)
+                },
                 typing: { model.player.pauseForTyping() },
                 original: entry.original, isComparing: reading.isComparing,
                 isFollowing: following != .off && !navigation.isFollowSuspended,
@@ -300,6 +305,13 @@ private struct EntryText: View {
         find.step(forward: forward)
         if let current = find.current { page.show(current.paragraph) }
     }
+}
+
+/// How many times each paragraph's typing was handed over. A plain class rather
+/// than state: the correction that follows is what draws the page, and a draw
+/// before it would put the text without it back in the text view.
+private final class HandOvers {
+    var counts: [Int: Int] = [:]
 }
 
 #Preview {
