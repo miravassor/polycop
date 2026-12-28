@@ -102,7 +102,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A button pressed with VoiceOver or Voice Control just after typing acts on the text with what you typed. It could leave the last words out of a copy or an export, drop them, or take back a Replace All in that paragraph.
 * Replace and Replace All, clicked just after typing, replace in the text as typed, rather than at places found before the last words.
 * Typing that never pauses is saved too, every 10 seconds or so. Before, none of it reached the disk until you stopped, so a crash lost it all.
-* After Undo Last Correction with an accent waiting for its letter, the letter typed next goes where the accent was, rather than one character further.
+* Undo (Command-Z) in a transcript's text takes back the last correction wherever it was made: typing, Replace All, Revert to Original, or text dragged to another paragraph, which it puts back in one step. Before, it knew only the typing of the paragraph you were in. Redo (Shift-Command-Z) makes the correction again.
+* Undo Last Correction steps through the same corrections, so Redo in the text brings back what it took. Before, text typed after a Replace All was lost for good once you had stepped back past it.
+* An undo or a redo puts the cursor where the text changed, and scrolls there when it is out of sight.
+* After Revert to Original with an accent waiting for its letter, the letter typed next goes where the accent was, rather than one character further.
 * An accent waiting for its letter stays when your typing is handed over or playback moves on. Before, it could disappear, and the letter typed next came without it.
 
 ## 0.4.0 (2026-10-03)

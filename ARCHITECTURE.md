@@ -71,7 +71,7 @@ chosen documents itself, through `Documents`.
   * `isBusy` is whether work is under way or paused, kept apart from `stage`,
     whose progress changes at each tick.
   * `undoable` is the set of transcripts with a step to take back, which
-    `canUndo(_:)` reads. `undoSteps`, which grows at each correction, is
+    `canUndo(_:)` reads. `corrections`, which grows at each correction, is
     unobserved, so only a transcript gaining its first step or losing its last
     notifies. `AGENTS.md` gives the rules.
 * `Player` owns playback state (position, playing, speed) and is owned by
@@ -183,10 +183,21 @@ one decision it makes for a recording.
   selection. Select All selects the paragraph, then the whole transcript: in a
   paragraph whose text is all selected, or while text is selected across
   paragraphs, it selects the whole transcript through the page's selection.
-* Undo has two histories. Each paragraph's text view keeps its own
-  `UndoManager`, which ⌘Z uses while typing in it. Every edit that reaches the
-  model also becomes a step in `AppModel.undoSteps`, per transcript, which Undo
-  Last Correction takes back and Revert to Original clears.
+* Undo has one history for each transcript, the model's (`CorrectionHistory`),
+  kept until the app quits. A step is what one hand over or one command changed:
+  typing up to a pause, text dragged from a paragraph to another, a Replace All,
+  a revert. Undo Last Correction and Edit > Undo and Redo step through it. The
+  text views keep none (`allowsUndo` is off): they answer the menu's `undo:` and
+  `redo:` themselves, as the responder of a selection across paragraphs does,
+  through `TranscriptUndo`, which the page's `PageSelection` hands them. With the
+  focus elsewhere, those commands are the window's or a field's own. A step
+  leaves in `AppModel.steppedOver` where it changed the text; `EntryText`
+  takes the cursor there (`ParagraphCursor.destination`), and scrolls only when
+  none of it is in sight. Paragraphs laid out again, by the engine or around
+  credits put back, drop the history in `updateEntry`: it was made on others.
+* A row is drawn again when its paragraph differs from what it last drew. A
+  correction taken back in the turn that handed it over does not, so the page
+  counts the hand overs of each paragraph (`HandOvers`), which the row compares too.
 * Typing is saved after a one second pause, or `TypingBuffer.longestWait` after
   the first text waiting; any other change is written at once, in the background.
 * The player bar, floating over the foot of the text, and `SpaceToPlay` drive
