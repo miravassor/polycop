@@ -100,6 +100,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 * A recording that needs a decoded copy, such as Ogg or WMA, no longer waits to open while another recording is prepared to be transcribed, or to have its repeats transcribed again.
 * A glossary changed in another application while the Glossaries window shows it is no longer replaced by what the window had read: typing there shows the file as it is now, and says why.
 * Undo in the Glossaries window, after choosing another course, no longer acts on that course's terms.
+* The last keys of a fast burst in the Glossaries window are saved at once, rather than with the next key or Done.
 * Retry starts the new transcript at its beginning, for reading and for playback, rather than where the previous attempt was left.
 
 ## 0.4.0 (2026-10-03)
