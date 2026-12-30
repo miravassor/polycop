@@ -56,8 +56,9 @@ jobs:
       - name: Use the runner's Xcode
         run: |
           echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
-          xcodebuild -version
-          xcodebuild -version | grep -q '^Xcode 27' || { echo "::error::Xcode 27 is required"; exit 1; }
+          version="$(xcodebuild -version)"
+          echo "$version"
+          [[ "$version" == "Xcode 27"* ]] || { echo "::error::Xcode 27 is required"; exit 1; }
 
       - name: Install GnuPG
         run: command -v gpg >/dev/null || brew install gnupg
