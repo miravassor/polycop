@@ -36,7 +36,7 @@ if [ -n "$(git status --porcelain)" ]; then
     fail "Files left uncommitted: commit them, or remove what does not belong"
 fi
 
-subjects="$(git log --format=%s "$base..HEAD")"
+subjects="$(git log --no-merges --format=%s "$base..HEAD")"
 if [ -z "$subjects" ]; then
     echo "No commit on this branch that $base lacks" >&2
     exit 1
